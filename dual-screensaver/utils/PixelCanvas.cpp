@@ -154,3 +154,26 @@ void PixelCanvas::Begin(HDC dc, int x, int y, int w, int h) {
 void PixelCanvas::End(HDC dc) const {
     if (!direct) PresentPixels(dc, originX, originY, pixels.data(), width, height);
 }
+
+void PixelCanvas::Clear(uint32_t rgb) {
+    FillRect(0, 0, width, height, rgb);
+}
+
+void PixelCanvas::FillRect(int x, int y, int w, int h, uint32_t rgb) {
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = (x + w) > width ? width : (x + w);
+    int y1 = (y + h) > height ? height : (y + h);
+    if (x0 >= x1 || y0 >= y1) return;
+
+    const uint32_t col = 0xFF000000u | (rgb & 0x00FFFFFFu);
+    const __m128i colV = _mm_set1_epi32(static_cast<int>(col));
+    for (int row = y0; row < y1; ++row) {
+        uint32_t* dst = base + static_cast<size_t>(row) * stride;
+        int colIdx = x0;
+        for (; colIdx + 4 <= x1; colIdx += 4) {
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + colIdx), colV);
+        }
+        for (; colIdx < x1; ++colIdx) dst[colIdx] = col;
+    }
+}

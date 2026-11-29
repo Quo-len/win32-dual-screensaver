@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "GlyphAtlas.h"
 #include "resource.h"
 #include <vector>
 #include <string>
@@ -22,6 +23,11 @@ struct BadAppleState {
     std::vector<uint8_t> frameBuffer;
     HFONT font = nullptr;
     int fontHeight = 0;
+    int charW = 0;
+    int charH = 0;
+    GlyphAtlas atlas;
+    int atlasFontHeight = 0;
+    PixelCanvas canvas;
 
     ~BadAppleState() {
         if (font) {
@@ -177,15 +183,13 @@ static void LoadBadAppleData(BadAppleState& state) {
 void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
     auto& state = data->GetCustomState<BadAppleState>(23);
 
-    // Fill entire screen with solid black
-    HBRUSH blackBrush = (HBRUSH)GetStockObject(BLACK_BRUSH);
-    FillRect(memDC, &rect, blackBrush);
-
     if (!state.loaded) {
         LoadBadAppleData(state);
     }
 
     if (!state.loaded) {
+        HBRUSH blackBrush = (HBRUSH)GetStockObject(BLACK_BRUSH);
+        FillRect(memDC, &rect, blackBrush);
         // Display graceful error/setup message
         SetBkMode(memDC, TRANSPARENT);
         SetTextColor(memDC, RGB(220, 50, 50));
@@ -254,55 +258,56 @@ void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RE
             CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"
         );
         state.fontHeight = fontH;
-    }
 
-    HGDIOBJ oldFont = SelectObject(memDC, state.font);
-
-    TEXTMETRICW tm;
-    GetTextMetricsW(memDC, &tm);
-    int charW = tm.tmAveCharWidth;
-    int charH = tm.tmHeight;
-
-    // Ensure it strictly fits within the window boundaries
-    while ((charW * cols > width || charH * rows > height) && fontH > 3) {
-        fontH--;
-        SelectObject(memDC, oldFont);
-        DeleteObject(state.font);
-        state.font = CreateFontW(
-            fontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-            ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-            CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"
-        );
-        state.fontHeight = fontH;
-        oldFont = SelectObject(memDC, state.font);
+        HGDIOBJ oldFont = SelectObject(memDC, state.font);
+        TEXTMETRICW tm;
         GetTextMetricsW(memDC, &tm);
-        charW = tm.tmAveCharWidth;
-        charH = tm.tmHeight;
+        int charW = tm.tmAveCharWidth;
+        int charH = tm.tmHeight;
+
+        // Ensure it strictly fits within the window boundaries
+        while ((charW * cols > width || charH * rows > height) && fontH > 3) {
+            fontH--;
+            SelectObject(memDC, oldFont);
+            DeleteObject(state.font);
+            state.font = CreateFontW(
+                fontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+                ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"
+            );
+            state.fontHeight = fontH;
+            oldFont = SelectObject(memDC, state.font);
+            GetTextMetricsW(memDC, &tm);
+            charW = tm.tmAveCharWidth;
+            charH = tm.tmHeight;
+        }
+        SelectObject(memDC, oldFont);
+
+        state.charW = charW;
+        state.charH = charH;
+        state.atlas.Build(memDC, state.font, L' ', 95);
+        state.atlasFontHeight = state.fontHeight;
     }
 
-    int totalW = charW * cols;
-    int totalH = charH * rows;
+    int totalW = state.charW * cols;
+    int totalH = state.charH * rows;
     int startX = (std::max)(0, (width - totalW) / 2);
     int startY = (std::max)(0, (height - totalH) / 2);
 
-    SetBkMode(memDC, OPAQUE);
-    SetBkColor(memDC, RGB(0, 0, 0));
-    SetTextColor(memDC, RGB(235, 235, 235));
-
-    std::vector<char> lineBuf(cols + 1, ' ');
+    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
     const uint8_t* frameBuf = state.frameBuffer.data();
-
     for (int y = 0; y < rows; ++y) {
         const uint8_t* rowSrc = frameBuf + (y * cols);
+        const int py = startY + y * state.charH;
         for (int x = 0; x < cols; ++x) {
             uint8_t val = rowSrc[x];
             if (val >= 16) val = 15;
-            lineBuf[x] = ASCII_RAMP[val];
+            char c = ASCII_RAMP[val];
+            if (c == ' ') continue;
+            state.atlas.Draw(state.canvas, startX + x * state.charW, py, c - ' ', 0xEBEBEB);
         }
-        TextOutA(memDC, startX, startY + y * charH, lineBuf.data(), cols);
     }
-
-    SelectObject(memDC, oldFont);
+    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

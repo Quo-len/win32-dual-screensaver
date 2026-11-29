@@ -124,6 +124,66 @@ void GlyphAtlas::Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb
     }
 }
 
+void GlyphAtlas::DrawBlend(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const {
+    if (index < 0 || index >= glyphCount) return;
+
+    const uint32_t cr = (rgb >> 16) & 0xFF;
+    const uint32_t cg = (rgb >> 8) & 0xFF;
+    const uint32_t cb = rgb & 0xFF;
+
+    const Bounds& box = bounds[index];
+    const int originX = x - pad;
+    const int originY = y - pad;
+    const int sx0 = (std::max)(box.x0, -originX);
+    const int sy0 = (std::max)(box.y0, -originY);
+    const int sx1 = (std::min)(box.x1, canvas.Width() - originX);
+    const int sy1 = (std::min)(box.y1, canvas.Height() - originY);
+    const int stride = cellW * glyphCount;
+    const uint32_t* glyph = coverage.data() + index * cellW;
+
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i colorV = _mm_set_epi16(0, static_cast<short>(cr), static_cast<short>(cg), static_cast<short>(cb),
+                                         0, static_cast<short>(cr), static_cast<short>(cg), static_cast<short>(cb));
+    const __m128i max255 = _mm_set1_epi16(255);
+    const __m128i bias = _mm_set1_epi16(127);
+    const __m128i one = _mm_set1_epi16(1);
+    const __m128i alphaMask = _mm_set1_epi32(static_cast<int>(0xFF000000u));
+    auto blendHalf = [&](__m128i cov16, __m128i dst16) {
+        __m128i inv = _mm_sub_epi16(max255, cov16);
+        __m128i num = _mm_add_epi16(_mm_mullo_epi16(cov16, colorV), _mm_mullo_epi16(inv, dst16));
+        __m128i u = _mm_add_epi16(num, bias);
+        return _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(u, one), _mm_srli_epi16(u, 8)), 8);
+    };
+
+    for (int sy = sy0; sy < sy1; ++sy) {
+        const uint32_t* src = glyph + static_cast<size_t>(sy) * stride;
+        uint32_t* dst = canvas.Row(originY + sy) + originX;
+        int sx = sx0;
+        for (; sx + 4 <= sx1; sx += 4) {
+            const __m128i cov = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + sx));
+            const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dst + sx));
+            const __m128i lo = blendHalf(_mm_unpacklo_epi8(cov, zero), _mm_unpacklo_epi8(d, zero));
+            const __m128i hi = blendHalf(_mm_unpackhi_epi8(cov, zero), _mm_unpackhi_epi8(d, zero));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + sx), _mm_or_si128(_mm_packus_epi16(lo, hi), alphaMask));
+        }
+        for (; sx < sx1; ++sx) {
+            const uint32_t cov = src[sx];
+            if ((cov & 0x00FFFFFF) == 0) continue;
+            const uint32_t covR = (cov >> 16) & 0xFF;
+            const uint32_t covG = (cov >> 8) & 0xFF;
+            const uint32_t covB = cov & 0xFF;
+            const uint32_t d = dst[sx];
+            const uint32_t dr = (d >> 16) & 0xFF;
+            const uint32_t dg = (d >> 8) & 0xFF;
+            const uint32_t db = d & 0xFF;
+            const uint32_t r = (covR * cr + (255 - covR) * dr + 127) / 255;
+            const uint32_t g = (covG * cg + (255 - covG) * dg + 127) / 255;
+            const uint32_t b = (covB * cb + (255 - covB) * db + 127) / 255;
+            dst[sx] = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+    }
+}
+
 void CenteredTextBlock::Update(HDC dc, const RECT& rect, int newCols, int newRows) {
     int newRectW = rect.right - rect.left;
     int newRectH = rect.bottom - rect.top;

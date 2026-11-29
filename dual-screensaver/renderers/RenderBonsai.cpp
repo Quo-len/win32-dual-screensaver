@@ -2,6 +2,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "settings/BonsaiSettings.h"
+#include "GlyphAtlas.h"
 #include <vector>
 #include <string>
 #include <cmath>
@@ -120,6 +121,9 @@ struct BonsaiState {
     size_t drawIndex = 0;
     std::vector<BonsaiPetal> petals;
     std::vector<POINT> leaves;
+    GlyphAtlas atlas;
+    HFONT atlasFont = NULL;
+    PixelCanvas canvas;
 };
 
 // Generator Context for procedural Python tree models
@@ -648,9 +652,6 @@ void RenderBonsai(HDC memDC, ScreenData* data, int width, int height, const RECT
     if (dt <= 0.0f || dt > 0.1f) dt = 0.033f;
     s.lastTick = now;
 
-    // Fill screen with black
-    FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
-
     // Growth / Lifecycle State Machine
     if (s.state == 0) {
         // Growth phase: reveal cells sequentially from drawQueue
@@ -731,41 +732,36 @@ void RenderBonsai(HDC memDC, ScreenData* data, int width, int height, const RECT
         }
     }
 
-    // Render tree grid with span batching
+    // Render tree grid and drifting petals via GlyphAtlas
+    if (s.atlasFont != data->hFont) {
+        s.atlas.Build(memDC, data->hFont, L' ', 95);
+        s.atlasFont = data->hFont;
+    }
+
+    auto toRgb = [](COLORREF c) -> uint32_t {
+        return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
+    };
+
+    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
+
     for (int y = 0; y < rows; ++y) {
-        int x = 0;
-        while (x < cols) {
-            if (s.grid[y * cols + x].ch == ' ') {
-                x++;
-                continue;
-            }
-
-            int startX = x;
-            COLORREF col = s.grid[y * cols + x].color;
-            char span[512];
-            int spanLen = 0;
-
-            while (x < cols && s.grid[y * cols + x].ch != ' ' &&
-                   s.grid[y * cols + x].color == col && spanLen < 500) {
-                span[spanLen++] = s.grid[y * cols + x].ch;
-                x++;
-            }
-            span[spanLen] = '\0';
-
-            SetTextColor(memDC, col);
-            TextOutA(memDC, (offsetX + startX) * cW, (offsetY + y) * cH, span, spanLen);
+        const int py = (offsetY + y) * cH;
+        for (int x = 0; x < cols; ++x) {
+            const BonsaiCell& cell = s.grid[y * cols + x];
+            if (cell.ch == ' ') continue;
+            s.atlas.Draw(s.canvas, (offsetX + x) * cW, py, cell.ch - ' ', toRgb(cell.color));
         }
     }
 
-    // Render drifting petals on top
     for (const auto& p : s.petals) {
         int screenX = offsetX + (int)p.x;
         int screenY = offsetY + (int)p.y;
-        if (screenX >= 0 && screenX < screenCols && screenY >= 0 && screenY < screenRows) {
-            SetTextColor(memDC, p.color);
-            TextOutA(memDC, screenX * cW, screenY * cH, &p.ch, 1);
+        if (screenX >= 0 && screenX < screenCols && screenY >= 0 && screenY < screenRows && p.ch != ' ') {
+            s.atlas.Draw(s.canvas, screenX * cW, screenY * cH, p.ch - ' ', toRgb(p.color));
         }
     }
+
+    s.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

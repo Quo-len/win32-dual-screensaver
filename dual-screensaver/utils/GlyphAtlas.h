@@ -15,6 +15,9 @@ public:
     // over a black background. Overlapping glyphs keep the brighter value per channel.
     void Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const;
 
+    // Alpha-blends glyph `index` over arbitrary existing background pixels in `canvas`.
+    void DrawBlend(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const;
+
 private:
     // Smallest cell-relative rectangle holding all of a glyph's non-black pixels.
     struct Bounds { int x0, y0, x1, y1; };

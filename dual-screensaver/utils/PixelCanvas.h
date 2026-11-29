@@ -34,6 +34,8 @@ class PixelCanvas {
 public:
     void Begin(HDC dc, int x, int y, int w, int h);
     void End(HDC dc) const;
+    void Clear(uint32_t rgb);
+    void FillRect(int x, int y, int w, int h, uint32_t rgb);
 
     int Width() const { return width; }
     int Height() const { return height; }

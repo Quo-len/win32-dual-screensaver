@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "GlyphAtlas.h"
 #include <algorithm>
 
 // Box-drawing chars: 0=empty 1=═ 2=║ 3=╔ 4=╗ 5=╚ 6=╝ 7=╬
@@ -28,17 +29,20 @@ static unsigned char cornerType(int oldDir, int newDir) {
     return 1; // fallback horizontal
 }
 
-static const COLORREF PALETTE[] = {
-    RGB(255, 80, 80),  RGB(80, 255, 80),  RGB(80, 160, 255),
-    RGB(255, 220, 0),  RGB(255, 80, 255), RGB(0,  230, 230),
-    RGB(255, 160, 0),  RGB(160, 255, 80),
+static const uint32_t PALETTE[] = {
+    0xFF5050, 0x50FF50, 0x50A0FF,
+    0xFFDC00, 0xFF50FF, 0x00E6E6,
+    0xFFA000, 0xA0FF50,
 };
 static const int PAL_SIZE = 8;
 
 struct PipesState {
     std::vector<int> pipeHeads;
     std::vector<int> pipeDirs;
-    std::vector<COLORREF> pipeColors;
+    std::vector<uint32_t> pipeColors;
+    GlyphAtlas atlas;
+    HFONT atlasFont = NULL;
+    PixelCanvas canvas;
 };
 
 static void spawnPipe(PipesState& state, int cols, int rows) {
@@ -146,17 +150,19 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
     // Occasionally spawn an extra pipe
     if (rand() % 180 == 0) spawnPipe(state, cols, rows);
 
-    SetBkMode(memDC, TRANSPARENT);
+    if (state.atlasFont != data->hFont) {
+        state.atlas.Build(memDC, data->hFont, L'\x2550', 29);
+        state.atlasFont = data->hFont;
+    }
+
+    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
 
     // Pass 1: Draw drop shadows for depth
-    SetTextColor(memDC, RGB(30, 30, 30)); // Dark shadow color
     for (int y = 0; y < rows; y++) {
         for (int x = 0; x < cols; x++) {
-            int idx = y * cols + x;
-            unsigned char ct = data->grid[idx];
+            unsigned char ct = data->grid[y * cols + x];
             if (ct == 0) continue;
-            wchar_t wc = PIPE_CHARS[ct];
-            TextOutW(memDC, x * cw + 2, y * ch + 2, &wc, 1);
+            state.atlas.Draw(state.canvas, x * cw + 2, y * ch + 2, PIPE_CHARS[ct] - L'\x2550', 0x1E1E1E);
         }
     }
 
@@ -166,11 +172,15 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
             int idx = y * cols + x;
             unsigned char ct = data->grid[idx];
             if (ct == 0) continue;
-            wchar_t wc = PIPE_CHARS[ct];
-            SetTextColor(memDC, (COLORREF)data->pixels[idx]);
-            TextOutW(memDC, x * cw, y * ch, &wc, 1);
+            state.atlas.Draw(state.canvas, x * cw, y * ch, PIPE_CHARS[ct] - L'\x2550', data->pixels[idx]);
         }
     }
+
+    state.canvas.End(memDC);
 }
 
-REGISTER_SCREENSAVER(17, L"Pipes", "pipes", { "pipes" }, WRAP_LEGACY(RenderPipes), {});
+void RenderPipesCtx(const RenderContext& ctx) {
+    RenderPipes(ctx.hdc, ctx.data, ctx.width, ctx.height, ctx.rect);
+}
+
+REGISTER_SCREENSAVER(17, L"Pipes", "pipes", { "pipes" }, RenderPipesCtx, {});

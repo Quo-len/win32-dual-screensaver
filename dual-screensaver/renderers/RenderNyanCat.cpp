@@ -9,6 +9,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "GlyphAtlas.h"
 #include "../assets/NyanCatFrames.h"
 #include <vector>
 #include <string>
@@ -34,7 +35,12 @@ struct NyanState {
     int fontSize = 0;
     int widthInChars = 0;
     int heightInChars = 0;
+    int charW = 0;
+    int charH = 0;
     std::vector<NyanStar> stars;
+    GlyphAtlas atlas;
+    int atlasFontSize = 0;
+    PixelCanvas canvas;
 
     ~NyanState() {
         if (font) {
@@ -165,17 +171,20 @@ void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const REC
             targetFontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+
+        HFONT hOldFont = (HFONT)SelectObject(memDC, s.font);
+        TEXTMETRIC tm;
+        GetTextMetrics(memDC, &tm);
+        s.charW = tm.tmAveCharWidth > 0 ? tm.tmAveCharWidth : 8;
+        s.charH = tm.tmHeight > 0 ? tm.tmHeight : 16;
+        SelectObject(memDC, hOldFont);
+
+        s.atlas.Build(memDC, s.font, L' ', 95);
+        s.atlasFontSize = targetFontH;
     }
 
-    HFONT hOldFont = (HFONT)SelectObject(memDC, s.font);
-    SetBkMode(memDC, OPAQUE);
-
-    TEXTMETRIC tm;
-    GetTextMetrics(memDC, &tm);
-    int cW = tm.tmAveCharWidth;
-    int cH = tm.tmHeight;
-    if (cW <= 0) cW = 8;
-    if (cH <= 0) cH = 16;
+    int cW = s.charW;
+    int cH = s.charH;
 
     int cols = width / cW;
     int rows = height / cH;
@@ -357,41 +366,31 @@ void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const REC
         }
     }
 
-    // 10. Ultra-High Performance Span-Batched GDI Rendering
-    // Fill the space background once; spans that are only blank space on it are then skipped
-    RECT spaceRect = { 0, 0, numCells * 2 * cW, rows * cH };
-    SetDCBrushColor(memDC, COL_SPACE_BG);
-    FillRect(memDC, &spaceRect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    // 10. GlyphAtlas + PixelCanvas Rendering
+    auto toRgb = [](COLORREF c) -> uint32_t {
+        return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
+    };
 
+    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    s.canvas.Clear(toRgb(COL_SPACE_BG));
+
+    const int cellW = 2 * cW;
     for (int y = 0; y < rows; ++y) {
-        int x = 0;
-        while (x < numCells) {
-            int startX = x;
-            COLORREF curFg = grid[y * numCells + x].fg;
-            COLORREF curBg = grid[y * numCells + x].bg;
-
-            char span[512];
-            int spanLen = 0;
-
-            while (x < numCells &&
-                   grid[y * numCells + x].fg == curFg &&
-                   grid[y * numCells + x].bg == curBg &&
-                   spanLen < 500) {
-                span[spanLen++] = grid[y * numCells + x].c1;
-                span[spanLen++] = grid[y * numCells + x].c2;
-                x++;
+        const int py = y * cH;
+        for (int x = 0; x < numCells; ++x) {
+            const ScreenCell& cell = grid[y * numCells + x];
+            if (cell.bg != COL_SPACE_BG) {
+                s.canvas.FillRect(x * cellW, py, cellW, cH, toRgb(cell.bg));
             }
-            span[spanLen] = '\0';
-
-            if (curBg == COL_SPACE_BG && strspn(span, " ") == static_cast<size_t>(spanLen)) continue;
-
-            SetTextColor(memDC, curFg);
-            SetBkColor(memDC, curBg);
-            TextOutA(memDC, startX * (2 * cW), y * cH, span, spanLen);
+            if (cell.c1 != ' ' || cell.c2 != ' ') {
+                uint32_t fg = toRgb(cell.fg);
+                if (cell.c1 != ' ') s.atlas.DrawBlend(s.canvas, x * cellW, py, cell.c1 - ' ', fg);
+                if (cell.c2 != ' ') s.atlas.DrawBlend(s.canvas, x * cellW + cW, py, cell.c2 - ' ', fg);
+            }
         }
     }
 
-    SelectObject(memDC, hOldFont);
+    s.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "GlyphAtlas.h"
 #include <vector>
 #include <string>
 #include <cmath>
@@ -114,6 +115,10 @@ struct AquaState {
     std::vector<AquaJellyfish> jelly;
     AquaCrab crab = { 10.0f, 0, 0.4f, 0 };
     AquaSurfaceEntity surface = { -15.0f, 0.25f, true, 0, 0.0f };
+    std::vector<Cell> grid;
+    GlyphAtlas atlas;
+    HFONT atlasFont = NULL;
+    PixelCanvas canvas;
 };
 
 static void InitAquarium(AquaState& s, int cols, int rows) {
@@ -203,8 +208,6 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
     auto& s = data->GetCustomState<AquaState>(24);
 
     SelectObject(memDC, data->hFont);
-    SetBkMode(memDC, OPAQUE);
-    SetBkColor(memDC, COL_WATER_BG);
 
     TEXTMETRIC tm;
     GetTextMetrics(memDC, &tm);
@@ -228,12 +231,8 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
     s.lastTick = now;
     float timeVal = now * 0.003f;
 
-    // Clear background
-    HBRUSH bgBrush = CreateSolidBrush(COL_WATER_BG);
-    FillRect(memDC, &rect, bgBrush);
-    DeleteObject(bgBrush);
-
-    std::vector<Cell> grid(cols * rows);
+    s.grid.assign(static_cast<size_t>(cols) * rows, Cell{});
+    auto& grid = s.grid;
 
     auto putChar = [&](int x, int y, char c, COLORREF col) {
         if (x >= 0 && x < cols && y >= 0 && y < rows) {
@@ -649,8 +648,18 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
         int jx = (int)roundf(j.x);
         int jy = (int)roundf(j.y);
 
+        auto clearSpan = [&](int x0, int x1, int y) {
+            if (y < 0 || y >= rows) return;
+            for (int cx = (std::max)(0, x0); cx <= (std::min)(cols - 1, x1); ++cx) {
+                grid[y * cols + cx].ch = ' ';
+            }
+        };
+
         if (pulse > 0.0f) {
             // Expanded bell (vertically symmetric, centered at jx + 4.5)
+            clearSpan(jx + 1, jx + 8, jy + 1);
+            clearSpan(jx + 1, jx + 8, jy + 3);
+            clearSpan(jx + 1, jx + 8, jy + 4);
             putStr(jx + 2, jy,     ".-\"\"-.", j.color);
             putStr(jx + 1, jy + 1, "/      \\", j.color);
             putStr(jx,     jy + 2, "(`~~~~~~`)", j.color);
@@ -658,6 +667,9 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
             putStr(jx + 1, jy + 4, "|| || ||", j.color);
         } else {
             // Contracted bell (vertically symmetric, centered at jx + 4.5)
+            clearSpan(jx + 2, jx + 7, jy + 1);
+            clearSpan(jx + 1, jx + 8, jy + 3);
+            clearSpan(jx + 1, jx + 8, jy + 4);
             putStr(jx + 3, jy,     "_.._", j.color);
             putStr(jx + 2, jy + 1, "/    \\", j.color);
             putStr(jx + 1, jy + 2, "(~~~~~~)", j.color);
@@ -820,30 +832,26 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
         }
     }
 
-    // 9. Span-Batched GDI Rendering for Ultra-High Performance
+    // 9. GlyphAtlas Rendering into PixelCanvas
+    if (s.atlasFont != data->hFont) {
+        s.atlas.Build(memDC, data->hFont, L' ', 95);
+        s.atlasFont = data->hFont;
+    }
+
+    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    s.canvas.Clear(((COL_WATER_BG & 0xFF) << 16) | (COL_WATER_BG & 0xFF00) | ((COL_WATER_BG >> 16) & 0xFF));
+
     for (int y = 0; y < rows; ++y) {
-        int x = 0;
-        while (x < cols) {
-            if (grid[y * cols + x].ch == ' ') {
-                x++;
-                continue;
-            }
-
-            int startX = x;
-            COLORREF col = grid[y * cols + x].color;
-            char span[512];
-            int spanLen = 0;
-
-            while (x < cols && grid[y * cols + x].ch != ' ' && grid[y * cols + x].color == col && spanLen < 500) {
-                span[spanLen++] = grid[y * cols + x].ch;
-                x++;
-            }
-            span[spanLen] = '\0';
-
-            SetTextColor(memDC, col);
-            TextOutA(memDC, startX * cW, y * cH, span, spanLen);
+        const int py = y * cH;
+        for (int x = 0; x < cols; ++x) {
+            const Cell& cell = grid[y * cols + x];
+            if (cell.ch == ' ') continue;
+            uint32_t rgb = ((cell.color & 0xFF) << 16) | (cell.color & 0xFF00) | ((cell.color >> 16) & 0xFF);
+            s.atlas.DrawBlend(s.canvas, x * cW, py, cell.ch - ' ', rgb);
         }
     }
+
+    s.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(
