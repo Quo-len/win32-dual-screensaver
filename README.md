@@ -25,7 +25,7 @@ A high-performance, native Win32 C++20 multi-monitor screensaver engine for Wind
 | 1   | **Game of Life**         | Conway's Cellular Automata with customizable cell sizes and speed          |
 | 2   | **Matrix**               | Iconic digital rain with glowing green glyphs and fading trails            |
 | 3   | **Earth**                | Real-time rotating ASCII globe rendered with true spherical projection     |
-| 4   | **Blank (Away)**         | Clean black screen showing a retro cowsay message with an away timer       |
+| 4   | **Blank (Away)**         | Black screen with an away timer told by a random ASCII scene (cow, dragon vs cow, sleepy cat, penguin) |
 | 5   | **Julia Spirals**        | Smooth, dynamic fractal exploration rendered in real-time                  |
 | 6   | **3D Starfield**         | Warp-speed retro space travel with depth-projected stars                   |
 | 7   | **Bouncing DVD Logo**    | Classic bouncing logo that changes color on every wall collision           |
@@ -210,5 +210,6 @@ The screensaver executable supports standard Windows screensaver flags as well a
 
 ## Acknowledgments & Credits
 
+- 🐮 **[cowsay](https://github.com/tnalpgge/rank-amateur-cowsay)** by Tony Monroe — The cow and the `dragon-and-cow` artwork in the `Blank` screensaver.
 - 🌳 **[PyBonsai](https://github.com/Ben-Edwards44/PyBonsai)** by [Ben Edwards](https://github.com/Ben-Edwards44) — Procedural fractal bonsai generation algorithms and tree branching models (Classic, Fibonacci, Offset Fibonacci, and Random Offset Fibonacci) in the `cbonsai` screensaver.
 
