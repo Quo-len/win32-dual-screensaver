@@ -60,6 +60,10 @@ A high-performance, native Win32 C++20 multi-monitor screensaver engine for Wind
 | 36  | **Asteroids (Vector Arcade)** | Authentic 1979 vector arcade with autonomous ship AI, rock splitting, saucer & thruster particles |
 | 37  | **Stone Dungeon Walk**      | First-person procedural 3D stone dungeon crawler with torchlight & minimap  |
 | 38  | **Graph Algorithms** | Random graphs animate BFS, DFS, bidirectional BFS, Dijkstra, A*, and Kruskal in shuffled order |
+| 39  | **Falling Sand** | Sand, water and fire pour from drifting emitters, pile up on stone ledges and slide off slopes |
+| 40  | **Scrolling Source Code** | Types out the screensaver's own C++ renderers with syntax colors, line numbers and the odd typo |
+| 41  | **System Monitor** | Live htop-style screen with real per-core CPU, memory, GPU, a history graph and the busiest processes |
+| 42  | **Double Pendulum Chaos** | Pendulums start almost identical, then chaos splits them apart into glowing trails |
 
 ---
 
