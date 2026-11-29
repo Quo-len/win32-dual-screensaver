@@ -4,6 +4,16 @@
 #include <cstdint>
 #include <cstddef>
 
+// Creates a w x h top-down 32-bit DIB section to select into a back-buffer DC.
+// Behaves like a compatible bitmap for GDI, but lets pixel renderers write to it directly.
+// Free it with DeleteBackBuffer.
+HBITMAP CreateBackBuffer(HDC refDC, int w, int h);
+void DeleteBackBuffer(HBITMAP bmp);
+
+// Pixels of the back buffer selected into `dc` (pending GDI drawing is flushed first).
+// Returns nullptr when the DC holds any other bitmap.
+uint32_t* GetBackBufferPixels(HDC dc, int& w, int& h);
+
 // Copies a top-down w x h 0xAARRGGBB buffer onto `dc` at (x, y).
 void PresentPixels(HDC dc, int x, int y, const uint32_t* pixels, int w, int h);
 
@@ -11,18 +21,31 @@ void PresentPixels(HDC dc, int x, int y, const uint32_t* pixels, int w, int h);
 // Used by the trail-fading screensavers.
 void FadePixels(uint32_t* pixels, size_t count, uint8_t amount);
 
-// Reusable 32-bit frame buffer, cleared to black on Begin() and presented in one blit.
+// PresentPixels followed by FadePixels, in a single pass over the buffer when `dc` is a
+// back buffer from CreateBackBuffer. Trail renderers call it at the end of a frame
+// instead of fading at the start of the next one.
+void PresentAndFadePixels(HDC dc, int x, int y, uint32_t* pixels, int w, int h, uint8_t amount);
+
+// 32-bit frame buffer that starts each frame black and ends up on `dc`.
+// When `dc` is a back buffer from CreateBackBuffer it draws straight into it; the frame
+// loop clears the back buffer to black before every render, so nothing is cleared or
+// copied. Otherwise it uses its own buffer, cleared on Begin() and blitted on End().
 class PixelCanvas {
 public:
-    void Begin(int w, int h);
-    void End(HDC dc, int x, int y) const { PresentPixels(dc, x, y, pixels.data(), width, height); }
+    void Begin(HDC dc, int x, int y, int w, int h);
+    void End(HDC dc) const;
 
     int Width() const { return width; }
     int Height() const { return height; }
-    uint32_t* Row(int y) { return pixels.data() + static_cast<size_t>(y) * width; }
+    uint32_t* Row(int y) { return base + static_cast<size_t>(y) * stride; }
 
 private:
     std::vector<uint32_t> pixels;
+    uint32_t* base = nullptr;
+    size_t stride = 0;
     int width = 0;
     int height = 0;
+    int originX = 0;
+    int originY = 0;
+    bool direct = false;
 };

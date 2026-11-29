@@ -1,6 +1,7 @@
 #include "GlyphAtlas.h"
 #include <string>
 #include <algorithm>
+#include <emmintrin.h>
 
 void GlyphAtlas::Build(HDC refDC, HFONT font, wchar_t first, int count) {
     HDC dc = CreateCompatibleDC(refDC);
@@ -46,6 +47,22 @@ void GlyphAtlas::Build(HDC refDC, HFONT font, wchar_t first, int count) {
     const uint32_t* px = static_cast<const uint32_t*>(bits);
     coverage.assign(px, px + static_cast<size_t>(atlasW) * cellH);
 
+    bounds.assign(count, Bounds{ 0, 0, 0, 0 });
+    for (int g = 0; g < count; ++g) {
+        Bounds b = { cellW, cellH, 0, 0 };
+        for (int y = 0; y < cellH; ++y) {
+            const uint32_t* row = coverage.data() + static_cast<size_t>(y) * atlasW + g * cellW;
+            for (int x = 0; x < cellW; ++x) {
+                if ((row[x] & 0x00FFFFFF) == 0) continue;
+                b.x0 = (std::min)(b.x0, x);
+                b.y0 = (std::min)(b.y0, y);
+                b.x1 = (std::max)(b.x1, x + 1);
+                b.y1 = (std::max)(b.y1, y + 1);
+            }
+        }
+        if (b.x0 < b.x1) bounds[g] = b;
+    }
+
     SelectObject(dc, oldBmp);
     SelectObject(dc, oldFont);
     DeleteObject(dib);
@@ -59,19 +76,40 @@ void GlyphAtlas::Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb
     const uint32_t cg = (rgb >> 8) & 0xFF;
     const uint32_t cb = rgb & 0xFF;
 
+    const Bounds& box = bounds[index];
     const int originX = x - pad;
     const int originY = y - pad;
-    const int sx0 = (std::max)(0, -originX);
-    const int sy0 = (std::max)(0, -originY);
-    const int sx1 = (std::min)(cellW, canvas.Width() - originX);
-    const int sy1 = (std::min)(cellH, canvas.Height() - originY);
+    const int sx0 = (std::max)(box.x0, -originX);
+    const int sy0 = (std::max)(box.y0, -originY);
+    const int sx1 = (std::min)(box.x1, canvas.Width() - originX);
+    const int sy1 = (std::min)(box.y1, canvas.Height() - originY);
     const int stride = cellW * glyphCount;
     const uint32_t* glyph = coverage.data() + index * cellW;
+
+    // Per-channel (coverage * color + 127) / 255, four pixels at a time. For u = v + 127
+    // (at most 255 * 255 + 127), u / 255 == (u + 1 + (u >> 8)) >> 8 exactly.
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i colorV = _mm_set_epi16(0, static_cast<short>(cr), static_cast<short>(cg), static_cast<short>(cb),
+                                         0, static_cast<short>(cr), static_cast<short>(cg), static_cast<short>(cb));
+    const __m128i bias = _mm_set1_epi16(127);
+    const __m128i one = _mm_set1_epi16(1);
+    const __m128i rgbMask = _mm_set1_epi32(0x00FFFFFF);
+    auto scale = [&](__m128i cov16) {
+        __m128i u = _mm_add_epi16(_mm_mullo_epi16(cov16, colorV), bias);
+        return _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(u, one), _mm_srli_epi16(u, 8)), 8);
+    };
 
     for (int sy = sy0; sy < sy1; ++sy) {
         const uint32_t* src = glyph + static_cast<size_t>(sy) * stride;
         uint32_t* dst = canvas.Row(originY + sy) + originX;
-        for (int sx = sx0; sx < sx1; ++sx) {
+        int sx = sx0;
+        for (; sx + 4 <= sx1; sx += 4) {
+            const __m128i cov = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + sx));
+            const __m128i lit = _mm_packus_epi16(scale(_mm_unpacklo_epi8(cov, zero)), scale(_mm_unpackhi_epi8(cov, zero)));
+            const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dst + sx));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + sx), _mm_and_si128(_mm_max_epu8(lit, d), rgbMask));
+        }
+        for (; sx < sx1; ++sx) {
             const uint32_t cov = src[sx];
             if ((cov & 0x00FFFFFF) == 0) continue;
             uint32_t r = (((cov >> 16) & 0xFF) * cr + 127) / 255;

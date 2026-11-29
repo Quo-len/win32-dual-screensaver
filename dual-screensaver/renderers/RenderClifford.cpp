@@ -31,11 +31,7 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
     }
 
     uint32_t* px = data->pixels.data();
-    int totalPixels = width * height;
-    const int fadeSpeed = 4; // slow fade for trails
-
-    // Fade the buffer
-    FadePixels(px, static_cast<size_t>(totalPixels), fadeSpeed);
+    const uint8_t fadeSpeed = 4; // slow fade for trails
 
     // Time-based parameter animation
     DWORD now = GetTickCount();
@@ -100,7 +96,7 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
     state.x = x;
     state.y = y;
 
-    PresentPixels(memDC, 0, 0, px, width, height);
+    PresentAndFadePixels(memDC, 0, 0, px, width, height, fadeSpeed);
 }
 
 REGISTER_SCREENSAVER(20, L"Clifford Attractor", "clifford", { "clifford", "attractor" }, WRAP_LEGACY(RenderClifford), {});

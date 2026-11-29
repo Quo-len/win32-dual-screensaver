@@ -69,7 +69,7 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
         state.atlasFontSize = m_fontSize;
     }
 
-    state.canvas.Begin(width, height);
+    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
 
     for (int y = 0; y < m_rows; y++) {
         for (int x = 0; x < m_cols; x++) {
@@ -82,7 +82,7 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
         }
     }
 
-    state.canvas.End(memDC, rect.left, rect.top);
+    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

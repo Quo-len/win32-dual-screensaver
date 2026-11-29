@@ -2,6 +2,7 @@
 #include "ScreenData.h"
 #include "dual-screensaver.h"
 #include "utils/SystemMetrics.h"
+#include "utils/PixelCanvas.h"
 
 #include <iostream>
 #include <fstream>
@@ -109,7 +110,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 
 	HDC screenDC = GetDC(NULL);
 	HDC memDC = CreateCompatibleDC(screenDC);
-	HBITMAP memBmp = CreateCompatibleBitmap(screenDC, width, height);
+	HBITMAP memBmp = CreateBackBuffer(screenDC, width, height);
 	HBITMAP oldBmp = (HBITMAP)SelectObject(memDC, memBmp);
 
 	RECT rect = { 0, 0, width, height };
@@ -170,6 +171,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 			if (s_abortVisual) break;
 			ctx.frameIndex = w;
 			ctx.totalTime = w * 0.033;
+			FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
 			ScreensaverRegistry::Execute(mode, ctx);
 			if (visual && winHdc) {
 				BitBlt(winHdc, 0, 0, width, height, memDC, 0, 0, SRCCOPY);
@@ -202,6 +204,10 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 
 			ctx.frameIndex = warmupFrames + f;
 			ctx.totalTime = (warmupFrames + f) * 0.033;
+
+			// Same black frame the window loop hands to renderers; not part of the timing.
+			FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			GdiFlush();
 
 			LARGE_INTEGER t0, t1;
 			QueryPerformanceCounter(&t0);
@@ -327,7 +333,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 	double totalDurationSec = (double)(totalEnd.QuadPart - totalStart.QuadPart) / (double)freq.QuadPart;
 
 	SelectObject(memDC, oldBmp);
-	DeleteObject(memBmp);
+	DeleteBackBuffer(memBmp);
 	DeleteDC(memDC);
 	ReleaseDC(NULL, screenDC);
 

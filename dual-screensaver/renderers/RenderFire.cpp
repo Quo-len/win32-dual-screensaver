@@ -50,7 +50,7 @@ void RenderFire(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         state.atlas.Build(memDC, data->hFont, L' ', 95);
         state.atlasFont = data->hFont;
     }
-    state.canvas.Begin(width, height);
+    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
 
     for (int i = 0; i < size - 1; i++) {
         int heat = state.grid[i];
@@ -69,7 +69,7 @@ void RenderFire(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         }
     }
 
-    state.canvas.End(memDC, rect.left, rect.top);
+    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

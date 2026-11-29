@@ -5,6 +5,7 @@
 #include "ScreenData.h"
 #include "Benchmark.h"
 #include "utils/SystemMetrics.h"
+#include "utils/PixelCanvas.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -329,7 +330,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		if (!data->backDC || data->backW != width || data->backH != height) {
 			data->ReleaseBackBuffer();
 			data->backDC = CreateCompatibleDC(hdc);
-			data->backBmp = CreateCompatibleBitmap(hdc, width, height);
+			data->backBmp = CreateBackBuffer(hdc, width, height);
 			data->backOldBmp = SelectObject(data->backDC, data->backBmp);
 			data->backW = width;
 			data->backH = height;

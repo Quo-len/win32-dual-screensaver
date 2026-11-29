@@ -48,11 +48,9 @@ void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const R
     }
 
     uint32_t* px = data->pixels.data();
-    int totalPixels = width * height;
-    
+
     // Fade the background slightly each frame for the trailing effect
-    const int fadeSpeed = 4;
-    FadePixels(px, static_cast<size_t>(totalPixels), fadeSpeed);
+    const uint8_t fadeSpeed = 4;
 
     // Slowly move forward in the Z axis of the noise field
     state.flowZOff += 0.001f;
@@ -131,7 +129,7 @@ void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const R
         p.prev_y = p.y;
     }
 
-    PresentPixels(memDC, rect.left, rect.top, data->pixels.data(), width, height);
+    PresentAndFadePixels(memDC, rect.left, rect.top, px, width, height, fadeSpeed);
 }
 
 REGISTER_SCREENSAVER(21, L"Curl Noise Particles", "curl", { "curl", "noise", "particles" }, WRAP_LEGACY(RenderCurlNoise), GetCurlSettings());

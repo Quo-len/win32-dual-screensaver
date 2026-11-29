@@ -16,7 +16,11 @@ public:
     void Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const;
 
 private:
+    // Smallest cell-relative rectangle holding all of a glyph's non-black pixels.
+    struct Bounds { int x0, y0, x1, y1; };
+
     std::vector<uint32_t> coverage;
+    std::vector<Bounds> bounds;
     int glyphCount = 0;
     int cellW = 0;
     int cellH = 0;

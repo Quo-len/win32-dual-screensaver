@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "GlyphAtlas.h"
 #include <math.h>
 
 // ---------------------------------------------------------------------------
@@ -21,10 +22,10 @@ static const MandTarget TARGETS[] = {
 static const int NUM_TARGETS = 8;
 
 // ---------------------------------------------------------------------------
-// Ultrafractal "Electric" palette → COLORREF (for SetTextColor).
+// Ultrafractal "Electric" palette → 0xRRGGBB.
 // Five colour stops, linearly interpolated, wraps at 1.0 → 0.0.
 // ---------------------------------------------------------------------------
-static COLORREF mandColor(double t) {
+static uint32_t mandColor(double t) {
     t = fmod(t, 1.0);
     if (t < 0.0) t += 1.0;
     struct { float pos, r, g, b; } S[] = {
@@ -45,10 +46,10 @@ static COLORREF mandColor(double t) {
             if (r > 255) r = 255;
             if (g > 255) g = 255;
             if (b > 255) b = 255;
-            return RGB(r, g, b);
+            return (static_cast<uint32_t>(r) << 16) | (static_cast<uint32_t>(g) << 8) | static_cast<uint32_t>(b);
         }
     }
-    return RGB(0, 0, 7);
+    return 0x000007;
 }
 
 // ---------------------------------------------------------------------------
@@ -75,6 +76,9 @@ struct MandelbrotState {
     double mandPalOff = 0.0;
     int mandTargetIdx = 0;
     DWORD mandLastTick = 0;
+    GlyphAtlas atlas;
+    HFONT atlasFont = NULL;
+    PixelCanvas canvas;
 };
 
 void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
@@ -141,7 +145,11 @@ void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const 
     static const char DENS[] = " .,:;+=*#%@W";
     static const int  NDENS  = 12; // number of non-null chars above
 
-    SetBkMode(memDC, TRANSPARENT);
+    if (state.atlasFont != data->hFont) {
+        state.atlas.Build(memDC, data->hFont, L' ', 95);
+        state.atlasFont = data->hFont;
+    }
+    state.canvas.Begin(memDC, 0, 0, width, height);
 
     for (int row = 0; row < rows; row++) {
         double im  = y0 + row * dy;
@@ -189,10 +197,10 @@ void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const 
 
             // Colour: electric palette + slow phase rotation (~3 cycles / MAX_ITER)
             double t = fmod(smooth * (1.0 / 85.0) + pal, 1.0);
-            SetTextColor(memDC, mandColor(t));
-            TextOutA(memDC, col * cw, row * ch, &c, 1);
+            state.atlas.Draw(state.canvas, col * cw, row * ch, c - ' ', mandColor(t));
         }
     }
+    state.canvas.End(memDC);
 
     // Switch to next target when double precision gives out
     if (state.mandScale < TARGETS[state.mandTargetIdx].minScale) {

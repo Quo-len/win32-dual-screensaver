@@ -2,6 +2,7 @@
 #include <vector>
 #include <memory>
 #include <windows.h>
+#include "utils/PixelCanvas.h"
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -38,7 +39,7 @@ struct ScreenData {
             backDC = NULL;
         }
         if (backBmp) {
-            DeleteObject(backBmp);
+            DeleteBackBuffer(backBmp);
             backBmp = NULL;
         }
         backOldBmp = NULL;

@@ -47,11 +47,7 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
         }
     }
 
-    uint32_t* px = data->pixels.data();
-    int totalPixels = width * height;
-    const int fadeSpeed = 6;
-
-    FadePixels(px, static_cast<size_t>(totalPixels), fadeSpeed);
+    const uint8_t fadeSpeed = 6;
 
     state.flowZOff += 0.003f;
     const float PI = 3.14159265358979323846f;
@@ -105,7 +101,7 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
         }
     }
 
-    PresentPixels(memDC, 0, 0, data->pixels.data(), width, height);
+    PresentAndFadePixels(memDC, 0, 0, data->pixels.data(), width, height, fadeSpeed);
 }
 
 REGISTER_SCREENSAVER(

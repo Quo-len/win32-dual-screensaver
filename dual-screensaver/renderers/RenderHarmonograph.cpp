@@ -178,13 +178,7 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
     }
     if (!state.harmoInitialized) InitHarmo(state);
 
-    uint32_t* px    = data->pixels.data();
-    int        total = width * height;
-
-    // -------------------------------------------------------------------
-    // Very slow fade — persistence ~5 s, long luminous trails
-    // -------------------------------------------------------------------
-    FadePixels(px, static_cast<size_t>(total), 1);
+    uint32_t* px = data->pixels.data();
 
     // -------------------------------------------------------------------
     // Delta time
@@ -289,9 +283,10 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
     state.harmoT = t;
 
     // -------------------------------------------------------------------
-    // Blit to screen
+    // Blit to screen, then a very slow fade for the next frame —
+    // persistence ~5 s, long luminous trails
     // -------------------------------------------------------------------
-    PresentPixels(memDC, 0, 0, px, width, height);
+    PresentAndFadePixels(memDC, 0, 0, px, width, height, 1);
 }
 
 REGISTER_SCREENSAVER(22, L"Harmonograph", "harmonograph", { "harmonograph", "harmo" }, WRAP_LEGACY(RenderHarmonograph), {});

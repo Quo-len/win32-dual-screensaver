@@ -105,7 +105,7 @@ void RenderEarth(HDC memDC, ScreenData* data, int width, int height, const RECT&
         state.atlasFont = data->hFont;
     }
     state.layout.Update(memDC, rect, W, H);
-    state.canvas.Begin(width, height);
+    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
 
     const int charW = tm.tmAveCharWidth;
     const int charH = tm.tmHeight;
@@ -116,7 +116,7 @@ void RenderEarth(HDC memDC, ScreenData* data, int width, int height, const RECT&
             state.atlas.Draw(state.canvas, state.layout.x + x * charW, state.layout.y + y * charH, c - ' ', 0x00FF00);
         }
     }
-    state.canvas.End(memDC, rect.left, rect.top);
+    state.canvas.End(memDC);
 
     state.angle += g_EarthSpeed;
 }

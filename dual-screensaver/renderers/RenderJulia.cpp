@@ -72,7 +72,7 @@ void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT&
         state.atlasFont = data->hFont;
     }
     state.layout.Update(memDC, rect, W, H);
-    state.canvas.Begin(width, height);
+    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
 
     const int charW = tm.tmAveCharWidth;
     const int charH = tm.tmHeight;
@@ -83,7 +83,7 @@ void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT&
             state.atlas.Draw(state.canvas, state.layout.x + x * charW, state.layout.y + y * charH, c - ' ', 0xFFFFFF);
         }
     }
-    state.canvas.End(memDC, rect.left, rect.top);
+    state.canvas.End(memDC);
 
     state.A += g_ASpeed * 0.5f;
 }

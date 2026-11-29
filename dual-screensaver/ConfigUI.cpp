@@ -2,6 +2,7 @@
 #include "Settings.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "utils/PixelCanvas.h"
 #include "Resource.h"
 #include <windowsx.h>
 #include <commctrl.h>
@@ -439,7 +440,7 @@ void DestroyPreviewSurface(ConfigState& st) {
         st.pvDC = nullptr;
     }
     if (st.pvBmp) {
-        DeleteObject(st.pvBmp);
+        DeleteBackBuffer(st.pvBmp);
         st.pvBmp = nullptr;
     }
     st.pvW = st.pvH = 0;
@@ -475,7 +476,7 @@ void RenderPreviewFrame(ConfigState& st) {
         DestroyPreviewSurface(st);
         HDC wdc = GetDC(st.hwnd);
         st.pvDC = CreateCompatibleDC(wdc);
-        st.pvBmp = CreateCompatibleBitmap(wdc, w, h);
+        st.pvBmp = CreateBackBuffer(wdc, w, h);
         ReleaseDC(st.hwnd, wdc);
         st.pvOld = SelectObject(st.pvDC, st.pvBmp);
         st.pvW = w;
