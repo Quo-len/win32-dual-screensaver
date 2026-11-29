@@ -7,6 +7,7 @@
 #include <string.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 namespace {
 
@@ -83,15 +84,16 @@ struct BlankScene {
     const char* const* frames[2];
     int rows;
     int bubbleIndent; // columns between the left edge of the art and the bubble
+    bool centered;    // drawn large in the middle of the screen instead of at the bottom
 };
 
 #define SCENE_FRAMES(a, b) { a, b }, static_cast<int>(sizeof(a) / sizeof(a[0]))
 
 static const BlankScene SCENES[] = {
-    { SCENE_FRAMES(COW, COW), 0 },
-    { SCENE_FRAMES(DRAGON, DRAGON), 0 },
-    { SCENE_FRAMES(CAT_A, CAT_B), 0 },
-    { SCENE_FRAMES(PENGUIN_A, PENGUIN_B), 0 },
+    { SCENE_FRAMES(COW, COW), 0, false },
+    { SCENE_FRAMES(DRAGON, DRAGON), 0, true },
+    { SCENE_FRAMES(CAT_A, CAT_B), 0, false },
+    { SCENE_FRAMES(PENGUIN_A, PENGUIN_B), 0, false },
 };
 constexpr int SCENE_COUNT = static_cast<int>(sizeof(SCENES) / sizeof(SCENES[0]));
 
@@ -121,7 +123,45 @@ struct BlankState {
     ULONGLONG shownSecond = 0;
     RECT artRect = { 0, 0, 0, 0 };
     bool drawn = false;
+
+    // Font scaled so a centered scene fills a fixed share of the screen.
+    HFONT font = NULL;
+    int fontScene = -1;
+    int fontW = 0;
+    int fontH = 0;
+
+    ~BlankState() {
+        if (font) DeleteObject(font);
+    }
 };
+
+static HFONT CreateSceneFont(int heightPx) {
+    return CreateFontA(heightPx, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+}
+
+// Rebuilds the scene font when the scene or window size changed.
+static void UpdateSceneFont(BlankState& s, HDC dc, HFONT baseFont, const std::string& text, int width, int height) {
+    if (s.font && s.fontScene == s.scene && s.fontW == width && s.fontH == height) return;
+
+    HGDIOBJ old = SelectObject(dc, baseFont);
+    TEXTMETRICA tm = {};
+    GetTextMetricsA(dc, &tm);
+    RECT base = { 0, 0, 0, 0 };
+    DrawTextA(dc, text.c_str(), -1, &base, DT_CALCRECT | DT_LEFT | DT_NOPREFIX);
+    SelectObject(dc, old);
+
+    const float baseW = static_cast<float>((std::max)(1L, base.right - base.left));
+    const float baseH = static_cast<float>((std::max)(1L, base.bottom - base.top));
+    const float scale = (std::min)(width * 0.6f / baseW, height * 0.85f / baseH);
+    const int fontPx = (std::max)(8, static_cast<int>(tm.tmHeight * scale));
+
+    if (s.font) DeleteObject(s.font);
+    s.font = CreateSceneFont(fontPx);
+    s.fontScene = s.scene;
+    s.fontW = width;
+    s.fontH = height;
+}
 
 static std::string BuildSceneText(const BlankScene& scene, int frame, const char* msg) {
     const std::string indent(static_cast<size_t>(scene.bubbleIndent), ' ');
@@ -167,7 +207,9 @@ void RenderBlank(HDC memDC, ScreenData* data, int width, int height, const RECT&
     sprintf_s(msg, "< Away from PC for %02d hours, %02d minutes, %02d seconds >", hours, minutes, seconds);
     const std::string text = BuildSceneText(SCENES[s.scene], static_cast<int>(elapsedSec & 1), msg);
 
-    SelectObject(memDC, data->hFont);
+    const bool centered = SCENES[s.scene].centered;
+    if (centered) UpdateSceneFont(s, memDC, data->hFont, text, width, height);
+    SelectObject(memDC, centered && s.font ? s.font : data->hFont);
     SetTextColor(memDC, RGB(200, 200, 200));
     SetBkMode(memDC, TRANSPARENT);
 
@@ -179,13 +221,17 @@ void RenderBlank(HDC memDC, ScreenData* data, int width, int height, const RECT&
     const int artHeight = calcRect.bottom - calcRect.top;
 
     RECT drawRect;
-    drawRect.left = (width / 2) + (int)(width * 0.05f);
-    if (drawRect.left + artWidth > width) drawRect.left = width - artWidth - 20;
-    if (drawRect.left < 0) drawRect.left = 0;
-
+    if (centered) {
+        drawRect.left = (width - artWidth) / 2;
+        drawRect.top = (height - artHeight) / 2;
+    } else {
+        drawRect.left = (width / 2) + (int)(width * 0.05f);
+        if (drawRect.left + artWidth > width) drawRect.left = width - artWidth - 20;
+        if (drawRect.left < 0) drawRect.left = 0;
+        drawRect.top = height - artHeight;
+    }
     drawRect.right = drawRect.left + artWidth;
-    drawRect.bottom = height;
-    drawRect.top = drawRect.bottom - artHeight;
+    drawRect.bottom = drawRect.top + artHeight;
 
     // Glyphs can overhang their cell by a pixel or two.
     RECT artRect = drawRect;
