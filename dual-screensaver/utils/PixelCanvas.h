@@ -46,6 +46,8 @@ public:
     int Width() const { return width; }
     int Height() const { return height; }
     uint32_t* Row(int y) { return base + static_cast<size_t>(y) * stride; }
+    // True when drawing goes straight into the back buffer, so earlier frames stay in it.
+    bool IsDirect() const { return direct; }
 
 private:
     std::vector<uint32_t> pixels;
@@ -56,4 +58,42 @@ private:
     int originX = 0;
     int originY = 0;
     bool direct = false;
+};
+
+// Full-window 0xAARRGGBB buffer for trail renderers: every frame it is presented and then
+// faded by a fixed amount. It tracks which 32x32 tiles still hold lit pixels, so presenting
+// and fading skip the parts of the screen that have already faded to black.
+class TrailBuffer {
+public:
+    // Sizes the buffer to w x h, cleared to black. Returns true when anything changed.
+    bool Resize(int w, int h, uint8_t fadeAmount);
+    // Clears every pixel to black; the cleared area is presented once more.
+    void Clear();
+
+    uint32_t* Pixels() { return pixels.data(); }
+    int Width() const { return width; }
+    int Height() const { return height; }
+
+    // Marks the tile holding (x, y) as lit. (x, y) must lie inside the buffer.
+    void Touch(int x, int y) {
+        tileLife[static_cast<size_t>(y >> TILE_SHIFT) * tilesX + (x >> TILE_SHIFT)] = lifeFrames;
+    }
+    // Marks every tile overlapping the inclusive pixel range, clamped to the buffer.
+    void TouchRect(int x0, int y0, int x1, int y1);
+
+    // Copies the lit tiles (every tile when `all`) onto `dc` at (x, y), fades them, and
+    // returns the bounding box of what was copied in `dc` coordinates (empty if nothing).
+    RECT PresentAndFade(HDC dc, int x, int y, bool all);
+
+private:
+    static constexpr int TILE_SHIFT = 5;
+
+    std::vector<uint32_t> pixels;
+    std::vector<uint16_t> tileLife;
+    int width = 0;
+    int height = 0;
+    int tilesX = 0;
+    int tilesY = 0;
+    uint8_t fade = 0;
+    uint16_t lifeFrames = 0;
 };

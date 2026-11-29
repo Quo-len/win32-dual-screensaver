@@ -166,13 +166,19 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		ctx.totalTime = 0.0;
 		ctx.frameIndex = 0;
 
+		// Like the window loop, savers that keep their previous frame get an uncleared buffer.
+		const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
+		const bool clearsFrame = !def || !def->skipsClear;
+
 		// 1. Warmup iterations (settles simulation and initial GDI subsystem cache)
 		for (int w = 0; w < warmupFrames; ++w) {
 			if (s_abortVisual) break;
 			ctx.frameIndex = w;
 			ctx.totalTime = w * 0.033;
-			FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			if (clearsFrame) FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			data->BeginFrameDamage();
 			ScreensaverRegistry::Execute(mode, ctx);
+			data->fullRedraw = false;
 			if (visual && winHdc) {
 				BitBlt(winHdc, 0, 0, width, height, memDC, 0, 0, SRCCOPY);
 				MSG msg;
@@ -205,14 +211,16 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 			ctx.frameIndex = warmupFrames + f;
 			ctx.totalTime = (warmupFrames + f) * 0.033;
 
-			// Same black frame the window loop hands to renderers; not part of the timing.
-			FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			// Same frame the window loop hands to renderers; not part of the timing.
+			if (clearsFrame) FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			data->BeginFrameDamage();
 			GdiFlush();
 
 			LARGE_INTEGER t0, t1;
 			QueryPerformanceCounter(&t0);
 			ScreensaverRegistry::Execute(mode, ctx);
 			QueryPerformanceCounter(&t1);
+			data->fullRedraw = false;
 
 			double ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)freq.QuadPart;
 			frameTimes.push_back(ms);

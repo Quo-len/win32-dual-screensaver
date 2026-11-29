@@ -109,6 +109,7 @@ ATOM                MyRegisterClass(HINSTANCE hInstance);
 BOOL                InitInstance(HINSTANCE, int);
 LRESULT CALLBACK    WndProc(HWND, UINT, WPARAM, LPARAM);
 BOOL CALLBACK       MonitorEnumProc(HMONITOR, HDC, LPRECT, LPARAM);
+static void         RenderFrames(const std::vector<HWND>& windows);
 
 
 
@@ -264,9 +265,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			} else {
 				nextTickQpc += frameTicks;
 			}
-			for (HWND hwnd : g_MonitorWindows) {
-				InvalidateRect(hwnd, NULL, FALSE);
-			}
+			RenderFrames(g_MonitorWindows);
 		}
 
 		QueryPerformanceCounter(&qpcNow);
@@ -415,6 +414,216 @@ static void DrawDebugHUD(HDC hdc, ScreenData* data, int width, int height, int m
 	SelectObject(hdc, oldFont);
 }
 
+struct FrameJob {
+	HWND hwnd = NULL;
+	ScreenData* data = nullptr;
+	const ScreensaverDef* def = nullptr;
+	int mode = 0;
+	RECT rect = { 0, 0, 0, 0 };
+	bool showHud = false;
+};
+
+// Main thread: makes sure the window has a back buffer of the right size and fills in the job.
+static bool PrepareFrame(HWND hwnd, FrameJob& job)
+{
+	ScreenData* data = (ScreenData*)GetWindowLongPtr(hwnd, GWLP_USERDATA);
+	if (!data) return false;
+
+	RECT rect;
+	GetClientRect(hwnd, &rect);
+	const int width = rect.right - rect.left;
+	const int height = rect.bottom - rect.top;
+	if (width <= 0 || height <= 0) return false;
+
+	if (!data->backDC || data->backW != width || data->backH != height) {
+		data->ReleaseBackBuffer();
+		HDC hdc = GetDC(hwnd);
+		data->backDC = CreateCompatibleDC(hdc);
+		data->backBmp = CreateBackBuffer(hdc, width, height);
+		data->backOldBmp = SelectObject(data->backDC, data->backBmp);
+		ReleaseDC(hwnd, hdc);
+		data->backW = width;
+		data->backH = height;
+		data->fullRedraw = true;
+	}
+
+	job.hwnd = hwnd;
+	job.data = data;
+	job.mode = data->isPreview ? 0 : (data->isPrimary ? g_ModePrimary : g_ModeSecondary);
+	job.def = ScreensaverRegistry::GetById(job.mode);
+	job.rect = rect;
+	job.showHud = g_ShowDebugHUD && !data->isPreview;
+	if (data->hudShown && !job.showHud) data->fullRedraw = true;
+	return true;
+}
+
+// Any thread: renders one frame into the window's back buffer. Touches only the job's ScreenData.
+static void RenderFrame(const FrameJob& job)
+{
+	ScreenData* data = job.data;
+	HDC memDC = data->backDC;
+	const int width = job.rect.right - job.rect.left;
+	const int height = job.rect.bottom - job.rect.top;
+	int savedDC = SaveDC(memDC);
+
+	if (!job.def || !job.def->skipsClear) {
+		ClearBackBuffer(memDC, job.rect);
+	}
+	SetBkMode(memDC, OPAQUE);
+	SetBkColor(memDC, RGB(0, 0, 0));
+
+	RenderContext ctx;
+	ctx.hdc = memDC;
+	ctx.data = data;
+	ctx.width = width;
+	ctx.height = height;
+	ctx.rect = job.rect;
+
+	if (data->cachedCharWidth > 0 && data->cachedCharHeight > 0) {
+		ctx.charWidth = data->cachedCharWidth;
+		ctx.charHeight = data->cachedCharHeight;
+		ctx.termCols = width / data->cachedCharWidth;
+		ctx.termRows = height / data->cachedCharHeight;
+	}
+
+	LARGE_INTEGER tStart, tEnd;
+	const LONGLONG qpf = GetQpf();
+	QueryPerformanceCounter(&tStart);
+
+	if (data->lastFrameQpc != 0) {
+		float dt = static_cast<float>(static_cast<double>(tStart.QuadPart - data->lastFrameQpc) / static_cast<double>(qpf));
+		if (dt < 0.001f) dt = 0.001f;
+		if (dt > 0.2f) dt = 0.2f;
+		ctx.deltaTime = dt;
+	} else {
+		ctx.deltaTime = 0.033f;
+	}
+	data->lastFrameQpc = tStart.QuadPart;
+	ctx.totalTime = (double)(GetTickCount64() - data->startTime) / 1000.0;
+	ctx.frameIndex = data->frameCounter;
+
+	data->BeginFrameDamage();
+	if (job.def && job.def->render) {
+		job.def->render(ctx);
+	}
+
+	QueryPerformanceCounter(&tEnd);
+	double frameMs = (double)(tEnd.QuadPart - tStart.QuadPart) * 1000.0 / (double)qpf;
+	data->lastRenderTimeMs = frameMs;
+	if (data->avgRenderTimeMs <= 0.0) data->avgRenderTimeMs = frameMs;
+	else data->avgRenderTimeMs = data->avgRenderTimeMs * 0.9 + frameMs * 0.1;
+
+	data->frameCounter++;
+	DWORD now = GetTickCount();
+	if (now - data->lastFpsUpdateTick >= 500) {
+		data->currentFps = (data->frameCounter * 1000.0) / (double)(now - data->lastFpsUpdateTick);
+		data->frameCounter = 0;
+		data->lastFpsUpdateTick = now;
+	}
+
+	RestoreDC(memDC, savedDC);
+	// GDI batches drawing per thread; the main thread copies this buffer to the screen next.
+	GdiFlush();
+}
+
+// Main thread: draws the HUD and asks Windows to repaint the parts of the window that changed.
+static void FinishFrame(const FrameJob& job)
+{
+	ScreenData* data = job.data;
+	if (data->fullRedraw) data->dirtyAll = true;
+	data->fullRedraw = false;
+
+	if (job.showHud) {
+		int savedDC = SaveDC(data->backDC);
+		DrawDebugHUD(data->backDC, data, job.rect.right - job.rect.left, job.rect.bottom - job.rect.top, job.mode);
+		RestoreDC(data->backDC, savedDC);
+		data->dirtyAll = true;
+	}
+	data->hudShown = job.showHud;
+
+	if (data->dirtyAll) {
+		InvalidateRect(job.hwnd, NULL, FALSE);
+	} else {
+		for (const RECT& r : data->dirtyRects) InvalidateRect(job.hwnd, &r, FALSE);
+	}
+}
+
+static void CALLBACK RenderFrameWork(PTP_CALLBACK_INSTANCE, PVOID context, PTP_WORK)
+{
+	// rand() keeps its state per thread; seed each pool thread so monitors don't share a sequence.
+	thread_local bool seeded = false;
+	if (!seeded) {
+		srand(static_cast<unsigned int>(time(NULL)) ^ (GetCurrentThreadId() * 2654435761u));
+		seeded = true;
+	}
+	RenderFrame(*static_cast<const FrameJob*>(context));
+}
+
+// Renders a frame for every window. With several monitors each one renders on its own
+// thread-pool thread while the main thread renders the first, so a slow saver on one screen
+// doesn't hold back the others. A single window renders inline with no threading at all.
+static void RenderFrames(const std::vector<HWND>& windows)
+{
+	std::vector<FrameJob> jobs;
+	jobs.reserve(windows.size());
+	for (HWND hwnd : windows) {
+		FrameJob job;
+		if (PrepareFrame(hwnd, job)) jobs.push_back(job);
+	}
+	if (jobs.empty()) return;
+
+	std::vector<PTP_WORK> works;
+	for (size_t i = 1; i < jobs.size(); ++i) {
+		PTP_WORK work = CreateThreadpoolWork(RenderFrameWork, &jobs[i], nullptr);
+		if (work) {
+			SubmitThreadpoolWork(work);
+			works.push_back(work);
+		} else {
+			RenderFrame(jobs[i]);
+		}
+	}
+	RenderFrame(jobs[0]);
+	for (PTP_WORK work : works) {
+		WaitForThreadpoolWorkCallbacks(work, FALSE);
+		CloseThreadpoolWork(work);
+	}
+
+	for (const FrameJob& job : jobs) FinishFrame(job);
+}
+
+// Copies the invalid parts of the window from its back buffer.
+static void PresentWindow(HWND hWnd, ScreenData* data)
+{
+	HRGN updateRgn = CreateRectRgn(0, 0, 0, 0);
+	const int rgnKind = updateRgn ? GetUpdateRgn(hWnd, updateRgn, FALSE) : ERROR;
+
+	PAINTSTRUCT ps;
+	HDC hdc = BeginPaint(hWnd, &ps);
+	if (data && data->backDC) {
+		std::vector<unsigned char> rgnBytes;
+		if (rgnKind == COMPLEXREGION) {
+			const DWORD size = GetRegionData(updateRgn, 0, NULL);
+			rgnBytes.resize(size);
+			if (size == 0 || GetRegionData(updateRgn, size, reinterpret_cast<RGNDATA*>(rgnBytes.data())) != size) {
+				rgnBytes.clear();
+			}
+		}
+		if (!rgnBytes.empty()) {
+			const RGNDATA* rd = reinterpret_cast<const RGNDATA*>(rgnBytes.data());
+			const RECT* rects = reinterpret_cast<const RECT*>(rd->Buffer);
+			for (DWORD i = 0; i < rd->rdh.nCount; ++i) {
+				const RECT& r = rects[i];
+				BitBlt(hdc, r.left, r.top, r.right - r.left, r.bottom - r.top, data->backDC, r.left, r.top, SRCCOPY);
+			}
+		} else {
+			const RECT& r = ps.rcPaint;
+			BitBlt(hdc, r.left, r.top, r.right - r.left, r.bottom - r.top, data->backDC, r.left, r.top, SRCCOPY);
+		}
+	}
+	EndPaint(hWnd, &ps);
+	if (updateRgn) DeleteObject(updateRgn);
+}
+
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	static POINT initialMousePos;
@@ -459,95 +668,18 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		break;
 	case WM_TIMER:
-		InvalidateRect(hWnd, NULL, FALSE);
+		RenderFrames({ hWnd });
 		break;
 	case WM_PAINT:
 	{
-		PAINTSTRUCT ps;
-		HDC hdc = BeginPaint(hWnd, &ps);
-		RECT rect;
-		GetClientRect(hWnd, &rect);
-
-		int width = rect.right - rect.left;
-		int height = rect.bottom - rect.top;
-
-		if (!data->backDC || data->backW != width || data->backH != height) {
-			data->ReleaseBackBuffer();
-			data->backDC = CreateCompatibleDC(hdc);
-			data->backBmp = CreateBackBuffer(hdc, width, height);
-			data->backOldBmp = SelectObject(data->backDC, data->backBmp);
-			data->backW = width;
-			data->backH = height;
+		if (data) {
+			RECT rect;
+			GetClientRect(hWnd, &rect);
+			if (!data->backDC || data->backW != rect.right - rect.left || data->backH != rect.bottom - rect.top) {
+				RenderFrames({ hWnd });
+			}
 		}
-		HDC memDC = data->backDC;
-		int savedDC = SaveDC(memDC);
-
-		int mode = data->isPreview ? 0 : (data->isPrimary ? g_ModePrimary : g_ModeSecondary);
-		const auto* def = ScreensaverRegistry::GetById(mode);
-
-		if (!def || !def->skipsClear) {
-			ClearBackBuffer(memDC, rect);
-		}
-		SetBkMode(memDC, OPAQUE);
-		SetBkColor(memDC, RGB(0, 0, 0));
-
-		RenderContext ctx;
-		ctx.hdc = memDC;
-		ctx.data = data;
-		ctx.width = width;
-		ctx.height = height;
-		ctx.rect = rect;
-
-		if (data->cachedCharWidth > 0 && data->cachedCharHeight > 0) {
-			ctx.charWidth = data->cachedCharWidth;
-			ctx.charHeight = data->cachedCharHeight;
-			ctx.termCols = width / data->cachedCharWidth;
-			ctx.termRows = height / data->cachedCharHeight;
-		}
-
-		LARGE_INTEGER tStart, tEnd;
-		const LONGLONG qpf = GetQpf();
-		QueryPerformanceCounter(&tStart);
-
-		if (data->lastFrameQpc != 0) {
-			float dt = static_cast<float>(static_cast<double>(tStart.QuadPart - data->lastFrameQpc) / static_cast<double>(qpf));
-			if (dt < 0.001f) dt = 0.001f;
-			if (dt > 0.2f) dt = 0.2f;
-			ctx.deltaTime = dt;
-		} else {
-			ctx.deltaTime = 0.033f;
-		}
-		data->lastFrameQpc = tStart.QuadPart;
-		ctx.totalTime = (double)(GetTickCount64() - data->startTime) / 1000.0;
-		ctx.frameIndex = data->frameCounter;
-
-		if (def && def->render) {
-			def->render(ctx);
-		}
-
-		QueryPerformanceCounter(&tEnd);
-		double frameMs = (double)(tEnd.QuadPart - tStart.QuadPart) * 1000.0 / (double)qpf;
-		data->lastRenderTimeMs = frameMs;
-		if (data->avgRenderTimeMs <= 0.0) data->avgRenderTimeMs = frameMs;
-		else data->avgRenderTimeMs = data->avgRenderTimeMs * 0.9 + frameMs * 0.1;
-
-		data->frameCounter++;
-		DWORD now = GetTickCount();
-		if (now - data->lastFpsUpdateTick >= 500) {
-			data->currentFps = (data->frameCounter * 1000.0) / (double)(now - data->lastFpsUpdateTick);
-			data->frameCounter = 0;
-			data->lastFpsUpdateTick = now;
-		}
-
-		if (g_ShowDebugHUD && !data->isPreview) {
-			DrawDebugHUD(memDC, data, width, height, mode);
-		}
-
-		BitBlt(hdc, 0, 0, width, height, memDC, 0, 0, SRCCOPY);
-
-		RestoreDC(memDC, savedDC);
-
-		EndPaint(hWnd, &ps);
+		PresentWindow(hWnd, data);
 	}
 	break;
 	case WM_MOUSEMOVE:

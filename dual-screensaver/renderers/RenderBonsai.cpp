@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
+#include <atomic>
 
 // --- Color Constants & Palettes ---
 static const COLORREF COL_BOX        = RGB(200, 200, 200);
@@ -443,10 +444,11 @@ static std::vector<std::vector<int>> GenerateBranchNumsMatrix(int layers) {
     return branch_nums;
 }
 
-static int s_primaryBonsaiType = -1;
-static int s_primaryBonsaiTheme = -1;
-static int s_secondaryBonsaiType = -1;
-static int s_secondaryBonsaiTheme = -1;
+// Shared between monitors so the two screens pick different trees; monitors render on separate threads.
+static std::atomic<int> s_primaryBonsaiType{ -1 };
+static std::atomic<int> s_primaryBonsaiTheme{ -1 };
+static std::atomic<int> s_secondaryBonsaiType{ -1 };
+static std::atomic<int> s_secondaryBonsaiTheme{ -1 };
 
 static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
     s.widthInChars = cols;
@@ -471,7 +473,7 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
         }
 
         // On dual screens, avoid picking the same tree type as the other monitor
-        int otherType = isPrimary ? s_secondaryBonsaiType : s_primaryBonsaiType;
+        int otherType = isPrimary ? s_secondaryBonsaiType.load() : s_primaryBonsaiType.load();
         if (pool.size() > 1 && otherType >= 0) {
             std::vector<int> filtered;
             for (int t : pool) {
@@ -492,7 +494,7 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
 
     // Random theme: 0=Classic Spring, 1=Sakura, 2=Autumn, 3=Ginkgo
     // Ensure both screens have contrasting seasonal color themes
-    int otherTheme = isPrimary ? s_secondaryBonsaiTheme : s_primaryBonsaiTheme;
+    int otherTheme = isPrimary ? s_secondaryBonsaiTheme.load() : s_primaryBonsaiTheme.load();
     if (otherTheme >= 0) {
         s.theme = (otherTheme + 1 + (rand() % 3)) % 4;
     } else {

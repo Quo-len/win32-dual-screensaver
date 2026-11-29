@@ -10,6 +10,7 @@
 namespace {
 
 constexpr float CLIFFORD_PI = 3.14159265358979323846f;
+constexpr int ORBITS = 4;
 
 struct AttractorPreset {
     float a, b, c, d;
@@ -28,11 +29,29 @@ struct CliffordState {
     float viewCenterX = 0.0f;
     float viewCenterY = 0.0f;
     float viewExtent = 2.2f;
-    float x = 0.1f;
-    float y = 0.1f;
+    // Independent orbits on the same attractor, iterated side by side so their math overlaps.
+    float x[ORBITS] = {};
+    float y[ORBITS] = {};
+    TrailBuffer trail;
     ULONGLONG lastTick = 0;
     bool initialized = false;
 };
+
+// sin(x) to within about 4e-6 for the few-radian arguments the attractor produces.
+static inline float FastSin(float x) {
+    constexpr float TWO_PI = 2.0f * CLIFFORD_PI;
+    constexpr float HALF_PI = 0.5f * CLIFFORD_PI;
+    const float turns = x * (1.0f / TWO_PI);
+    x -= TWO_PI * static_cast<float>(static_cast<int>(turns + (turns >= 0.0f ? 0.5f : -0.5f)));
+    if (x > HALF_PI) x = CLIFFORD_PI - x;
+    else if (x < -HALF_PI) x = -CLIFFORD_PI - x;
+    const float x2 = x * x;
+    return x * (1.0f + x2 * (-1.0f / 6.0f + x2 * (1.0f / 120.0f + x2 * (-1.0f / 5040.0f + x2 * (1.0f / 362880.0f)))));
+}
+
+static inline float FastCos(float x) {
+    return FastSin(x + 0.5f * CLIFFORD_PI);
+}
 
 static int PopCount64(uint64_t v) {
     int count = 0;
@@ -197,21 +216,19 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
         state.viewCenterX = (minX + maxX) * 0.5f;
         state.viewCenterY = (minY + maxY) * 0.5f;
         state.viewExtent = std::clamp((std::max)(maxX - minX, maxY - minY) * 0.5f, 0.8f, 3.5f);
-        state.x = 0.1f;
-        state.y = 0.1f;
+        for (int k = 0; k < ORBITS; ++k) {
+            state.x[k] = 0.1f + 0.07f * k;
+            state.y[k] = 0.1f - 0.05f * k;
+        }
         state.lastTick = tick;
         state.initialized = true;
     }
 
-    if (data->cols != width || data->rows != height || data->pixels.empty()) {
-        data->cols = width;
-        data->rows = height;
-        data->pixels.assign(static_cast<size_t>(width) * height, 0xFF000000);
+    const uint8_t fadeSpeed = 4;
+    if (state.trail.Resize(width, height, fadeSpeed)) {
         state.lastTick = GetTickCount64();
     }
-
-    uint32_t* px = data->pixels.data();
-    const uint8_t fadeSpeed = 4;
+    uint32_t* px = state.trail.Pixels();
 
     const ULONGLONG now = GetTickCount64();
     const float dtSec = std::clamp(static_cast<float>(now - state.lastTick) / 1000.0f, 0.0f, 0.2f);
@@ -246,10 +263,13 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
     const float baseG = LerpF(state.from.baseG, state.to.baseG, u);
     const float baseB = LerpF(state.from.baseB, state.to.baseB, u);
 
-    float x = state.x;
-    float y = state.y;
+    float ox[ORBITS], oy[ORBITS];
+    for (int k = 0; k < ORBITS; ++k) {
+        ox[k] = state.x[k];
+        oy[k] = state.y[k];
+    }
 
-    const int iters = 30000;
+    const int steps = 30000 / ORBITS;
     const float scale = (std::min)(width, height) * 0.42f / state.viewExtent;
     const float cx = width * 0.5f;
     const float cy = height * 0.5f;
@@ -272,46 +292,53 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
     float fMinX = 1e9f, fMaxX = -1e9f;
     float fMinY = 1e9f, fMaxY = -1e9f;
 
-    for (int i = 0; i < iters; ++i) {
-        const float xnew = sinf(a * y) + c * cosf(a * x);
-        const float ynew = sinf(b * x) + d * cosf(b * y);
-        x = xnew;
-        y = ynew;
+    for (int i = 0; i < steps; ++i) {
+        for (int k = 0; k < ORBITS; ++k) {
+            const float x = ox[k];
+            const float y = oy[k];
+            const float xn = FastSin(a * y) + c * FastCos(a * x);
+            const float yn = FastSin(b * x) + d * FastCos(b * y);
+            ox[k] = xn;
+            oy[k] = yn;
 
-        if ((i & 15) == 0) {
-            if (x < fMinX) fMinX = x;
-            if (x > fMaxX) fMaxX = x;
-            if (y < fMinY) fMinY = y;
-            if (y > fMaxY) fMaxY = y;
-        }
+            if ((i & 3) == 0) {
+                if (xn < fMinX) fMinX = xn;
+                if (xn > fMaxX) fMaxX = xn;
+                if (yn < fMinY) fMinY = yn;
+                if (yn > fMaxY) fMaxY = yn;
+            }
 
-        const int sx = static_cast<int>(cx + (x - viewCX) * scale);
-        const int sy = static_cast<int>(cy + (y - viewCY) * scale);
+            const int sx = static_cast<int>(cx + (xn - viewCX) * scale);
+            const int sy = static_cast<int>(cy + (yn - viewCY) * scale);
 
-        if (sx >= 0 && sx < width && sy >= 0 && sy < height) {
-            const int idx = sy * width + sx;
-            const uint32_t col = px[idx];
-            int pr = (col >> 16) & 0xFF;
-            int pg = (col >> 8) & 0xFF;
-            int pb = col & 0xFF;
+            if (sx >= 0 && sx < width && sy >= 0 && sy < height) {
+                const int idx = sy * width + sx;
+                const uint32_t col = px[idx];
+                int pr = (col >> 16) & 0xFF;
+                int pg = (col >> 8) & 0xFF;
+                int pb = col & 0xFF;
 
-            const int addR = lutR[static_cast<int>(x * (1.5f * RAD_TO_IDX) + 4096.0f) & 255];
-            const int addG = lutG[static_cast<int>(y * (1.5f * RAD_TO_IDX) + 4096.0f) & 255];
-            const int addB = lutB[static_cast<int>((x * y) * RAD_TO_IDX + 4096.0f) & 255];
+                const int addR = lutR[static_cast<int>(xn * (1.5f * RAD_TO_IDX) + 4096.0f) & 255];
+                const int addG = lutG[static_cast<int>(yn * (1.5f * RAD_TO_IDX) + 4096.0f) & 255];
+                const int addB = lutB[static_cast<int>((xn * yn) * RAD_TO_IDX + 4096.0f) & 255];
 
-            pr += addR; if (pr > 255) pr = 255;
-            pg += addG; if (pg > 255) pg = 255;
-            pb += addB; if (pb > 255) pb = 255;
+                pr += addR; if (pr > 255) pr = 255;
+                pg += addG; if (pg > 255) pg = 255;
+                pb += addB; if (pb > 255) pb = 255;
 
-            px[idx] = 0xFF000000u | (static_cast<uint32_t>(pr) << 16) | (static_cast<uint32_t>(pg) << 8) | static_cast<uint32_t>(pb);
+                px[idx] = 0xFF000000u | (static_cast<uint32_t>(pr) << 16) | (static_cast<uint32_t>(pg) << 8) | static_cast<uint32_t>(pb);
+                state.trail.Touch(sx, sy);
+            }
         }
     }
 
     if ((fMaxX - fMinX) < 0.35f || (fMaxY - fMinY) < 0.35f) {
         state.morphT += dtSec * 0.35f;
         std::uniform_real_distribution<float> distPerturb(-1.0f, 1.0f);
-        x = distPerturb(state.rng);
-        y = distPerturb(state.rng);
+        for (int k = 0; k < ORBITS; ++k) {
+            ox[k] = distPerturb(state.rng);
+            oy[k] = distPerturb(state.rng);
+        }
     } else {
         const float targetCX = (fMinX + fMaxX) * 0.5f;
         const float targetCY = (fMinY + fMaxY) * 0.5f;
@@ -321,10 +348,16 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
         state.viewExtent = LerpF(state.viewExtent, targetExtent, 0.04f);
     }
 
-    state.x = x;
-    state.y = y;
+    for (int k = 0; k < ORBITS; ++k) {
+        state.x[k] = ox[k];
+        state.y[k] = oy[k];
+    }
 
-    PresentAndFadePixels(memDC, 0, 0, px, width, height, fadeSpeed);
+    const RECT shown = state.trail.PresentAndFade(memDC, rect.left, rect.top, data->fullRedraw);
+    if (!data->fullRedraw) {
+        data->MarkClean();
+        data->MarkDirty(shown);
+    }
 }
 
 REGISTER_SCREENSAVER(20, L"Clifford Attractor", "clifford", { "clifford", "attractor" }, WRAP_LEGACY(RenderClifford), {}, true);

@@ -172,6 +172,23 @@ void FadePixels(uint32_t* pixels, size_t count, uint8_t amount) {
     for (; i < count; ++i) pixels[i] = FadePixel(pixels[i], amount);
 }
 
+// Copies n pixels from src to dst, then fades src in place.
+static void CopyAndFadeSpan(uint32_t* src, uint32_t* dst, int n, uint8_t amount) {
+    const __m128i subV = FadeMask(amount);
+    const __m128i alphaV = _mm_set1_epi32(static_cast<int>(0xFF000000u));
+    int i = 0;
+    for (; i + 4 <= n; i += 4) {
+        __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i));
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), v);
+        v = _mm_or_si128(_mm_subs_epu8(v, subV), alphaV);
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(src + i), v);
+    }
+    for (; i < n; ++i) {
+        dst[i] = src[i];
+        src[i] = FadePixel(src[i], amount);
+    }
+}
+
 void PresentAndFadePixels(HDC dc, int x, int y, uint32_t* pixels, int w, int h, uint8_t amount) {
     if (w <= 0 || h <= 0) return;
 
@@ -183,23 +200,96 @@ void PresentAndFadePixels(HDC dc, int x, int y, uint32_t* pixels, int w, int h, 
         return;
     }
 
-    const __m128i subV = FadeMask(amount);
-    const __m128i alphaV = _mm_set1_epi32(static_cast<int>(0xFF000000u));
     for (int row = 0; row < h; ++row) {
-        uint32_t* src = pixels + static_cast<size_t>(row) * w;
-        uint32_t* dst = dstBase + row * stride;
-        int i = 0;
-        for (; i + 4 <= w; i += 4) {
-            __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i));
-            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), v);
-            v = _mm_or_si128(_mm_subs_epu8(v, subV), alphaV);
-            _mm_storeu_si128(reinterpret_cast<__m128i*>(src + i), v);
-        }
-        for (; i < w; ++i) {
-            dst[i] = src[i];
-            src[i] = FadePixel(src[i], amount);
+        CopyAndFadeSpan(pixels + static_cast<size_t>(row) * w, dstBase + row * stride, w, amount);
+    }
+}
+
+bool TrailBuffer::Resize(int w, int h, uint8_t fadeAmount) {
+    if (w == width && h == height && fadeAmount == fade && !pixels.empty()) return false;
+    width = w;
+    height = h;
+    fade = fadeAmount > 0 ? fadeAmount : 1;
+    // A pixel lit at full brightness needs ceil(255 / fade) fades to reach black, and is
+    // presented once more after the last one.
+    lifeFrames = static_cast<uint16_t>((255 + fade - 1) / fade + 1);
+    tilesX = (w + (1 << TILE_SHIFT) - 1) >> TILE_SHIFT;
+    tilesY = (h + (1 << TILE_SHIFT) - 1) >> TILE_SHIFT;
+    pixels.assign(static_cast<size_t>(w) * h, 0xFF000000u);
+    tileLife.assign(static_cast<size_t>(tilesX) * tilesY, 0);
+    return true;
+}
+
+void TrailBuffer::Clear() {
+    std::fill(pixels.begin(), pixels.end(), 0xFF000000u);
+    for (uint16_t& life : tileLife) {
+        if (life > 1) life = 1;
+    }
+}
+
+void TrailBuffer::TouchRect(int x0, int y0, int x1, int y1) {
+    x0 = (std::max)(x0, 0);
+    y0 = (std::max)(y0, 0);
+    x1 = (std::min)(x1, width - 1);
+    y1 = (std::min)(y1, height - 1);
+    if (x0 > x1 || y0 > y1) return;
+    for (int ty = y0 >> TILE_SHIFT; ty <= (y1 >> TILE_SHIFT); ++ty) {
+        uint16_t* row = tileLife.data() + static_cast<size_t>(ty) * tilesX;
+        for (int tx = x0 >> TILE_SHIFT; tx <= (x1 >> TILE_SHIFT); ++tx) row[tx] = lifeFrames;
+    }
+}
+
+RECT TrailBuffer::PresentAndFade(HDC dc, int x, int y, bool all) {
+    RECT shown = { 0, 0, 0, 0 };
+    if (width <= 0 || height <= 0) return shown;
+
+    size_t stride = 0;
+    uint32_t* dstBase = BackBufferBlock(dc, x, y, width, height, stride);
+    if (!dstBase) {
+        PresentPixels(dc, x, y, pixels.data(), width, height);
+        all = true;
+    }
+
+    int minTx = tilesX, maxTx = -1, minTy = tilesY, maxTy = -1;
+    for (int ty = 0; ty < tilesY; ++ty) {
+        uint16_t* life = tileLife.data() + static_cast<size_t>(ty) * tilesX;
+        const int y0 = ty << TILE_SHIFT;
+        const int y1 = (std::min)(y0 + (1 << TILE_SHIFT), height);
+
+        int tx = 0;
+        while (tx < tilesX) {
+            if (!all && life[tx] == 0) {
+                ++tx;
+                continue;
+            }
+            int runEnd = tx;
+            while (runEnd < tilesX && (all || life[runEnd] != 0)) {
+                if (life[runEnd] != 0) --life[runEnd];
+                ++runEnd;
+            }
+
+            const int x0 = tx << TILE_SHIFT;
+            const int n = (std::min)(runEnd << TILE_SHIFT, width) - x0;
+            for (int row = y0; row < y1; ++row) {
+                uint32_t* src = pixels.data() + static_cast<size_t>(row) * width + x0;
+                if (dstBase) CopyAndFadeSpan(src, dstBase + row * stride + x0, n, fade);
+                else FadePixels(src, static_cast<size_t>(n), fade);
+            }
+
+            minTx = (std::min)(minTx, tx);
+            maxTx = (std::max)(maxTx, runEnd - 1);
+            minTy = (std::min)(minTy, ty);
+            maxTy = ty;
+            tx = runEnd;
         }
     }
+
+    if (maxTx < 0) return shown;
+    shown.left = x + (minTx << TILE_SHIFT);
+    shown.top = y + (minTy << TILE_SHIFT);
+    shown.right = x + (std::min)((maxTx + 1) << TILE_SHIFT, width);
+    shown.bottom = y + (std::min)((maxTy + 1) << TILE_SHIFT, height);
+    return shown;
 }
 
 void PixelCanvas::Begin(HDC dc, int x, int y, int w, int h) {

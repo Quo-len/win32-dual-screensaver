@@ -11,7 +11,29 @@
 
 namespace {
 
+// Everything that moves or recolors the static parts of the clock; a change redraws it all.
+struct ClockLayout {
+    int width = 0;
+    int height = 0;
+    int digitCount = 0;
+    int digitFontH = 0;
+    uint32_t accentCol = 0;
+    uint32_t hiCol = 0;
+    bool showDate = false;
+    bool showProgress = false;
+    bool hasAmpm = false;
+    bool pm = false;
+    int day = 0;
+
+    bool operator==(const ClockLayout&) const = default;
+};
+
 struct ClockState {
+    ClockLayout layout;
+    char drawnDigits[6] = { 0 };
+    bool drumRolling[6] = { false };
+    bool drawn = false;
+
     float digitOffset[6] = { 0 };
     char currentDigits[6] = { 0 };
     char targetDigits[6] = { 0 };
@@ -185,18 +207,47 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
 
     state.canvas.Begin(memDC, rect.left, rect.top, width, height);
 
+    // The back buffer keeps the last frame, so only the moving parts are redrawn each frame:
+    // the colons, the progress bar and any drum whose digit changed or is still rolling.
+    ClockLayout layout;
+    layout.width = width;
+    layout.height = height;
+    layout.digitCount = digitCount;
+    layout.digitFontH = targetDigitH;
+    layout.accentCol = accentCol;
+    layout.hiCol = hiCol;
+    layout.showDate = g_ClockShowDate;
+    layout.showProgress = g_ClockShowProgress;
+    layout.hasAmpm = ampm != nullptr;
+    layout.pm = st.wHour >= 12;
+    layout.day = st.wDay;
+
+    const bool full = data->fullRedraw || !state.drawn || !(layout == state.layout) || !state.canvas.IsDirect();
+    if (full) {
+        state.canvas.Clear(0);
+        state.layout = layout;
+        state.drawn = true;
+    } else {
+        data->MarkClean();
+    }
+    auto markDirty = [&](int x, int y, int w, int h) {
+        data->MarkDirty(RECT{ rect.left + x, rect.top + y, rect.left + x + w, rect.top + y + h });
+    };
+
     // 1. Outer machined obsidian housing + corner accent ticks
-    state.canvas.FillRect(caseX, caseY, caseW, caseH, 0x090C12);
-    DrawBorderRect(state.canvas, caseX, caseY, caseW, caseH, 0x1D2738);
-    const int tickLen = (std::max)(5, (std::min)(14, caseH / 6));
-    state.canvas.FillRect(caseX, caseY, tickLen, 1, accentCol);
-    state.canvas.FillRect(caseX, caseY, 1, tickLen, accentCol);
-    state.canvas.FillRect(caseX + caseW - tickLen, caseY, tickLen, 1, accentCol);
-    state.canvas.FillRect(caseX + caseW - 1, caseY, 1, tickLen, accentCol);
-    state.canvas.FillRect(caseX, caseY + caseH - 1, tickLen, 1, accentCol);
-    state.canvas.FillRect(caseX, caseY + caseH - tickLen, 1, tickLen, accentCol);
-    state.canvas.FillRect(caseX + caseW - tickLen, caseY + caseH - 1, tickLen, 1, accentCol);
-    state.canvas.FillRect(caseX + caseW - 1, caseY + caseH - tickLen, 1, tickLen, accentCol);
+    if (full) {
+        state.canvas.FillRect(caseX, caseY, caseW, caseH, 0x090C12);
+        DrawBorderRect(state.canvas, caseX, caseY, caseW, caseH, 0x1D2738);
+        const int tickLen = (std::max)(5, (std::min)(14, caseH / 6));
+        state.canvas.FillRect(caseX, caseY, tickLen, 1, accentCol);
+        state.canvas.FillRect(caseX, caseY, 1, tickLen, accentCol);
+        state.canvas.FillRect(caseX + caseW - tickLen, caseY, tickLen, 1, accentCol);
+        state.canvas.FillRect(caseX + caseW - 1, caseY, 1, tickLen, accentCol);
+        state.canvas.FillRect(caseX, caseY + caseH - 1, tickLen, 1, accentCol);
+        state.canvas.FillRect(caseX, caseY + caseH - tickLen, 1, tickLen, accentCol);
+        state.canvas.FillRect(caseX + caseW - tickLen, caseY + caseH - 1, tickLen, 1, accentCol);
+        state.canvas.FillRect(caseX + caseW - 1, caseY + caseH - tickLen, 1, tickLen, accentCol);
+    }
 
     // 2. Digit drums & breathing colons
     const float secPhase = (st.wMilliseconds / 1000.0f) * 3.14159265f * 2.0f;
@@ -208,36 +259,46 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
     const int drumY = caseY + padY;
 
     for (int i = 0; i < digitCount; ++i) {
-        DrawDrumBackground(state.canvas, curX, drumY, drumW, drumH);
+        const bool rolling = state.currentDigits[i] != state.targetDigits[i];
+        if (full || rolling || state.drumRolling[i] || state.drawnDigits[i] != state.currentDigits[i]) {
+            DrawDrumBackground(state.canvas, curX, drumY, drumW, drumH);
 
-        const int textX = curX + (drumW - state.digitCharW) / 2;
-        const int textY = drumY + (drumH - state.digitCharH) / 2;
-        const int clipX0 = curX + 1;
-        const int clipY0 = drumY + 1;
-        const int clipX1 = curX + drumW - 1;
-        const int clipY1 = drumY + drumH - 1;
+            const int textX = curX + (drumW - state.digitCharW) / 2;
+            const int textY = drumY + (drumH - state.digitCharH) / 2;
+            const int clipX0 = curX + 1;
+            const int clipY0 = drumY + 1;
+            const int clipX1 = curX + drumW - 1;
+            const int clipY1 = drumY + drumH - 1;
 
-        if (state.currentDigits[i] == state.targetDigits[i]) {
-            state.digitAtlas.DrawBlendClipped(state.canvas, textX, textY,
-                state.currentDigits[i] - '0', accentCol, clipX0, clipY0, clipX1, clipY1);
-        } else {
-            const float t = state.digitOffset[i];
-            const float ease = t * t * (3.0f - 2.0f * t);
-            const int yOffset = static_cast<int>(ease * drumH + 0.5f);
-            const uint32_t rollCol = BlendChannel(accentCol, hiCol, sinf(t * 3.14159265f) * 0.45f);
+            if (!rolling) {
+                state.digitAtlas.DrawBlendClipped(state.canvas, textX, textY,
+                    state.currentDigits[i] - '0', accentCol, clipX0, clipY0, clipX1, clipY1);
+            } else {
+                const float t = state.digitOffset[i];
+                const float ease = t * t * (3.0f - 2.0f * t);
+                const int yOffset = static_cast<int>(ease * drumH + 0.5f);
+                const uint32_t rollCol = BlendChannel(accentCol, hiCol, sinf(t * 3.14159265f) * 0.45f);
 
-            state.digitAtlas.DrawBlendClipped(state.canvas, textX, textY - yOffset,
-                state.currentDigits[i] - '0', rollCol, clipX0, clipY0, clipX1, clipY1);
-            state.digitAtlas.DrawBlendClipped(state.canvas, textX, textY + drumH - yOffset,
-                state.targetDigits[i] - '0', rollCol, clipX0, clipY0, clipX1, clipY1);
+                state.digitAtlas.DrawBlendClipped(state.canvas, textX, textY - yOffset,
+                    state.currentDigits[i] - '0', rollCol, clipX0, clipY0, clipX1, clipY1);
+                state.digitAtlas.DrawBlendClipped(state.canvas, textX, textY + drumH - yOffset,
+                    state.targetDigits[i] - '0', rollCol, clipX0, clipY0, clipX1, clipY1);
+            }
+            markDirty(curX, drumY, drumW, drumH);
         }
+        state.drumRolling[i] = rolling;
+        state.drawnDigits[i] = state.currentDigits[i];
 
         curX += drumW;
         if (i == 1 || (showSeconds && i == 3)) {
             curX += drumGap;
             const int pipX = curX + (colonW - pipSize) / 2;
-            state.canvas.FillRect(pipX, drumY + drumH / 3 - pipSize / 2, pipSize, pipSize, colonCol);
-            state.canvas.FillRect(pipX, drumY + (drumH * 2) / 3 - pipSize / 2, pipSize, pipSize, colonCol);
+            const int pipY0 = drumY + drumH / 3 - pipSize / 2;
+            const int pipY1 = drumY + (drumH * 2) / 3 - pipSize / 2;
+            state.canvas.FillRect(pipX, pipY0, pipSize, pipSize, colonCol);
+            state.canvas.FillRect(pipX, pipY1, pipSize, pipSize, colonCol);
+            markDirty(pipX, pipY0, pipSize, pipSize);
+            markDirty(pipX, pipY1, pipSize, pipSize);
             curX += colonW + drumGap;
         } else if (i + 1 < digitCount) {
             curX += drumGap;
@@ -245,7 +306,7 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
     }
 
     // 3. Optional AM/PM badge inside housing
-    if (ampm) {
+    if (ampm && full) {
         curX += drumGap;
         const int badgeW = ampmW;
         const int badgeH = state.labelCharH + 8;
@@ -257,7 +318,7 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
     }
 
     // 4. Optional Date Header above housing
-    if (g_ClockShowDate && caseY > state.labelCharH + 12) {
+    if (full && g_ClockShowDate && caseY > state.labelCharH + 12) {
         static const char* const DAYS[7] = {
             "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"
         };
@@ -288,6 +349,7 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
             const int tipW = (std::min)(fillW, (std::max)(4, barH * 2));
             state.canvas.FillRect(caseX + fillW - tipW, barY, tipW, barH, accentCol);
         }
+        markDirty(caseX, barY, caseW, barH);
     }
 
     state.canvas.End(memDC);
@@ -299,5 +361,6 @@ REGISTER_SCREENSAVER(
     "clock",
     { "clock", "odometer" },
     WRAP_LEGACY(RenderClock),
-    GetClockSettings()
+    GetClockSettings(),
+    true
 );

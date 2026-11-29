@@ -46,6 +46,28 @@ struct ScreenData {
         backW = backH = 0;
     }
 
+    // Frame damage. Before each render the whole window is marked dirty. A renderer that
+    // registers with skipsClear and changes only part of the back buffer calls MarkClean()
+    // and then MarkDirty() for each part it changed; only those parts reach the screen.
+    // fullRedraw is set when the back buffer does not hold the renderer's previous frame
+    // (new buffer, debug HUD removed), so such a renderer must draw everything that frame.
+    bool fullRedraw = true;
+    bool dirtyAll = true;
+    std::vector<RECT> dirtyRects;
+    bool hudShown = false;
+
+    void BeginFrameDamage() {
+        dirtyAll = true;
+        dirtyRects.clear();
+    }
+    void MarkClean() {
+        dirtyAll = false;
+        dirtyRects.clear();
+    }
+    void MarkDirty(const RECT& r) {
+        if (!dirtyAll && r.right > r.left && r.bottom > r.top) dirtyRects.push_back(r);
+    }
+
     // Type-safe per-screensaver isolated state cache
     std::shared_ptr<void> customState = nullptr;
     int customStateMode = -1;

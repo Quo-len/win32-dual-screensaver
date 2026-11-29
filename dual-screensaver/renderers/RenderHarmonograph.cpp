@@ -39,13 +39,17 @@ inline void BlendAt(uint32_t* px, int idx, int r, int g, int b)
 }
 
 // Sub-pixel bilinear dot  + 1-px soft bloom halo
-inline void GlowDot(uint32_t* px, int W, int H,
+inline void GlowDot(TrailBuffer& trail,
                     float fx, float fy,
                     int r, int g, int b, float bright)
 {
+    const int W = trail.Width();
+    const int H = trail.Height();
     int ix = (int)fx;
     int iy = (int)fy;
     if (ix < 1 || ix >= W - 1 || iy < 1 || iy >= H - 1) return;
+    uint32_t* px = trail.Pixels();
+    trail.TouchRect(ix - 1, iy - 1, ix + 1, iy + 1);
 
     // --- bilinear core ---
     float rx = fx - (float)ix;
@@ -77,14 +81,14 @@ inline void GlowDot(uint32_t* px, int W, int H,
 }
 
 // Draw a glowing line segment by marching at 1-px density
-void DrawGlowLine(uint32_t* px, int W, int H,
+void DrawGlowLine(TrailBuffer& trail,
                   float x0, float y0, float x1, float y1,
                   int r, int g, int b, float bright)
 {
     float dx = x1 - x0, dy = y1 - y0;
     float len = sqrtf(dx * dx + dy * dy);
     if (len < 0.3f) {
-        GlowDot(px, W, H, x0, y0, r, g, b, bright);
+        GlowDot(trail, x0, y0, r, g, b, bright);
         return;
     }
     int steps = (int)ceilf(len * 1.6f);
@@ -92,7 +96,7 @@ void DrawGlowLine(uint32_t* px, int W, int H,
     float inv = 1.0f / (float)steps;
     for (int i = 0; i <= steps; i++) {
         float ft = (float)i * inv;
-        GlowDot(px, W, H, x0 + dx * ft, y0 + dy * ft, r, g, b, bright);
+        GlowDot(trail, x0 + dx * ft, y0 + dy * ft, r, g, b, bright);
     }
 }
 
@@ -133,6 +137,7 @@ struct HarmonographState {
     double harmoColorT = 0.0;
     DWORD harmoLastTick = 0;
     bool harmoInitialized = false;
+    TrailBuffer trail;
 };
 
 // Integer and half-integer bases → proper closed Lissajous / rose patterns
@@ -167,18 +172,14 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
 
     auto& state = data->GetCustomState<HarmonographState>(22);
 
-    if (data->cols != width || data->rows != height || data->pixels.empty()) {
-        data->cols = width;
-        data->rows = height;
-        data->pixels.assign((size_t)width * height, 0xFF000000u);
+    // Very slow fade (1 unit per frame) — persistence ~5 s, long luminous trails
+    if (state.trail.Resize(width, height, 1)) {
         state.harmoLastTick  = GetTickCount();
         state.harmoGlobalT   = 0.0;
         state.harmoColorT    = 0.0;
         InitHarmo(state);
     }
     if (!state.harmoInitialized) InitHarmo(state);
-
-    uint32_t* px = data->pixels.data();
 
     // -------------------------------------------------------------------
     // Delta time
@@ -199,9 +200,8 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
     if (state.harmoGlobalT >= 50.0) {
         state.harmoGlobalT = 0.0;
         state.harmoT       = 0.0;
-        data->pixels.assign((size_t)width * height, 0xFF000000u);
+        state.trail.Clear();
         InitHarmo(state);
-        px = data->pixels.data();
     }
 
     // -------------------------------------------------------------------
@@ -269,7 +269,7 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
                 int cr, cg, cb;
                 HSV(hue, 0.88f, 1.0f, cr, cg, cb);
 
-                DrawGlowLine(px, width, height, prevSx, prevSy, sx, sy,
+                DrawGlowLine(state.trail, prevSx, prevSy, sx, sy,
                              cr, cg, cb, bright);
 
                 prevSx = sx;
@@ -283,10 +283,13 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
     state.harmoT = t;
 
     // -------------------------------------------------------------------
-    // Blit to screen, then a very slow fade for the next frame —
-    // persistence ~5 s, long luminous trails
+    // Blit the still-glowing tiles to screen, then fade them for the next frame
     // -------------------------------------------------------------------
-    PresentAndFadePixels(memDC, 0, 0, px, width, height, 1);
+    const RECT shown = state.trail.PresentAndFade(memDC, rect.left, rect.top, data->fullRedraw);
+    if (!data->fullRedraw) {
+        data->MarkClean();
+        data->MarkDirty(shown);
+    }
 }
 
 REGISTER_SCREENSAVER(22, L"Harmonograph", "harmonograph", { "harmonograph", "harmo" }, WRAP_LEGACY(RenderHarmonograph), {}, true);
