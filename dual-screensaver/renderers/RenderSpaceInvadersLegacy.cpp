@@ -1053,5 +1053,6 @@ REGISTER_SCREENSAVER(
     "invaders-legacy",
     { "invaders-legacy", "space-legacy", "legacy-invaders", "space1978", "invaders1978" },
     WRAP_LEGACY(SpaceInvadersLegacy::RenderSpaceInvadersLegacy),
-    {}
+    {},
+    true
 );

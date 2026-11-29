@@ -747,5 +747,6 @@ REGISTER_SCREENSAVER(
     "pong",
     { "pong" },
     WRAP_LEGACY(RenderPong),
-    GetPongSettings()
+    GetPongSettings(),
+    true
 );

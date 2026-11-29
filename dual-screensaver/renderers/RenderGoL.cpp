@@ -103,5 +103,6 @@ REGISTER_SCREENSAVER(
     "gol",
     { "gol", "life", "gameoflife" },
     WRAP_LEGACY(RenderGoL),
-    GetGolSettings()
+    GetGolSettings(),
+    true
 );

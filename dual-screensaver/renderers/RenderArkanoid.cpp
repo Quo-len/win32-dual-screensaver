@@ -1077,5 +1077,6 @@ REGISTER_SCREENSAVER(
     "arkanoid",
     { "arkanoid", "breakout", "neon-breakout", "bricks" },
     WRAP_LEGACY(RenderArkanoid),
-    GetBreakoutSettings()
+    GetBreakoutSettings(),
+    true
 );

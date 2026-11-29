@@ -43,6 +43,7 @@ struct ScreensaverDef {
     std::vector<std::string> aliases;
     RenderCtxFn render;
     std::vector<SettingItem> settings;
+    bool skipsClear = false;
 };
 
 namespace ScreensaverRegistry {

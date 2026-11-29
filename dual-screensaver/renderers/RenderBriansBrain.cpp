@@ -22,61 +22,71 @@ void RenderBriansBrain(HDC memDC, ScreenData* data, int width, int height, const
     int rows = height / BB_CELL;
     if (cols <= 0 || rows <= 0) return;
 
-    int sz = cols * rows;
+    const int stride = cols + 2;
+    const int gridSz = stride * (rows + 2);
+    const int pxSz = cols * rows;
 
-    if (data->cols != cols || data->rows != rows || (int)data->grid.size() != sz) {
+    if (data->cols != cols || data->rows != rows || data->stride != stride || (int)data->grid.size() != gridSz) {
         data->cols = cols;
         data->rows = rows;
-        data->grid.assign(sz, BB_OFF);
-        data->nextGrid.assign(sz, BB_OFF);
-        data->pixels.assign(sz, COL_OFF);
-        // ~25% random seed
-        for (int i = 0; i < sz; i++)
-            data->grid[i] = (rand() % 4 == 0) ? BB_FIRE : BB_OFF;
+        data->stride = stride;
+        data->grid.assign(gridSz, BB_OFF);
+        data->nextGrid.assign(gridSz, BB_OFF);
+        data->pixels.assign(pxSz, COL_OFF);
+        for (int y = 1; y <= rows; y++) {
+            for (int x = 1; x <= cols; x++) {
+                data->grid[y * stride + x] = (rand() % 4 == 0) ? BB_FIRE : BB_OFF;
+            }
+        }
     }
 
-    // Tick
+    const unsigned char* g = data->grid.data();
+    unsigned char* next = data->nextGrid.data();
+    uint32_t* px = data->pixels.data();
+
     int aliveCount = 0;
-    for (int y = 0; y < rows; y++) {
-        for (int x = 0; x < cols; x++) {
-            int idx = y * cols + x;
-            unsigned char st = data->grid[idx];
+    for (int y = 1; y <= rows; y++) {
+        int idx = y * stride + 1;
+        uint32_t* pxRow = px + (y - 1) * cols;
+        for (int x = 0; x < cols; x++, idx++) {
+            const unsigned char st = g[idx];
             unsigned char ns;
+            uint32_t col;
 
             if (st == BB_FIRE) {
                 ns = BB_DYING;
+                col = COL_DYING;
             } else if (st == BB_DYING) {
                 ns = BB_OFF;
+                col = COL_OFF;
             } else {
-                // Count firing (=1) neighbours — 8-connected
-                int cnt = 0;
-                for (int dy = -1; dy <= 1; dy++) {
-                    int ny = y + dy;
-                    if (ny < 0 || ny >= rows) continue;
-                    for (int dx = -1; dx <= 1; dx++) {
-                        if (dx == 0 && dy == 0) continue;
-                        int nx = x + dx;
-                        if (nx < 0 || nx >= cols) continue;
-                        if (data->grid[ny * cols + nx] == BB_FIRE) cnt++;
-                    }
+                const int cnt =
+                    (g[idx - stride - 1] == BB_FIRE) + (g[idx - stride] == BB_FIRE) + (g[idx - stride + 1] == BB_FIRE) +
+                    (g[idx - 1] == BB_FIRE) + (g[idx + 1] == BB_FIRE) +
+                    (g[idx + stride - 1] == BB_FIRE) + (g[idx + stride] == BB_FIRE) + (g[idx + stride + 1] == BB_FIRE);
+                if (cnt == 2) {
+                    ns = BB_FIRE;
+                    col = COL_FIRE;
+                    aliveCount++;
+                } else {
+                    ns = BB_OFF;
+                    col = COL_OFF;
                 }
-                ns = (cnt == 2) ? BB_FIRE : BB_OFF;
             }
 
-            data->nextGrid[idx] = ns;
-            data->pixels[idx]   = (ns == BB_FIRE)  ? COL_FIRE
-                                 : (ns == BB_DYING) ? COL_DYING
-                                 :                    COL_OFF;
-            if (ns == BB_FIRE) aliveCount++;
+            next[idx] = ns;
+            pxRow[x] = col;
         }
     }
     data->grid.swap(data->nextGrid);
 
-    // Re-seed if activity dies out
     if (aliveCount < 8) {
-        for (int i = 0; i < sz; i++)
-            data->grid[i] = (rand() % 4 == 0) ? BB_FIRE : BB_OFF;
-        data->pixels.assign(sz, COL_OFF);
+        for (int y = 1; y <= rows; y++) {
+            for (int x = 1; x <= cols; x++) {
+                data->grid[y * stride + x] = (rand() % 4 == 0) ? BB_FIRE : BB_OFF;
+            }
+        }
+        data->pixels.assign(pxSz, COL_OFF);
     }
 
     PresentScaledPixels(memDC, 0, 0, cols * BB_CELL, rows * BB_CELL, data->pixels.data(), cols, rows);

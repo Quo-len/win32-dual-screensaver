@@ -20,6 +20,22 @@ struct CurlState {
     bool initialized = false;
 };
 
+static const uint32_t* GetCurlHueLut() {
+    static uint32_t lut[256];
+    static bool built = []() {
+        for (int i = 0; i < 256; ++i) {
+            float t = static_cast<float>(i) / 256.0f;
+            int r = static_cast<int>((sinf(t * 6.28318f) * 0.5f + 0.5f) * 200.0f) + 55;
+            int g = static_cast<int>((sinf(t * 6.28318f + 2.09439f) * 0.5f + 0.5f) * 200.0f) + 55;
+            int b = static_cast<int>((sinf(t * 6.28318f + 4.18879f) * 0.5f + 0.5f) * 200.0f) + 55;
+            lut[i] = 0xFF000000u | (static_cast<uint32_t>(r) << 16) | (static_cast<uint32_t>(g) << 8) | static_cast<uint32_t>(b);
+        }
+        return true;
+    }();
+    (void)built;
+    return lut;
+}
+
 void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
     if (width <= 0 || height <= 0) return;
 
@@ -59,33 +75,24 @@ void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const R
     // If it's too small, the curl will look flat, so we boost it a bit specifically for curl
     float scale = g_PerlinScale * 2.0f;
     float speed = g_PerlinSpeed;
-
-    const float eps = 0.001f; // epsilon for numerical derivative
+    const uint32_t* hueLut = GetCurlHueLut();
 
     int particleCount = (int)state.flowParticles.size();
     for (int i = 0; i < particleCount; i++) {
         auto& p = state.flowParticles[i];
 
-        // Current mapped position
         float nx = p.x * scale;
         float ny = p.y * scale;
 
-        // Compute numerical derivatives of the noise field
-        float n_y1 = perlin(nx, ny + eps, state.flowZOff, state.perm);
-        float n_y0 = perlin(nx, ny - eps, state.flowZOff, state.perm);
-        
-        float n_x1 = perlin(nx + eps, ny, state.flowZOff, state.perm);
-        float n_x0 = perlin(nx - eps, ny, state.flowZOff, state.perm);
+        float dx = 0.0f, dy = 0.0f;
+        perlinGrad2D(nx, ny, state.flowZOff, state.perm, dx, dy);
 
         // Curl is (dy, -dx)
-        float dy = (n_y1 - n_y0) / (2.0f * eps);
-        float dx = (n_x1 - n_x0) / (2.0f * eps);
-
         float vx = dy;
         float vy = -dx;
 
         // Normalize velocity to keep particle speed consistent
-        float len = sqrt(vx * vx + vy * vy);
+        float len = sqrtf(vx * vx + vy * vy);
         if (len > 0.0001f) {
             vx /= len;
             vy /= len;
@@ -111,18 +118,9 @@ void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const R
         int iy = (int)p.y;
 
         if (ix >= 0 && ix < width && iy >= 0 && iy < height) {
-            // Map the velocity direction to a hue-like color
-            // angle goes from -PI to PI
-            float angle = atan2(vy, vx);
-            // shift angle to 0..1
-            float normAngle = (angle + 3.14159265f) / (2.0f * 3.14159265f);
-
-            // Simple HSL to RGB approximation for nice colors
-            int r = (int)((sin(normAngle * 6.28318f) * 0.5f + 0.5f) * 200) + 55;
-            int g = (int)((sin(normAngle * 6.28318f + 2.09439f) * 0.5f + 0.5f) * 200) + 55;
-            int b = (int)((sin(normAngle * 6.28318f + 4.18879f) * 0.5f + 0.5f) * 200) + 55;
-
-            px[iy * width + ix] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            float angle = atan2f(vy, vx);
+            int lutIdx = static_cast<int>((angle + 3.14159265f) * (256.0f / 6.2831853f)) & 255;
+            px[iy * width + ix] = hueLut[lutIdx];
         }
 
         p.prev_x = p.x;
@@ -132,4 +130,4 @@ void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const R
     PresentAndFadePixels(memDC, rect.left, rect.top, px, width, height, fadeSpeed);
 }
 
-REGISTER_SCREENSAVER(21, L"Curl Noise Particles", "curl", { "curl", "noise", "particles" }, WRAP_LEGACY(RenderCurlNoise), GetCurlSettings());
+REGISTER_SCREENSAVER(21, L"Curl Noise Particles", "curl", { "curl", "noise", "particles" }, WRAP_LEGACY(RenderCurlNoise), GetCurlSettings(), true);

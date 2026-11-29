@@ -969,4 +969,4 @@ void RenderGraph(const RenderContext& ctx) {
 
 } // namespace
 
-REGISTER_SCREENSAVER(modeId, L"Graph Algorithms", "graph", { "graphs" }, RenderGraph, {});
+REGISTER_SCREENSAVER(modeId, L"Graph Algorithms", "graph", { "graphs" }, RenderGraph, {}, true);

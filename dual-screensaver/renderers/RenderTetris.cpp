@@ -1051,5 +1051,6 @@ REGISTER_SCREENSAVER(
     "tetris",
     { "tetris", "blocks", "tetramino", "brick" },
     WRAP_LEGACY(RenderTetris),
-    GetTetrisSettings()
+    GetTetrisSettings(),
+    true
 );

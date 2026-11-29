@@ -289,4 +289,4 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
     PresentAndFadePixels(memDC, 0, 0, px, width, height, 1);
 }
 
-REGISTER_SCREENSAVER(22, L"Harmonograph", "harmonograph", { "harmonograph", "harmo" }, WRAP_LEGACY(RenderHarmonograph), {});
+REGISTER_SCREENSAVER(22, L"Harmonograph", "harmonograph", { "harmonograph", "harmo" }, WRAP_LEGACY(RenderHarmonograph), {}, true);

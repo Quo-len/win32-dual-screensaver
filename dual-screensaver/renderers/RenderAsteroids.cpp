@@ -1184,5 +1184,6 @@ REGISTER_SCREENSAVER(
     "asteroids",
     { "asteroids", "asteroid", "vector-asteroids", "rocks" },
     WRAP_LEGACY(Asteroids::RenderAsteroids),
-    GetAsteroidsSettings()
+    GetAsteroidsSettings(),
+    true
 );

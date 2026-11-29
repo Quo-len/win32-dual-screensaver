@@ -238,5 +238,6 @@ REGISTER_SCREENSAVER(
     "maze-legacy",
     { "maze-legacy", "legacy-maze", "maze-old" },
     WRAP_LEGACY(MazeLegacy::RenderMazeLegacy),
-    GetMazeSettings()
+    GetMazeSettings(),
+    true
 );

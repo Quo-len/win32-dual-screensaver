@@ -1185,5 +1185,6 @@ REGISTER_SCREENSAVER(
     "snake",
     { "snake", "ouroboros" },
     WRAP_LEGACY(RenderSnake),
-    {}
+    {},
+    true
 );

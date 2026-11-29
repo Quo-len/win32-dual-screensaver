@@ -108,5 +108,6 @@ REGISTER_SCREENSAVER(
     "perlin",
     { "perlin", "flow" },
     WRAP_LEGACY(RenderPerlin),
-    GetPerlinSettings()
+    GetPerlinSettings(),
+    true
 );

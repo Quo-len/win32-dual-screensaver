@@ -81,14 +81,14 @@ void RenderEarth(HDC memDC, ScreenData* data, int width, int height, const RECT&
             float d2 = nx * nx + ny * ny;
 
             if (d2 <= 1.0f) {
-                float nz = sqrt(1.0f - d2);
-                float lat = asin(ny);
-                float lon = atan2(nx, nz) + state.angle;
+                float nz = sqrtf(1.0f - d2);
+                float lat = asinf(ny);
+                float lon = atan2f(nx, nz) + state.angle;
 
                 float u = (lon + 3.14159f) / (2.0f * 3.14159f);
                 float v = (lat + 3.14159f / 2.0f) / 3.14159f;
 
-                u = u - floor(u);
+                u = u - floorf(u);
                 if (v < 0.0f) v = 0.0f;
                 if (v > 0.999f) v = 0.999f;
 

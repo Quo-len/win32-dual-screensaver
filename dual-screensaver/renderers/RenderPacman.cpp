@@ -1478,5 +1478,6 @@ REGISTER_SCREENSAVER(
     "pacman",
     { "pacman", "pac-man", "pac" },
     WRAP_LEGACY(RenderPacman),
-    {}
+    {},
+    true
 );

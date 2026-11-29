@@ -1289,5 +1289,6 @@ REGISTER_SCREENSAVER(
     "invaders",
     { "invaders", "space", "galaga", "spaceinvaders" },
     WRAP_LEGACY(SpaceInvaders::RenderSpaceInvaders),
-    {}
+    {},
+    true
 );

@@ -452,5 +452,6 @@ REGISTER_SCREENSAVER(
     "maze",
     { "maze" },
     WRAP_LEGACY(RenderMaze),
-    GetMazeSettings()
+    GetMazeSettings(),
+    true
 );

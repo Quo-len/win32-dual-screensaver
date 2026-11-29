@@ -28,6 +28,67 @@ WCHAR szWindowClass[MAX_LOADSTRING] = L"DualSaverClass";
 bool g_ShowDebugHUD = false;
 bool g_Force4K = false;
 static std::vector<HWND> g_MonitorWindows;
+static bool g_DisplayChangePending = false;
+static bool g_ReconcilingMonitors = false;
+
+struct MonitorDesc {
+	RECT rect;
+	bool isPrimary;
+};
+
+static BOOL CALLBACK ReconcileEnumProc(HMONITOR hMonitor, HDC, LPRECT, LPARAM lParam)
+{
+	auto* list = reinterpret_cast<std::vector<MonitorDesc>*>(lParam);
+	MONITORINFO mi = { sizeof(mi) };
+	if (GetMonitorInfo(hMonitor, &mi)) {
+		list->push_back({ mi.rcMonitor, (mi.dwFlags & MONITORINFOF_PRIMARY) != 0 });
+	}
+	return TRUE;
+}
+
+static void ReconcileMonitorWindows()
+{
+	if (g_Force4K) return;
+
+	std::vector<MonitorDesc> monitors;
+	EnumDisplayMonitors(NULL, NULL, ReconcileEnumProc, reinterpret_cast<LPARAM>(&monitors));
+	if (monitors.empty()) return;
+
+	g_MonitorWindows.erase(
+		std::remove_if(g_MonitorWindows.begin(), g_MonitorWindows.end(),
+			[](HWND hwnd) { return !IsWindow(hwnd); }),
+		g_MonitorWindows.end());
+
+	const size_t shared = (std::min)(g_MonitorWindows.size(), monitors.size());
+	for (size_t i = 0; i < shared; ++i) {
+		HWND hwnd = g_MonitorWindows[i];
+		ScreenData* sd = (ScreenData*)GetWindowLongPtr(hwnd, GWLP_USERDATA);
+		if (sd) sd->isPrimary = monitors[i].isPrimary;
+		const RECT& r = monitors[i].rect;
+		SetWindowPos(hwnd, HWND_TOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top,
+			SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		InvalidateRect(hwnd, NULL, FALSE);
+	}
+
+	if (g_MonitorWindows.size() > monitors.size()) {
+		g_ReconcilingMonitors = true;
+		while (g_MonitorWindows.size() > monitors.size()) {
+			HWND extra = g_MonitorWindows.back();
+			g_MonitorWindows.pop_back();
+			DestroyWindow(extra);
+		}
+		g_ReconcilingMonitors = false;
+	}
+
+	for (size_t i = g_MonitorWindows.size(); i < monitors.size(); ++i) {
+		const RECT& r = monitors[i].rect;
+		HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, szWindowClass, szTitle,
+			WS_POPUP | WS_VISIBLE,
+			r.left, r.top, r.right - r.left, r.bottom - r.top,
+			nullptr, nullptr, hInst, (LPVOID)(UINT_PTR)monitors[i].isPrimary);
+		if (hwnd) g_MonitorWindows.push_back(hwnd);
+	}
+}
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
@@ -190,6 +251,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			DispatchMessage(&msg);
 		}
 		if (!running) break;
+
+		if (g_DisplayChangePending) {
+			g_DisplayChangePending = false;
+			ReconcileMonitorWindows();
+		}
 
 		QueryPerformanceCounter(&qpcNow);
 		if (qpcNow.QuadPart >= nextTickQpc) {
@@ -416,11 +482,14 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		HDC memDC = data->backDC;
 		int savedDC = SaveDC(memDC);
 
-		ClearBackBuffer(memDC, rect);
+		int mode = data->isPreview ? 0 : (data->isPrimary ? g_ModePrimary : g_ModeSecondary);
+		const auto* def = ScreensaverRegistry::GetById(mode);
+
+		if (!def || !def->skipsClear) {
+			ClearBackBuffer(memDC, rect);
+		}
 		SetBkMode(memDC, OPAQUE);
 		SetBkColor(memDC, RGB(0, 0, 0));
-
-		int mode = data->isPreview ? 0 : (data->isPrimary ? g_ModePrimary : g_ModeSecondary);
 
 		RenderContext ctx;
 		ctx.hdc = memDC;
@@ -452,7 +521,9 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		ctx.totalTime = (double)(GetTickCount64() - data->startTime) / 1000.0;
 		ctx.frameIndex = data->frameCounter;
 
-		ScreensaverRegistry::Execute(mode, ctx);
+		if (def && def->render) {
+			def->render(ctx);
+		}
 
 		QueryPerformanceCounter(&tEnd);
 		double frameMs = (double)(tEnd.QuadPart - tStart.QuadPart) * 1000.0 / (double)qpf;
@@ -502,6 +573,11 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_RBUTTONDOWN:
 		if (data && !data->isPreview) PostQuitMessage(0);
 		break;
+	case WM_DISPLAYCHANGE:
+		if (data && !data->isPreview) {
+			g_DisplayChangePending = true;
+		}
+		break;
 	case WM_DESTROY:
 		g_MonitorWindows.erase(std::remove(g_MonitorWindows.begin(), g_MonitorWindows.end(), hWnd), g_MonitorWindows.end());
 		if (data) {
@@ -511,7 +587,9 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 			delete data;
 			SetWindowLongPtr(hWnd, GWLP_USERDATA, 0);
 		}
-		PostQuitMessage(0);
+		if (!g_ReconcilingMonitors) {
+			PostQuitMessage(0);
+		}
 		break;
 	default:
 		return DefWindowProc(hWnd, message, wParam, lParam);

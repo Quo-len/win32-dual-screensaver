@@ -764,5 +764,6 @@ REGISTER_SCREENSAVER(
     "sort",
     { "sort", "sorting" },
     WRAP_LEGACY(RenderRandomSort),
-    GetSortSettings()
+    GetSortSettings(),
+    true
 );

@@ -5,3 +5,4 @@ float fade(float t);
 float lerp(float t, float a, float b);
 float grad(int hash, float x, float y, float z);
 float perlin(float x, float y, float z, const int* perm);
+void perlinGrad2D(float x, float y, float z, const int* perm, float& outDx, float& outDy);

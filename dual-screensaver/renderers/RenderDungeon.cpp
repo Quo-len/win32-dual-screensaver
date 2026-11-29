@@ -136,7 +136,13 @@ struct DungeonState {
     bool initialized = false;
 
     std::unordered_map<uint64_t, int> visits;
+    std::vector<std::pair<uint64_t, TorchGlow>> glows;
 };
+
+static inline int FastFloor(float x) {
+    int i = static_cast<int>(x);
+    return i - (x < static_cast<float>(i));
+}
 
 // ============================================================================
 // FAST HASH & PROCEDURAL GENERATION
@@ -388,7 +394,12 @@ static void RenderDungeonFrame(DungeonState& s) {
         s.rowI_ceil[y]  = flick / (1.0f + 0.26f * fp * fp) * 0.36f;
     }
 
-    std::unordered_map<uint64_t, TorchGlow> glows;
+    s.glows.clear();
+    const float litR = th.stR * th.ltR;
+    const float litG = th.stG * th.ltG;
+    const float litB = th.stB * th.ltB;
+    const float px2 = px * 2.0f, py2 = py * 2.0f;
+    const float px9 = px * 9.0f, py9 = py * 9.0f;
 
     // DDA Raycasting per column
     for (int c = 0; c < s.virtualW; ++c) {
@@ -396,8 +407,8 @@ static void RenderDungeonFrame(DungeonState& s) {
         float rx = dx + plx * camX;
         float ry = dy + ply * camX;
 
-        int mx = static_cast<int>(floorf(px));
-        int my = static_cast<int>(floorf(py));
+        int mx = FastFloor(px);
+        int my = FastFloor(py);
 
         float ddx = fabsf(1.0f / (fabsf(rx) > 1e-9f ? rx : 1e-9f));
         float ddy = fabsf(1.0f / (fabsf(ry) > 1e-9f ? ry : 1e-9f));
@@ -439,7 +450,7 @@ static void RenderDungeonFrame(DungeonState& s) {
 
         float perp = (std::max)(0.08f, hit ? (side == 0 ? sdx - ddx : sdy - ddy) : 46.0f);
         float wu = (side == 0) ? (py + perp * ry) : (px + perp * rx);
-        float wallX = wu - floorf(wu);
+        float wallX = wu - FastFloor(wu);
         float wallPx = focal / perp;
         float y0 = mid - wallPx * 0.5f;
         float y1 = mid + wallPx * 0.5f;
@@ -450,110 +461,145 @@ static void RenderDungeonFrame(DungeonState& s) {
                            (static_cast<uint64_t>(static_cast<uint32_t>(my)) << 1) |
                            (side & 1);
             float distCenter = fabsf(wallX - 0.5f);
-            auto it = glows.find(key);
-            if (it == glows.end() || distCenter < it->second.d) {
-                glows[key] = TorchGlow{ distCenter, static_cast<float>(c), y0 + wallPx * 0.42f, wallPx * 0.5f };
+            bool found = false;
+            for (auto& kv : s.glows) {
+                if (kv.first == key) {
+                    if (distCenter < kv.second.d) {
+                        kv.second = TorchGlow{ distCenter, static_cast<float>(c), y0 + wallPx * 0.42f, wallPx * 0.5f };
+                    }
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                s.glows.push_back({ key, TorchGlow{ distCenter, static_cast<float>(c), y0 + wallPx * 0.42f, wallPx * 0.5f } });
             }
         }
 
         float wl = flick / (1.0f + 0.26f * perp * perp) * (side ? 0.7f : 1.0f);
         float edgeD = 1.0f - 0.5f * expf(-(std::min)(wallX, 1.0f - wallX) * 16.0f);
         float mFade = (std::max)(0.0f, (std::min)(1.0f, 1.0f - perp / 9.0f));
+        float mortCF = 1.0f - 0.5f * mFade;
+        float mortW  = 1.0f - 0.55f * mFade;
 
         int yStart = static_cast<int>(ceilf(y0));
-        int yEnd = static_cast<int>(floorf(y1));
+        int yEnd = FastFloor(y1);
         int yStartClamped = (std::max)(0, (std::min)(s.virtualH, yStart));
         int yEndClamped = (std::max)(0, (std::min)(s.virtualH - 1, yEnd));
 
         float invWallPx = (wallPx > 1e-4f) ? (1.0f / wallPx) : 1.0f;
 
+        const float rx2 = rx * 2.0f, ry2 = ry * 2.0f;
+        const float rx9 = rx * 9.0f, ry9 = ry * 9.0f;
+
+        uint32_t* fbPtr = s.fb.data() + c;
+        const float* vigPtr = s.vigTable.data() + c;
+        const int vStride = s.virtualW;
+
         // 1. Ceiling (Flagstone)
         for (int y = 0; y < yStartClamped; ++y) {
             float fp = s.rowFp[y];
-            float wx = px + rx * fp;
-            float wy = py + ry * fp;
-            int fj = static_cast<int>(floorf(wy * 2.0f));
-            float fu = wx * 2.0f + (fj & 1) * 0.5f;
-            int fi = static_cast<int>(floorf(fu));
-            float mort = (fu - fi < 0.07f || wy * 2.0f - fj < 0.07f) ? (1.0f - 0.5f * mFade) : 1.0f;
+            float wy2 = py2 + ry2 * fp;
+            int fj = FastFloor(wy2);
+            float fu = px2 + rx2 * fp + (fj & 1) * 0.5f;
+            int fi = FastFloor(fu);
+            float mort = (fu - fi < 0.07f || wy2 - fj < 0.07f) ? mortCF : 1.0f;
             float tone = (0.72f + 0.32f * nz(fi + 977, fj)) * mort *
-                         (0.9f + 0.1f * nz(static_cast<int>(floorf(wx * 9.0f)), static_cast<int>(floorf(wy * 9.0f))));
+                         (0.9f + 0.1f * nz(FastFloor(px9 + rx9 * fp), FastFloor(py9 + ry9 * fp)));
             float I = s.rowI_ceil[y] * tone;
-            float r = th.bgR + th.stR * th.ltR * I;
-            float g = th.bgG + th.stG * th.ltG * I;
-            float b = th.bgB + th.stB * th.ltB * I;
+            float r = th.bgR + litR * I;
+            float g = th.bgG + litG * I;
+            float b = th.bgB + litB * I;
 
             float dth = static_cast<float>(((c * 7 + y * 13) & 3) - 1.5f);
-            float vig = s.vigTable[y * s.virtualW + c];
-            s.fb[y * s.virtualW + c] = PackColor((r + dth) * vig, (g + dth) * vig, (b + dth) * vig);
+            float vig = *vigPtr;
+            *fbPtr = PackColor((r + dth) * vig, (g + dth) * vig, (b + dth) * vig);
+            fbPtr += vStride;
+            vigPtr += vStride;
         }
 
         // 2. Wall (Grey Bricks)
-        for (int y = yStartClamped; y <= yEndClamped; ++y) {
-            float yc = y + 0.5f;
-            float v = (yc - y0) * invWallPx;
-            float vv = v * 5.0f;
-            int course = static_cast<int>(floorf(vv));
-            float fv = vv - course;
+        const int wu16 = FastFloor(wu * 16.0f);
+        const int sideOff = side ? 300 : 0;
+        const int coordOff = (side ? mx : my) * 3;
+        float courseBaseTone[5];
+        bool courseMortX[5];
+        for (int course = 0; course < 5; ++course) {
             float uu = wu * 2.0f + (course & 1) * 0.5f + nz(course, 11) * 0.35f;
-            int bi = static_cast<int>(floorf(uu));
-            float bf = uu - bi;
-            float mort = (fv < 0.08f || bf < 0.045f) ? (1.0f - 0.55f * mFade) : 1.0f;
-            float tone = (0.74f + 0.34f * nz(bi + (side ? 300 : 0), course * 7 + (side ? mx : my) * 3)) *
-                         mort * (0.9f + 0.1f * nz(static_cast<int>(floorf(wu * 16.0f)), static_cast<int>(floorf(v * 36.0f))));
+            int bi = FastFloor(uu);
+            courseMortX[course] = (uu - bi < 0.045f);
+            courseBaseTone[course] = 0.74f + 0.34f * nz(bi + sideOff, course * 7 + coordOff);
+        }
+
+        const float dxW = wallX - 0.5f;
+        const float dxGl = -(dxW * dxW * 20.0f);
+        const float dxFl2 = -(dxW * dxW * (1.0f / 0.0014f));
+        const bool torchActive = torch && (fabsf(dxW) < 0.36f);
+        const float torchScale1 = 1.25f * flick / (1.0f + 0.03f * perp * perp);
+        const float torchScale2 = (0.85f + 0.3f * (flick - 1.0f) * 6.0f) * 1.3f;
+
+        float v = (yStartClamped + 0.5f - y0) * invWallPx;
+        for (int y = yStartClamped; y <= yEndClamped; ++y, v += invWallPx) {
+            float vv = v * 5.0f;
+            int course = FastFloor(vv);
+            float fv = vv - course;
+            int cIdx = (course < 0) ? 0 : (course > 4 ? 4 : course);
+            float mort = (fv < 0.08f || courseMortX[cIdx]) ? mortW : 1.0f;
+            float tone = courseBaseTone[cIdx] * mort * (0.9f + 0.1f * nz(wu16, FastFloor(v * 36.0f)));
             float q = 2.0f * v - 1.0f;
             float q2 = q * q;
             float ao = 1.0f - 0.5f * q2 * q2;
             float I = wl * tone * edgeD * ao;
 
             float trAdd = 0.0f, tgAdd = 0.0f, tbAdd = 0.0f;
-            if (torch) {
-                float dxW = wallX - 0.5f;
+            if (torchActive && fabsf(v - 0.40f) < 0.36f) {
                 float dyV = v - 0.40f;
-                float gl = expf(-(dxW * dxW / 0.05f + dyV * dyV / 0.03f));
-                float ex = 1.25f * gl * flick / (1.0f + 0.03f * perp * perp);
-                I += ex * tone;
+                float gl = expf(dxGl - dyV * dyV * (1.0f / 0.03f));
+                I += torchScale1 * gl * tone;
 
                 float dyV2 = v - 0.38f;
-                float fl2 = expf(-(dxW * dxW / 0.0014f + dyV2 * dyV2 / 0.0024f)) * (0.85f + 0.3f * (flick - 1.0f) * 6.0f);
-                trAdd = th.tcR * fl2 * 1.3f;
-                tgAdd = th.tcG * fl2 * 1.3f;
-                tbAdd = th.tcB * fl2 * 1.3f;
+                float fl2 = expf(dxFl2 - dyV2 * dyV2 * (1.0f / 0.0024f)) * torchScale2;
+                trAdd = th.tcR * fl2;
+                tgAdd = th.tcG * fl2;
+                tbAdd = th.tcB * fl2;
             }
 
-            float r = th.bgR + th.stR * th.ltR * I + trAdd;
-            float g = th.bgG + th.stG * th.ltG * I + tgAdd;
-            float b = th.bgB + th.stB * th.ltB * I + tbAdd;
+            float r = th.bgR + litR * I + trAdd;
+            float g = th.bgG + litG * I + tgAdd;
+            float b = th.bgB + litB * I + tbAdd;
 
             float dth = static_cast<float>(((c * 7 + y * 13) & 3) - 1.5f);
-            float vig = s.vigTable[y * s.virtualW + c];
-            s.fb[y * s.virtualW + c] = PackColor((r + dth) * vig, (g + dth) * vig, (b + dth) * vig);
+            float vig = *vigPtr;
+            *fbPtr = PackColor((r + dth) * vig, (g + dth) * vig, (b + dth) * vig);
+            fbPtr += vStride;
+            vigPtr += vStride;
         }
 
         // 3. Floor (Flagstone)
         for (int y = yEndClamped + 1; y < s.virtualH; ++y) {
             float fp = s.rowFp[y];
-            float wx = px + rx * fp;
-            float wy = py + ry * fp;
-            int fj = static_cast<int>(floorf(wy * 2.0f));
-            float fu = wx * 2.0f + (fj & 1) * 0.5f;
-            int fi = static_cast<int>(floorf(fu));
-            float mort = (fu - fi < 0.07f || wy * 2.0f - fj < 0.07f) ? (1.0f - 0.5f * mFade) : 1.0f;
+            float wy2 = py2 + ry2 * fp;
+            int fj = FastFloor(wy2);
+            float fu = px2 + rx2 * fp + (fj & 1) * 0.5f;
+            int fi = FastFloor(fu);
+            float mort = (fu - fi < 0.07f || wy2 - fj < 0.07f) ? mortCF : 1.0f;
             float tone = (0.72f + 0.32f * nz(fi, fj)) * mort *
-                         (0.9f + 0.1f * nz(static_cast<int>(floorf(wx * 9.0f)), static_cast<int>(floorf(wy * 9.0f))));
+                         (0.9f + 0.1f * nz(FastFloor(px9 + rx9 * fp), FastFloor(py9 + ry9 * fp)));
             float I = s.rowI_floor[y] * tone;
-            float r = th.bgR + th.stR * th.ltR * I;
-            float g = th.bgG + th.stG * th.ltG * I;
-            float b = th.bgB + th.stB * th.ltB * I;
+            float r = th.bgR + litR * I;
+            float g = th.bgG + litG * I;
+            float b = th.bgB + litB * I;
 
             float dth = static_cast<float>(((c * 7 + y * 13) & 3) - 1.5f);
-            float vig = s.vigTable[y * s.virtualW + c];
-            s.fb[y * s.virtualW + c] = PackColor((r + dth) * vig, (g + dth) * vig, (b + dth) * vig);
+            float vig = *vigPtr;
+            *fbPtr = PackColor((r + dth) * vig, (g + dth) * vig, (b + dth) * vig);
+            fbPtr += vStride;
+            vigPtr += vStride;
         }
     }
 
     // Soft torch halos (bloom)
-    for (const auto& kv : glows) {
+    for (const auto& kv : s.glows) {
         const auto& g = kv.second;
         float gx = g.x;
         float gy = g.y;
@@ -758,5 +804,6 @@ REGISTER_SCREENSAVER(
     "dungeon",
     { "dungeon", "stone", "stonedungeon", "dungeonwalk" },
     WRAP_LEGACY(RenderDungeon),
-    GetDungeonSettings()
+    GetDungeonSettings(),
+    true
 );
