@@ -25,7 +25,7 @@ A high-performance, native Win32 C++20 multi-monitor screensaver engine for Wind
 | 1   | **Game of Life**         | Conway's Cellular Automata with customizable cell sizes and speed          |
 | 2   | **Matrix**               | Iconic digital rain with glowing green glyphs and fading trails            |
 | 3   | **Earth**                | Real-time rotating ASCII globe rendered with true spherical projection     |
-| 4   | **Blank (Away)**         | Black screen with an away timer told by a random ASCII scene (cow, dragon vs cow, sleepy cat, penguin) |
+| 4   | **Blank (Away)**         | Black screen with an away timer told by a random ASCII scene (cow, dragon vs cow, sleepy cat) |
 | 5   | **Julia Spirals**        | Smooth, dynamic fractal exploration rendered in real-time                  |
 | 6   | **3D Starfield**         | Warp-speed retro space travel with depth-projected stars                   |
 | 7   | **Bouncing DVD Logo**    | Classic bouncing logo that changes color on every wall collision           |
@@ -64,6 +64,7 @@ A high-performance, native Win32 C++20 multi-monitor screensaver engine for Wind
 | 40  | **Scrolling Source Code** | Types out the screensaver's own C++ renderers with syntax colors, line numbers and the odd typo |
 | 41  | **System Monitor** | Live htop-style screen with real per-core CPU, memory, GPU, a history graph and the busiest processes |
 | 42  | **Double Pendulum Chaos** | Pendulums start almost identical, then chaos splits them apart into glowing trails |
+| 43  | **Rubik's Cube Solver** | 3D cube scrambles itself, then solves layer by layer (cross, corners, middle, last layer) with the moves shown |
 
 ---
 
