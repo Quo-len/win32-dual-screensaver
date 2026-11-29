@@ -1,8 +1,8 @@
 # Dual Screensaver
 
-A high-performance, native Win32 C++20 multi-monitor screensaver engine for Windows featuring 37 procedural and retro arcade visual modes, 4K rendering with zero GPU overhead, per-monitor mode assignment, and customizable randomizer pools.
+A high-performance, native Win32 C++20 multi-monitor screensaver engine for Windows featuring 40 procedural and retro arcade visual modes, 4K rendering with zero GPU overhead, per-monitor mode assignment, and customizable randomizer pools.
 
-> 📚 **Navigation**: [Features](#features) • [Visual Modes](#visual-modes-37-built-in) • [Installation](#installation-windows-built-in-screensaver) • [CLI & Hotkeys](#command-line-flags--controls) • [🎬 Video Converter Guide](scripts/README.md)
+> 📚 **Navigation**: [Features](#features) • [Visual Modes](#visual-modes-40-built-in) • [Installation](#installation-windows-built-in-screensaver) • [CLI & Hotkeys](#command-line-flags--controls) • [🎬 Video Converter Guide](scripts/README.md)
 
 ---
 
@@ -17,7 +17,7 @@ A high-performance, native Win32 C++20 multi-monitor screensaver engine for Wind
 
 ---
 
-## Visual Modes (37 Built-in)
+## Visual Modes (40 Built-in)
 
 | #   | Mode                     | Description                                                                |
 | --- | ------------------------ | -------------------------------------------------------------------------- |
@@ -59,6 +59,7 @@ A high-performance, native Win32 C++20 multi-monitor screensaver engine for Wind
 | 35  | **Arkanoid (Breakout Neon)** | Autonomous cyber breakout arcade with physics, neon glows & brick effects |
 | 36  | **Asteroids (Vector Arcade)** | Authentic 1979 vector arcade with autonomous ship AI, rock splitting, saucer & thruster particles |
 | 37  | **Stone Dungeon Walk**      | First-person procedural 3D stone dungeon crawler with torchlight & minimap  |
+| 38  | **Graph Algorithms** | Random graphs animate BFS, DFS, bidirectional BFS, Dijkstra, A*, and Kruskal in shuffled order |
 
 ---
 
@@ -180,7 +181,7 @@ The screensaver executable supports standard Windows screensaver flags as well a
 
 ### Supported Mode Names for CLI Launch
 
-`donut`, `gol`, `matrix`, `earth`, `blank`, `julia`, `stars`, `dvd`, `grid`, `pong`, `maze`, `clock`, `perlin`, `fire`, `memory`, `sort`, `ant`, `pipes`, `brain`, `mandelbrot`, `clifford`, `curl`, `harmonograph`, `badapple`, `asciiquarium`, `cbonsai`, `nyancat`, `snake`, `invaders`, `pacman`, `tetris`.
+`donut`, `gol`, `matrix`, `earth`, `blank`, `julia`, `stars`, `dvd`, `grid`, `pong`, `maze`, `clock`, `perlin`, `fire`, `memory`, `sort`, `ant`, `pipes`, `brain`, `mandelbrot`, `clifford`, `curl`, `harmonograph`, `badapple`, `asciiquarium`, `cbonsai`, `nyancat`, `snake`, `invaders`, `pacman`, `tetris`, `graph`.
 
 ---
 
