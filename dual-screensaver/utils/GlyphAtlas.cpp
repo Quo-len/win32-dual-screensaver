@@ -1,5 +1,6 @@
 #include "GlyphAtlas.h"
 #include <string>
+#include <cstring>
 #include <algorithm>
 #include <emmintrin.h>
 
@@ -45,13 +46,22 @@ void GlyphAtlas::Build(HDC refDC, HFONT font, wchar_t first, int count) {
     GdiFlush();
 
     const uint32_t* px = static_cast<const uint32_t*>(bits);
-    coverage.assign(px, px + static_cast<size_t>(atlasW) * cellH);
+    const size_t tilePixels = static_cast<size_t>(cellW) * cellH;
+    coverage.resize(static_cast<size_t>(count) * tilePixels);
+    for (int g = 0; g < count; ++g) {
+        uint32_t* dstTile = coverage.data() + static_cast<size_t>(g) * tilePixels;
+        for (int y = 0; y < cellH; ++y) {
+            const uint32_t* srcRow = px + static_cast<size_t>(y) * atlasW + g * cellW;
+            std::memcpy(dstTile + static_cast<size_t>(y) * cellW, srcRow, static_cast<size_t>(cellW) * sizeof(uint32_t));
+        }
+    }
 
     bounds.assign(count, Bounds{ 0, 0, 0, 0 });
     for (int g = 0; g < count; ++g) {
         Bounds b = { cellW, cellH, 0, 0 };
+        const uint32_t* tile = coverage.data() + static_cast<size_t>(g) * tilePixels;
         for (int y = 0; y < cellH; ++y) {
-            const uint32_t* row = coverage.data() + static_cast<size_t>(y) * atlasW + g * cellW;
+            const uint32_t* row = tile + static_cast<size_t>(y) * cellW;
             for (int x = 0; x < cellW; ++x) {
                 if ((row[x] & 0x00FFFFFF) == 0) continue;
                 b.x0 = (std::min)(b.x0, x);
@@ -83,8 +93,9 @@ void GlyphAtlas::Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb
     const int sy0 = (std::max)(box.y0, -originY);
     const int sx1 = (std::min)(box.x1, canvas.Width() - originX);
     const int sy1 = (std::min)(box.y1, canvas.Height() - originY);
-    const int stride = cellW * glyphCount;
-    const uint32_t* glyph = coverage.data() + index * cellW;
+    if (sx0 >= sx1 || sy0 >= sy1) return;
+    const int stride = cellW;
+    const uint32_t* glyph = coverage.data() + static_cast<size_t>(index) * cellW * cellH;
 
     // Per-channel (coverage * color + 127) / 255, four pixels at a time. For u = v + 127
     // (at most 255 * 255 + 127), u / 255 == (u + 1 + (u >> 8)) >> 8 exactly.
@@ -138,8 +149,9 @@ void GlyphAtlas::DrawBlend(PixelCanvas& canvas, int x, int y, int index, uint32_
     const int sy0 = (std::max)(box.y0, -originY);
     const int sx1 = (std::min)(box.x1, canvas.Width() - originX);
     const int sy1 = (std::min)(box.y1, canvas.Height() - originY);
-    const int stride = cellW * glyphCount;
-    const uint32_t* glyph = coverage.data() + index * cellW;
+    if (sx0 >= sx1 || sy0 >= sy1) return;
+    const int stride = cellW;
+    const uint32_t* glyph = coverage.data() + static_cast<size_t>(index) * cellW * cellH;
 
     const __m128i zero = _mm_setzero_si128();
     const __m128i colorV = _mm_set_epi16(0, static_cast<short>(cr), static_cast<short>(cg), static_cast<short>(cb),

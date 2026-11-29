@@ -94,16 +94,7 @@ void RenderGoL(HDC memDC, ScreenData* data, int width, int height, const RECT& r
         }
     }
 
-    BITMAPINFO bmi = { 0 };
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = data->cols;
-    bmi.bmiHeader.biHeight = -data->rows;
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    StretchDIBits(memDC, 0, 0, width, height, 0, 0, data->cols, data->rows,
-        data->pixels.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+    PresentScaledPixels(memDC, 0, 0, width, height, data->pixels.data(), data->cols, data->rows);
 }
 
 REGISTER_SCREENSAVER(

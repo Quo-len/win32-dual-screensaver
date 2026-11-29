@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include <vector>
+#include <algorithm>
 #include <psapi.h>
 #include <combaseapi.h>
 #include <dxgi.h>
@@ -26,6 +27,21 @@ WCHAR szWindowClass[MAX_LOADSTRING] = L"DualSaverClass";
 
 bool g_ShowDebugHUD = false;
 bool g_Force4K = false;
+static std::vector<HWND> g_MonitorWindows;
+
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+
+static LONGLONG GetQpf()
+{
+	static LONGLONG s_qpf = []() {
+		LARGE_INTEGER f;
+		QueryPerformanceFrequency(&f);
+		return f.QuadPart > 0 ? f.QuadPart : 1;
+	}();
+	return s_qpf;
+}
 
 
 ATOM                MyRegisterClass(HINSTANCE hInstance);
@@ -149,13 +165,59 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 	if (!InitInstance(hInstance, nCmdShow)) return FALSE;
 
-	MSG msg;
-	while (GetMessage(&msg, nullptr, 0, 0))
-	{
-		TranslateMessage(&msg);
-		DispatchMessage(&msg);
+	HANDLE hTimer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+	if (!hTimer) {
+		hTimer = CreateWaitableTimerW(NULL, FALSE, NULL);
 	}
 
+	const LONGLONG qpf = GetQpf();
+	const LONGLONG frameTicks = qpf / 30;
+	LARGE_INTEGER qpcNow;
+	QueryPerformanceCounter(&qpcNow);
+	LONGLONG nextTickQpc = qpcNow.QuadPart + frameTicks;
+
+	MSG msg = {};
+	bool running = true;
+	while (running)
+	{
+		while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))
+		{
+			if (msg.message == WM_QUIT) {
+				running = false;
+				break;
+			}
+			TranslateMessage(&msg);
+			DispatchMessage(&msg);
+		}
+		if (!running) break;
+
+		QueryPerformanceCounter(&qpcNow);
+		if (qpcNow.QuadPart >= nextTickQpc) {
+			if (qpcNow.QuadPart - nextTickQpc > frameTicks * 3) {
+				nextTickQpc = qpcNow.QuadPart + frameTicks;
+			} else {
+				nextTickQpc += frameTicks;
+			}
+			for (HWND hwnd : g_MonitorWindows) {
+				InvalidateRect(hwnd, NULL, FALSE);
+			}
+		}
+
+		QueryPerformanceCounter(&qpcNow);
+		LONGLONG remainingQpc = nextTickQpc - qpcNow.QuadPart;
+		if (remainingQpc > 0 && hTimer) {
+			LONGLONG wait100ns = (remainingQpc * 10000000LL) / qpf;
+			if (wait100ns < 1000) wait100ns = 1000;
+			LARGE_INTEGER dueTime;
+			dueTime.QuadPart = -wait100ns;
+			SetWaitableTimer(hTimer, &dueTime, 0, NULL, NULL, FALSE);
+			MsgWaitForMultipleObjects(1, &hTimer, FALSE, INFINITE, QS_ALLINPUT);
+		} else if (!hTimer) {
+			Sleep(1);
+		}
+	}
+
+	if (hTimer) CloseHandle(hTimer);
 	return (int)msg.wParam;
 }
 
@@ -178,10 +240,11 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 	hInst = hInstance;
 	if (g_Force4K)
 	{
-		CreateWindowExW(WS_EX_TOPMOST, szWindowClass, szTitle,
+		HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, szWindowClass, szTitle,
 			WS_POPUP | WS_VISIBLE,
 			0, 0, 3840, 2160,
 			nullptr, nullptr, hInst, (LPVOID)(UINT_PTR)1);
+		if (hwnd) g_MonitorWindows.push_back(hwnd);
 		ShowCursor(FALSE);
 		return TRUE;
 	}
@@ -194,12 +257,13 @@ BOOL CALLBACK MonitorEnumProc(HMONITOR hMonitor, HDC hdcMonitor, LPRECT lprcMoni
 	MONITORINFO mi = { sizeof(mi) };
 	GetMonitorInfo(hMonitor, &mi);
 
-	CreateWindowExW(WS_EX_TOPMOST, szWindowClass, szTitle,
+	HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, szWindowClass, szTitle,
 		WS_POPUP | WS_VISIBLE,
 		mi.rcMonitor.left, mi.rcMonitor.top,
 		mi.rcMonitor.right - mi.rcMonitor.left,
 		mi.rcMonitor.bottom - mi.rcMonitor.top,
 		nullptr, nullptr, hInst, (LPVOID)(UINT_PTR)(mi.dwFlags & MONITORINFOF_PRIMARY));
+	if (hwnd) g_MonitorWindows.push_back(hwnd);
 
 	ShowCursor(FALSE);
 	return TRUE;
@@ -213,24 +277,24 @@ static void DrawDebugHUD(HDC hdc, ScreenData* data, int width, int height, int m
 	int boxX = width - boxW - 20;
 	int boxY = 20;
 
-	// Background card
-	HBRUSH bgBrush = CreateSolidBrush(RGB(15, 20, 28));
-	HPEN borderPen = CreatePen(PS_SOLID, 1, RGB(55, 75, 110));
-	HGDIOBJ oldBrush = SelectObject(hdc, bgBrush);
-	HGDIOBJ oldPen = SelectObject(hdc, borderPen);
+	// Background card (cached GDI objects)
+	if (!data->hudBgBrush) data->hudBgBrush = CreateSolidBrush(RGB(15, 20, 28));
+	if (!data->hudBorderPen) data->hudBorderPen = CreatePen(PS_SOLID, 1, RGB(55, 75, 110));
+	if (!data->hudFont) {
+		data->hudFont = CreateFontA(14, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+			FIXED_PITCH | FF_MODERN, "Consolas");
+	}
+	HGDIOBJ oldBrush = SelectObject(hdc, data->hudBgBrush);
+	HGDIOBJ oldPen = SelectObject(hdc, data->hudBorderPen);
 
 	RoundRect(hdc, boxX, boxY, boxX + boxW, boxY + boxH, 8, 8);
 
 	SelectObject(hdc, oldBrush);
 	SelectObject(hdc, oldPen);
-	DeleteObject(bgBrush);
-	DeleteObject(borderPen);
 
 	// Font & text setup
-	HFONT hHudFont = CreateFontA(14, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-		FIXED_PITCH | FF_MODERN, "Consolas");
-	HGDIOBJ oldFont = SelectObject(hdc, hHudFont);
+	HGDIOBJ oldFont = SelectObject(hdc, data->hudFont);
 	SetBkMode(hdc, TRANSPARENT);
 
 	// Line 1: Title
@@ -283,7 +347,6 @@ static void DrawDebugHUD(HDC hdc, ScreenData* data, int width, int height, int m
 	TextOutA(hdc, boxX + 12, boxY + 130, buf, len);
 
 	SelectObject(hdc, oldFont);
-	DeleteObject(hHudFont);
 }
 
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
@@ -309,10 +372,25 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 			data->hFont = CreateFontA(data->isPreview ? 10 : g_TextSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 				OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
 				FIXED_PITCH | FF_MODERN, "Consolas");
+			if (data->hFont) {
+				HDC tmpDC = GetDC(hWnd);
+				if (tmpDC) {
+					TEXTMETRIC tm;
+					HGDIOBJ oldF = SelectObject(tmpDC, data->hFont);
+					if (GetTextMetrics(tmpDC, &tm) && tm.tmAveCharWidth > 0 && tm.tmHeight > 0) {
+						data->cachedCharWidth = tm.tmAveCharWidth;
+						data->cachedCharHeight = tm.tmHeight;
+					}
+					SelectObject(tmpDC, oldF);
+					ReleaseDC(hWnd, tmpDC);
+				}
+			}
 
 			data->startTime = GetTickCount64();
+			if (data->isPreview) {
+				SetTimer(hWnd, 1, 33, NULL);
+			}
 		}
-		SetTimer(hWnd, 1, 33, NULL);
 		break;
 	case WM_TIMER:
 		InvalidateRect(hWnd, NULL, FALSE);
@@ -338,7 +416,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		HDC memDC = data->backDC;
 		int savedDC = SaveDC(memDC);
 
-		FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+		ClearBackBuffer(memDC, rect);
 		SetBkMode(memDC, OPAQUE);
 		SetBkColor(memDC, RGB(0, 0, 0));
 
@@ -351,30 +429,33 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		ctx.height = height;
 		ctx.rect = rect;
 
-		if (data->hFont) {
-			TEXTMETRIC tm;
-			HGDIOBJ oldF = SelectObject(memDC, data->hFont);
-			if (GetTextMetrics(memDC, &tm) && tm.tmAveCharWidth > 0 && tm.tmHeight > 0) {
-				ctx.charWidth = tm.tmAveCharWidth;
-				ctx.charHeight = tm.tmHeight;
-				ctx.termCols = width / tm.tmAveCharWidth;
-				ctx.termRows = height / tm.tmHeight;
-			}
-			SelectObject(memDC, oldF);
+		if (data->cachedCharWidth > 0 && data->cachedCharHeight > 0) {
+			ctx.charWidth = data->cachedCharWidth;
+			ctx.charHeight = data->cachedCharHeight;
+			ctx.termCols = width / data->cachedCharWidth;
+			ctx.termRows = height / data->cachedCharHeight;
 		}
 
-		ctx.deltaTime = (data->lastRenderTimeMs > 0.0) ? (float)(data->lastRenderTimeMs / 1000.0) : 0.033f;
+		LARGE_INTEGER tStart, tEnd;
+		const LONGLONG qpf = GetQpf();
+		QueryPerformanceCounter(&tStart);
+
+		if (data->lastFrameQpc != 0) {
+			float dt = static_cast<float>(static_cast<double>(tStart.QuadPart - data->lastFrameQpc) / static_cast<double>(qpf));
+			if (dt < 0.001f) dt = 0.001f;
+			if (dt > 0.2f) dt = 0.2f;
+			ctx.deltaTime = dt;
+		} else {
+			ctx.deltaTime = 0.033f;
+		}
+		data->lastFrameQpc = tStart.QuadPart;
 		ctx.totalTime = (double)(GetTickCount64() - data->startTime) / 1000.0;
 		ctx.frameIndex = data->frameCounter;
-
-		LARGE_INTEGER tStart, tEnd, tFreq;
-		QueryPerformanceFrequency(&tFreq);
-		QueryPerformanceCounter(&tStart);
 
 		ScreensaverRegistry::Execute(mode, ctx);
 
 		QueryPerformanceCounter(&tEnd);
-		double frameMs = (double)(tEnd.QuadPart - tStart.QuadPart) * 1000.0 / (double)tFreq.QuadPart;
+		double frameMs = (double)(tEnd.QuadPart - tStart.QuadPart) * 1000.0 / (double)qpf;
 		data->lastRenderTimeMs = frameMs;
 		if (data->avgRenderTimeMs <= 0.0) data->avgRenderTimeMs = frameMs;
 		else data->avgRenderTimeMs = data->avgRenderTimeMs * 0.9 + frameMs * 0.1;
@@ -422,8 +503,10 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		if (data && !data->isPreview) PostQuitMessage(0);
 		break;
 	case WM_DESTROY:
+		g_MonitorWindows.erase(std::remove(g_MonitorWindows.begin(), g_MonitorWindows.end(), hWnd), g_MonitorWindows.end());
 		if (data) {
 			data->ReleaseBackBuffer();
+			data->ReleaseHudResources();
 			if (data->hFont) DeleteObject(data->hFont);
 			delete data;
 			SetWindowLongPtr(hWnd, GWLP_USERDATA, 0);

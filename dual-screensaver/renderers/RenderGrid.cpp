@@ -2,9 +2,16 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "Settings.h"
+#include "GlyphAtlas.h"
+
+namespace {
+
+constexpr char GRID_CODES[12][3] = {
+    "55", "BD", "1C", "E9", "7A", "FF", "1A", "C3", "00", "8F", "42", "4B"
+};
 
 struct GridState {
-    std::vector<std::string> hexGrid;
+    std::vector<uint8_t> hexGrid;
     int hexCols = 0;
     int hexRows = 0;
     int activeRow = 0;
@@ -13,13 +20,21 @@ struct GridState {
     DWORD lastHexUpdate = 0;
     HFONT hHexFont = nullptr;
     int hexLastWidth = 0;
+    int cWidth = 0;
+    int cHeight = 0;
+    GlyphAtlas atlas;
+    PixelCanvas canvas;
 
     ~GridState() {
         if (hHexFont) DeleteObject(hHexFont);
     }
 };
 
+} // namespace
+
 void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+    if (width <= 0 || height <= 0) return;
+
     auto& state = data->GetCustomState<GridState>(8);
 
     if (state.hexLastWidth != width || state.hHexFont == NULL) {
@@ -32,23 +47,25 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
             FIXED_PITCH | FF_MODERN, "Consolas");
 
+        HGDIOBJ oldFont = SelectObject(memDC, state.hHexFont);
+        TEXTMETRIC tm;
+        GetTextMetrics(memDC, &tm);
+        state.cWidth = tm.tmAveCharWidth > 0 ? tm.tmAveCharWidth : 8;
+        state.cHeight = tm.tmHeight > 0 ? tm.tmHeight : 16;
+        SelectObject(memDC, oldFont);
+
+        state.atlas.Build(memDC, state.hHexFont, L' ', 95);
         state.hexLastWidth = width;
     }
 
-    SelectObject(memDC, state.hHexFont);
-    SetBkMode(memDC, TRANSPARENT);
+    const int cWidth = state.cWidth;
+    const int cHeight = state.cHeight;
 
-    TEXTMETRIC tm;
-    GetTextMetrics(memDC, &tm);
-    int cWidth = tm.tmAveCharWidth;
-    int cHeight = tm.tmHeight;
+    const int cellSizeX = cWidth * 4;
+    const int cellSizeY = (int)(cHeight * 1.5);
 
-    int cellSizeX = cWidth * 4;
-    int cellSizeY = (int)(cHeight * 1.5);
-    int padding = 0;
-
-    int targetCols = (width - padding * 2) / cellSizeX;
-    int targetRows = (height - padding * 2) / cellSizeY;
+    int targetCols = width / cellSizeX;
+    int targetRows = height / cellSizeY;
 
     if (targetCols <= 0) targetCols = 1;
     if (targetRows <= 0) targetRows = 1;
@@ -56,10 +73,9 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
     if (state.hexCols != targetCols || state.hexRows != targetRows || state.hexGrid.empty()) {
         state.hexCols = targetCols;
         state.hexRows = targetRows;
-        state.hexGrid.assign(targetCols * targetRows, "00");
-        const char* codes[] = { "55", "BD", "1C", "E9", "7A", "FF", "1A", "C3", "00", "8F", "42" };
+        state.hexGrid.resize(static_cast<size_t>(targetCols) * targetRows);
         for (int i = 0; i < targetCols * targetRows; i++) {
-            state.hexGrid[i] = codes[rand() % 11];
+            state.hexGrid[i] = static_cast<uint8_t>(rand() % 11);
         }
         state.activeRow = rand() % targetRows;
         state.activeCol = rand() % targetCols;
@@ -80,99 +96,100 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         state.lastHexUpdate = now;
     }
 
-    int gridW = state.hexCols * cellSizeX;
-    int gridH = state.hexRows * cellSizeY;
-    int startX = (width - gridW) / 2;
-    int startY = (height - gridH) / 2;
+    const int gridW = state.hexCols * cellSizeX;
+    const int gridH = state.hexRows * cellSizeY;
+    const int startX = (width - gridW) / 2;
+    const int startY = (height - gridH) / 2;
 
-    HPEN outerPen = CreatePen(PS_SOLID, 2, RGB(0, 180, 255));
-    HPEN crossPen = CreatePen(PS_SOLID, 1, RGB(30, 60, 90));
-    HPEN highlightPen = CreatePen(PS_SOLID, 1, RGB(255, 60, 60));
-    HPEN oldPen = (HPEN)SelectObject(memDC, outerPen);
+    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
 
-    int br = 40;
-    int pad = 15;
-    MoveToEx(memDC, startX - pad, startY - pad + br, NULL); LineTo(memDC, startX - pad, startY - pad); LineTo(memDC, startX - pad + br, startY - pad);
-    MoveToEx(memDC, startX + gridW + pad - br, startY - pad, NULL); LineTo(memDC, startX + gridW + pad, startY - pad); LineTo(memDC, startX + gridW + pad, startY - pad + br);
-    MoveToEx(memDC, startX - pad, startY + gridH + pad - br, NULL); LineTo(memDC, startX - pad, startY + gridH + pad); LineTo(memDC, startX - pad + br, startY + gridH + pad);
-    MoveToEx(memDC, startX + gridW + pad - br, startY + gridH + pad, NULL); LineTo(memDC, startX + gridW + pad, startY + gridH + pad); LineTo(memDC, startX + gridW + pad, startY + gridH + pad - br);
+    // Outer corner brackets (2px thick, 0x00B4FF)
+    constexpr uint32_t COL_OUTER = 0x00B4FF;
+    constexpr uint32_t COL_CROSS = 0x1E3C5A;
+    constexpr uint32_t COL_HIGHLIGHT = 0xFF3C3C;
+    const int br = 40;
+    const int pad = 15;
 
-    SelectObject(memDC, crossPen);
+    // Top-left
+    state.canvas.FillRect(startX - pad, startY - pad, 2, br, COL_OUTER);
+    state.canvas.FillRect(startX - pad, startY - pad, br, 2, COL_OUTER);
+    // Top-right
+    state.canvas.FillRect(startX + gridW + pad - br, startY - pad, br, 2, COL_OUTER);
+    state.canvas.FillRect(startX + gridW + pad - 1, startY - pad, 2, br, COL_OUTER);
+    // Bottom-left
+    state.canvas.FillRect(startX - pad, startY + gridH + pad - br, 2, br, COL_OUTER);
+    state.canvas.FillRect(startX - pad, startY + gridH + pad - 1, br, 2, COL_OUTER);
+    // Bottom-right
+    state.canvas.FillRect(startX + gridW + pad - br, startY + gridH + pad - 1, br, 2, COL_OUTER);
+    state.canvas.FillRect(startX + gridW + pad - 1, startY + gridH + pad - br, 2, br, COL_OUTER);
+
+    // Grid intersection crosses
     for (int r = 0; r <= state.hexRows; r++) {
+        const int cy = startY + r * cellSizeY;
         for (int c = 0; c <= state.hexCols; c++) {
-            int cx = startX + c * cellSizeX;
-            int cy = startY + r * cellSizeY;
-            MoveToEx(memDC, cx - 6, cy, NULL); LineTo(memDC, cx + 7, cy);
-            MoveToEx(memDC, cx, cy - 6, NULL); LineTo(memDC, cx, cy + 7);
+            const int cx = startX + c * cellSizeX;
+            state.canvas.FillRect(cx - 6, cy, 13, 1, COL_CROSS);
+            state.canvas.FillRect(cx, cy - 6, 1, 13, COL_CROSS);
         }
     }
 
-    HBRUSH rowBg = CreateSolidBrush(RGB(15, 15, 30));
-    HBRUSH colBg = CreateSolidBrush(RGB(30, 10, 15));
-    HBRUSH actBg = CreateSolidBrush(RGB(180, 255, 255));
-
+    // Active row/column highlight band
     if (state.isRowActive) {
-        RECT r = { startX, startY + state.activeRow * cellSizeY, startX + gridW, startY + (state.activeRow + 1) * cellSizeY };
-        FillRect(memDC, &r, rowBg);
-        SelectObject(memDC, highlightPen);
-        MoveToEx(memDC, startX, startY + state.activeRow * cellSizeY, NULL); LineTo(memDC, startX + gridW, startY + state.activeRow * cellSizeY);
-        MoveToEx(memDC, startX, startY + (state.activeRow + 1) * cellSizeY, NULL); LineTo(memDC, startX + gridW, startY + (state.activeRow + 1) * cellSizeY);
+        const int ry = startY + state.activeRow * cellSizeY;
+        state.canvas.FillRect(startX, ry, gridW, cellSizeY, 0x0F0F1E);
+        state.canvas.FillRect(startX, ry, gridW, 1, COL_HIGHLIGHT);
+        state.canvas.FillRect(startX, ry + cellSizeY, gridW, 1, COL_HIGHLIGHT);
     }
     else {
-        RECT r = { startX + state.activeCol * cellSizeX, startY, startX + (state.activeCol + 1) * cellSizeX, startY + gridH };
-        FillRect(memDC, &r, colBg);
-        SelectObject(memDC, highlightPen);
-        // FIXED: Replaced state.hexCols with state.activeCol to draw a straight vertical line
-        MoveToEx(memDC, startX + state.activeCol * cellSizeX, startY, NULL); LineTo(memDC, startX + state.activeCol * cellSizeX, startY + gridH);
-        MoveToEx(memDC, startX + (state.activeCol + 1) * cellSizeX, startY, NULL); LineTo(memDC, startX + (state.activeCol + 1) * cellSizeX, startY + gridH);
+        const int cx = startX + state.activeCol * cellSizeX;
+        state.canvas.FillRect(cx, startY, cellSizeX, gridH, 0x1E0A0F);
+        state.canvas.FillRect(cx, startY, 1, gridH, COL_HIGHLIGHT);
+        state.canvas.FillRect(cx + cellSizeX, startY, 1, gridH, COL_HIGHLIGHT);
     }
 
+    // Cells + Hex text via GlyphAtlas
+    const int textOffsetX = (cellSizeX - (cWidth * 2)) / 2;
+    const int textOffsetY = (cellSizeY - cHeight) / 2;
+
     for (int r = 0; r < state.hexRows; r++) {
+        const int cellY = startY + r * cellSizeY;
+        const int tY = cellY + textOffsetY;
         for (int c = 0; c < state.hexCols; c++) {
-            int idx = r * state.hexCols + c;
-            int cellX = startX + c * cellSizeX;
-            int cellY = startY + r * cellSizeY;
-
-            COLORREF textColor = RGB(0, 110, 190);
-            bool isActiveCell = (r == state.activeRow && c == state.activeCol);
-            bool isInTrack = ((state.isRowActive && r == state.activeRow) || (!state.isRowActive && c == state.activeCol));
-
-            if (isActiveCell) {
-                RECT cellR = { cellX + 2, cellY + 2, cellX + cellSizeX - 2, cellY + cellSizeY - 2 };
-                FillRect(memDC, &cellR, actBg);
-                textColor = RGB(0, 0, 0);
-
-                SelectObject(memDC, highlightPen);
-                MoveToEx(memDC, cellX + 5, cellY + 5, NULL); LineTo(memDC, cellX + 15, cellY + 5);
-                MoveToEx(memDC, cellX + 5, cellY + 5, NULL); LineTo(memDC, cellX + 5, cellY + 15);
-            }
-            else if (isInTrack) {
-                textColor = RGB(255, 90, 90);
-            }
-            else {
-                if (rand() % 1000 > 990) textColor = RGB(200, 255, 255);
-            }
+            const int idx = r * state.hexCols + c;
+            const int cellX = startX + c * cellSizeX;
 
             if (rand() % 1000 > 980) {
-                const char* codes[] = { "55", "BD", "1C", "E9", "7A", "FF", "4B", "00", "A1", "C3" };
-                state.hexGrid[idx] = codes[rand() % 10];
+                state.hexGrid[idx] = static_cast<uint8_t>(rand() % 12);
             }
 
-            SetTextColor(memDC, textColor);
+            const char* code = GRID_CODES[state.hexGrid[idx]];
+            const int g0 = code[0] - ' ';
+            const int g1 = code[1] - ' ';
+            const int tX = cellX + textOffsetX;
 
-            int tX = cellX + (cellSizeX - (cWidth * 2)) / 2;
-            int tY = cellY + (cellSizeY - cHeight) / 2;
-            TextOutA(memDC, tX, tY, state.hexGrid[idx].c_str(), 2);
+            const bool isActiveCell = (r == state.activeRow && c == state.activeCol);
+            const bool isInTrack = ((state.isRowActive && r == state.activeRow) || (!state.isRowActive && c == state.activeCol));
+
+            if (isActiveCell) {
+                state.canvas.FillRect(cellX + 2, cellY + 2, cellSizeX - 4, cellSizeY - 4, 0xB4FFFF);
+                state.canvas.FillRect(cellX + 5, cellY + 5, 10, 1, COL_HIGHLIGHT);
+                state.canvas.FillRect(cellX + 5, cellY + 5, 1, 10, COL_HIGHLIGHT);
+                state.atlas.DrawBlend(state.canvas, tX, tY, g0, 0x000000);
+                state.atlas.DrawBlend(state.canvas, tX + cWidth, tY, g1, 0x000000);
+            }
+            else if (isInTrack) {
+                state.atlas.DrawBlend(state.canvas, tX, tY, g0, 0xFF5A5A);
+                state.atlas.DrawBlend(state.canvas, tX + cWidth, tY, g1, 0xFF5A5A);
+            }
+            else {
+                uint32_t textCol = (rand() % 1000 > 990) ? 0xC8FFFF : 0x006EBE;
+                state.atlas.Draw(state.canvas, tX, tY, g0, textCol);
+                state.atlas.Draw(state.canvas, tX + cWidth, tY, g1, textCol);
+            }
         }
     }
 
-    SelectObject(memDC, oldPen);
-    DeleteObject(outerPen);
-    DeleteObject(crossPen);
-    DeleteObject(highlightPen);
-    DeleteObject(rowBg);
-    DeleteObject(colBg);
-    DeleteObject(actBg);
+    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

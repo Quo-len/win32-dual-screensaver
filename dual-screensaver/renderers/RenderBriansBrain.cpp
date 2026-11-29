@@ -79,15 +79,7 @@ void RenderBriansBrain(HDC memDC, ScreenData* data, int width, int height, const
         data->pixels.assign(sz, COL_OFF);
     }
 
-    BITMAPINFO bmi = {};
-    bmi.bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth       = cols;
-    bmi.bmiHeader.biHeight      = -rows;
-    bmi.bmiHeader.biPlanes      = 1;
-    bmi.bmiHeader.biBitCount    = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-    StretchDIBits(memDC, 0, 0, cols * BB_CELL, rows * BB_CELL,
-        0, 0, cols, rows, data->pixels.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+    PresentScaledPixels(memDC, 0, 0, cols * BB_CELL, rows * BB_CELL, data->pixels.data(), cols, rows);
 }
 
 REGISTER_SCREENSAVER(18, L"Brian's Brain", "brain", { "brain", "brian" }, WRAP_LEGACY(RenderBriansBrain), {});

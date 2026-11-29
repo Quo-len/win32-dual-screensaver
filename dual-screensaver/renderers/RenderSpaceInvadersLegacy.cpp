@@ -1041,24 +1041,7 @@ void RenderSpaceInvadersLegacy(HDC memDC, ScreenData* data, int width, int heigh
     RenderArcadeFrame(s);
 
     // Fullscreen Pixel-Perfect Stretched Blit (Fills 100% of the screen, NO blank bars)
-    BITMAPINFO bmi = { 0 };
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = s.virtualW;
-    bmi.bmiHeader.biHeight = -s.virtualH; // Top-down DIB
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    SetStretchBltMode(memDC, COLORONCOLOR);
-    StretchDIBits(
-        memDC,
-        0, 0, width, height,
-        0, 0, s.virtualW, s.virtualH,
-        s.fb.data(),
-        &bmi,
-        DIB_RGB_COLORS,
-        SRCCOPY
-    );
+    PresentScaledPixels(memDC, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 } // namespace SpaceInvadersLegacy

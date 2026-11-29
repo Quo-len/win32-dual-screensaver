@@ -72,4 +72,18 @@ struct ScreenData {
     double currentFps = 0.0;
     DWORD lastFpsUpdateTick = 0;
     int frameCounter = 0;
+
+    // Cached font metrics, frame timing & HUD GDI objects
+    int cachedCharWidth = 0;
+    int cachedCharHeight = 0;
+    LONGLONG lastFrameQpc = 0;
+    HBRUSH hudBgBrush = NULL;
+    HPEN hudBorderPen = NULL;
+    HFONT hudFont = NULL;
+
+    void ReleaseHudResources() {
+        if (hudBgBrush) { DeleteObject(hudBgBrush); hudBgBrush = NULL; }
+        if (hudBorderPen) { DeleteObject(hudBorderPen); hudBorderPen = NULL; }
+        if (hudFont) { DeleteObject(hudFont); hudFont = NULL; }
+    }
 };

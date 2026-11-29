@@ -226,15 +226,7 @@ void RenderMazeLegacy(HDC memDC, ScreenData* data, int width, int height, const 
     }
 
     // 5. Blast the final image to the screen in a single command
-    BITMAPINFO bmi = { 0 };
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = width;
-    bmi.bmiHeader.biHeight = -height;
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    StretchDIBits(memDC, 0, 0, width, height, 0, 0, width, height, data->pixels.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+    PresentPixels(memDC, 0, 0, data->pixels.data(), width, height);
 }
 
 } // namespace MazeLegacy

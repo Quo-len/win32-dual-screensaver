@@ -41,32 +41,32 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
     if (dtMs > 200.0) dtMs = 200.0;
 
     state.t += dtMs * 0.0001; // extremely slow change
-    double t = state.t;
+    float t = (float)state.t;
 
     // Mutating parameters A, B, C, D
-    double a = 1.4 + 0.3 * sin(t * 0.7);
-    double b = 1.7 + 0.3 * cos(t * 1.1);
-    double c = 1.1 + 0.3 * sin(t * 1.3);
-    double d = 0.8 + 0.3 * cos(t * 0.9);
+    float a = 1.4f + 0.3f * sinf(t * 0.7f);
+    float b = 1.7f + 0.3f * cosf(t * 1.1f);
+    float c = 1.1f + 0.3f * sinf(t * 1.3f);
+    float d = 0.8f + 0.3f * cosf(t * 0.9f);
 
     // Approximate bounding box based on C and D
-    double extX = 1.0 + fabs(c) + 0.2;
-    double extY = 1.0 + fabs(d) + 0.2;
+    float extX = 1.0f + fabsf(c) + 0.2f;
+    float extY = 1.0f + fabsf(d) + 0.2f;
 
-    double x = state.x;
-    double y = state.y;
+    float x = (float)state.x;
+    float y = (float)state.y;
 
     int iters = 30000; // Lower iterations to maintain frame rate and prevent blowing out colors
     
     // Scale and center points
-    double scale = (width < height ? width : height) / (2.0 * max(extX, extY));
-    double cx = width / 2.0;
-    double cy = height / 2.0;
+    float scale = (width < height ? width : height) / (2.0f * max(extX, extY));
+    float cx = width * 0.5f;
+    float cy = height * 0.5f;
 
     for (int i = 0; i < iters; i++) {
         // Clifford map equation
-        double xnew = sin(a * y) + c * cos(a * x);
-        double ynew = sin(b * x) + d * cos(b * y);
+        float xnew = sinf(a * y) + c * cosf(a * x);
+        float ynew = sinf(b * x) + d * cosf(b * y);
         x = xnew; y = ynew;
 
         int sx = (int)(cx + x * scale);
@@ -80,9 +80,9 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
             int pb = col & 0xFF;
 
             // Subtle additive blending to create a soft, glowing, smooth trail
-            int addR = (int)((sin(x * 1.5) + 1.0) * 12.0) + 2;
-            int addG = (int)((cos(y * 1.5) + 1.0) * 12.0) + 2;
-            int addB = (int)((sin(x * y) + 1.0) * 10.0) + 15;
+            int addR = (int)((sinf(x * 1.5f) + 1.0f) * 12.0f) + 2;
+            int addG = (int)((cosf(y * 1.5f) + 1.0f) * 12.0f) + 2;
+            int addB = (int)((sinf(x * y) + 1.0f) * 10.0f) + 15;
 
             pr += addR; if (pr > 255) pr = 255;
             pg += addG; if (pg > 255) pg = 255;

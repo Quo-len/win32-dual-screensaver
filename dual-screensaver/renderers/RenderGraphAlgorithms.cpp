@@ -964,24 +964,7 @@ void RenderGraph(const RenderContext& ctx) {
     RenderArcadeFrame(s, playhead, index, ctx.totalTime);
 
     // Fullscreen Pixel-Perfect Stretched Blit (Matching Sorting Algorithms)
-    BITMAPINFO bmi = { 0 };
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = s.virtualW;
-    bmi.bmiHeader.biHeight = -s.virtualH; // Top-down DIB
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    SetStretchBltMode(ctx.hdc, COLORONCOLOR);
-    StretchDIBits(
-        ctx.hdc,
-        ctx.rect.left, ctx.rect.top, ctx.width, ctx.height,
-        0, 0, s.virtualW, s.virtualH,
-        s.fb.data(),
-        &bmi,
-        DIB_RGB_COLORS,
-        SRCCOPY
-    );
+    PresentScaledPixels(ctx.hdc, ctx.rect.left, ctx.rect.top, ctx.width, ctx.height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 } // namespace

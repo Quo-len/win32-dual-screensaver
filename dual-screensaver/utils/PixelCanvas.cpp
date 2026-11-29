@@ -74,6 +74,78 @@ void PresentPixels(HDC dc, int x, int y, const uint32_t* pixels, int w, int h) {
     SetDIBitsToDevice(dc, x, y, w, h, 0, 0, 0, h, pixels, &bmi, DIB_RGB_COLORS);
 }
 
+void ClearBackBuffer(HDC dc, const RECT& rect) {
+    int bw = 0, bh = 0;
+    uint32_t* bits = GetBackBufferPixels(dc, bw, bh);
+    if (bits && rect.left == 0 && rect.top == 0 && rect.right == bw && rect.bottom == bh) {
+        std::memset(bits, 0, static_cast<size_t>(bw) * bh * sizeof(uint32_t));
+        return;
+    }
+    FillRect(dc, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+}
+
+void PresentScaledPixels(HDC dc, int dstX, int dstY, int dstW, int dstH, const uint32_t* src, int srcW, int srcH) {
+    if (!src || dstW <= 0 || dstH <= 0 || srcW <= 0 || srcH <= 0) return;
+    if (srcW == dstW && srcH == dstH) {
+        PresentPixels(dc, dstX, dstY, src, srcW, srcH);
+        return;
+    }
+
+    size_t stride = 0;
+    uint32_t* dstBase = BackBufferBlock(dc, dstX, dstY, dstW, dstH, stride);
+    if (!dstBase) {
+        BITMAPINFO bmi = {};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = srcW;
+        bmi.bmiHeader.biHeight = -srcH;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        SetStretchBltMode(dc, COLORONCOLOR);
+        StretchDIBits(dc, dstX, dstY, dstW, dstH, 0, 0, srcW, srcH, src, &bmi, DIB_RGB_COLORS, SRCCOPY);
+        return;
+    }
+
+    thread_local std::vector<int> xMap;
+    thread_local int cachedSrcW = 0;
+    thread_local int cachedDstW = 0;
+    if (srcW != cachedSrcW || dstW != cachedDstW) {
+        xMap.resize(dstW);
+        for (int x = 0; x < dstW; ++x) {
+            xMap[x] = static_cast<int>((static_cast<int64_t>(x) * srcW) / dstW);
+        }
+        cachedSrcW = srcW;
+        cachedDstW = dstW;
+    }
+
+    int prevSy = -1;
+    const uint32_t* prevDstRow = nullptr;
+    const int* xm = xMap.data();
+
+    for (int dy = 0; dy < dstH; ++dy) {
+        const int sy = static_cast<int>((static_cast<int64_t>(dy) * srcH) / dstH);
+        uint32_t* dstRow = dstBase + static_cast<size_t>(dy) * stride;
+        if (sy == prevSy) {
+            std::memcpy(dstRow, prevDstRow, static_cast<size_t>(dstW) * sizeof(uint32_t));
+            continue;
+        }
+
+        const uint32_t* srcRow = src + static_cast<size_t>(sy) * srcW;
+        int x = 0;
+        for (; x + 4 <= dstW; x += 4) {
+            dstRow[x] = srcRow[xm[x]];
+            dstRow[x + 1] = srcRow[xm[x + 1]];
+            dstRow[x + 2] = srcRow[xm[x + 2]];
+            dstRow[x + 3] = srcRow[xm[x + 3]];
+        }
+        for (; x < dstW; ++x) {
+            dstRow[x] = srcRow[xm[x]];
+        }
+        prevSy = sy;
+        prevDstRow = dstRow;
+    }
+}
+
 static inline uint32_t FadePixel(uint32_t c, uint32_t amount) {
     uint32_t r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
     r = r > amount ? r - amount : 0;

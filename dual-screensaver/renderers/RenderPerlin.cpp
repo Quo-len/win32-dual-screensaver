@@ -51,11 +51,10 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
 
     state.flowZOff += 0.003f;
     const float PI = 3.14159265358979323846f;
-    const int speedMultiplier = g_PerlinSpeed;
 
     int particleCount = (int)state.flowParticles.size();
 
-    int steps = (int)ceil(g_PerlinSpeed);
+    int steps = (int)ceilf(g_PerlinSpeed);
     float stepFraction = g_PerlinSpeed / (float)steps;
 
     for (int i = 0; i < particleCount; i++) {
@@ -64,8 +63,14 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
         float noiseVal = perlin(p.x * g_PerlinScale, p.y * g_PerlinScale, state.flowZOff, state.perm);
         float angle = noiseVal * PI * 4.0f;
 
-        float vx = cos(angle);
-        float vy = sin(angle);
+        float vx = cosf(angle);
+        float vy = sinf(angle);
+
+        int r = (int)((vx + 1.0f) * 55.0f) + 130;
+        int g = (int)((vy + 1.0f) * 20.0f) + 10;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        const uint32_t col = 0xFF000000u | (r << 16) | (g << 8) | 250u;
 
         for (int step = 0; step < steps; ++step) {
             p.x += vx * 2.5f * stepFraction;
@@ -75,14 +80,7 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
             int iy = (int)p.y;
 
             if (ix >= 0 && ix < width && iy >= 0 && iy < height) {
-                int r = (int)((cos(angle) + 1.0f) * 55.0f) + 130;
-                int g = (int)((sin(angle) + 1.0f) * 20.0f) + 10;
-                int b = 250;
-
-                if (r > 255) r = 255;
-                if (g > 255) g = 255;
-
-                data->pixels[iy * width + ix] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                data->pixels[iy * width + ix] = col;
             }
         }
 

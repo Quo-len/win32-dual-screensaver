@@ -17,6 +17,12 @@ uint32_t* GetBackBufferPixels(HDC dc, int& w, int& h);
 // Copies a top-down w x h 0xAARRGGBB buffer onto `dc` at (x, y).
 void PresentPixels(HDC dc, int x, int y, const uint32_t* pixels, int w, int h);
 
+// Clears `rect` on `dc` to black using fast memset when `dc` holds a full-frame back buffer.
+void ClearBackBuffer(HDC dc, const RECT& rect);
+
+// Presents a top-down srcW x srcH 0xAARRGGBB buffer scaled to dstW x dstH on `dc`.
+void PresentScaledPixels(HDC dc, int dstX, int dstY, int dstW, int dstH, const uint32_t* src, int srcW, int srcH);
+
 // Subtracts `amount` from each RGB channel (clamped at 0) and sets alpha to 0xFF.
 // Used by the trail-fading screensavers.
 void FadePixels(uint32_t* pixels, size_t count, uint8_t amount);
