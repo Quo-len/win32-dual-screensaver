@@ -2,13 +2,17 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "Settings.h"
+#include "../settings/JuliaSettings.h"
+#include "ColorTheme.h"
 #include "GlyphAtlas.h"
+#include <algorithm>
 #include <math.h>
 #include <vector>
 
 struct JuliaState {
     float A = 0.0f;
     std::vector<char> b;
+    std::vector<uint8_t> iterBuf;
     GlyphAtlas atlas;
     HFONT atlasFont = NULL;
     CenteredTextBlock layout;
@@ -29,6 +33,7 @@ void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT&
 
     std::vector<char>& b = state.b;
     b.assign(W * H, ' ');
+    state.iterBuf.assign(W * H, 0);
 
     double zoom = 1.0 + 0.15 * sin(state.A * 0.3);
     double widthInComplex = 3.5 / zoom;
@@ -58,6 +63,7 @@ void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT&
                 zx = tmp;
                 iter++;
             }
+            state.iterBuf[y * W + x] = static_cast<uint8_t>(iter);
             if (iter == maxIter) {
                 b[y * W + x] = insideChars[(x * 17 + y * 31) % 8];
             }
@@ -80,12 +86,22 @@ void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT&
         for (int x = 0; x < W; x++) {
             char c = b[y * W + x];
             if (c == ' ') continue;
-            state.atlas.Draw(state.canvas, state.layout.x + x * charW, state.layout.y + y * charH, c - ' ', 0xFFFFFF);
+            uint32_t col = 0xFFFFFF;
+            if (g_JuliaTheme != COLOR_THEME_DEFAULT) {
+                const uint8_t it = state.iterBuf[y * W + x];
+                if (it == maxIter) {
+                    col = GetColorThemeBase(g_JuliaTheme, 0xFFFFFF);
+                } else {
+                    const uint8_t br = static_cast<uint8_t>(100 + (it * 155) / maxIter);
+                    col = ScaleColorTheme(g_JuliaTheme, br, 0xFFFFFF);
+                }
+            }
+            state.atlas.Draw(state.canvas, state.layout.x + x * charW, state.layout.y + y * charH, c - ' ', col);
         }
     }
     state.canvas.End(memDC);
 
-    state.A += g_ASpeed * 0.5f;
+    state.A += g_ASpeed * 0.5f * std::clamp(g_JuliaSpeed, 0.2f, 4.0f);
 }
 
 REGISTER_SCREENSAVER(
@@ -94,5 +110,5 @@ REGISTER_SCREENSAVER(
     "julia",
     { "julia", "spirals" },
     WRAP_LEGACY(RenderJulia),
-    {}
+    GetJuliaSettings()
 );

@@ -33,6 +33,15 @@ void GlyphAtlas::Build(HDC refDC, HFONT font, wchar_t first, int count) {
 
     void* bits = nullptr;
     HBITMAP dib = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!dib || !bits) {
+        if (dib) DeleteObject(dib);
+        SelectObject(dc, oldFont);
+        DeleteDC(dc);
+        glyphCount = 0;
+        coverage.clear();
+        bounds.clear();
+        return;
+    }
     HGDIOBJ oldBmp = SelectObject(dc, dib);
 
     RECT r = { 0, 0, atlasW, cellH };
@@ -136,6 +145,11 @@ void GlyphAtlas::Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb
 }
 
 void GlyphAtlas::DrawBlend(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const {
+    DrawBlendClipped(canvas, x, y, index, rgb, 0, 0, canvas.Width(), canvas.Height());
+}
+
+void GlyphAtlas::DrawBlendClipped(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb,
+                                  int clipX0, int clipY0, int clipX1, int clipY1) const {
     if (index < 0 || index >= glyphCount) return;
 
     const uint32_t cr = (rgb >> 16) & 0xFF;
@@ -145,10 +159,14 @@ void GlyphAtlas::DrawBlend(PixelCanvas& canvas, int x, int y, int index, uint32_
     const Bounds& box = bounds[index];
     const int originX = x - pad;
     const int originY = y - pad;
-    const int sx0 = (std::max)(box.x0, -originX);
-    const int sy0 = (std::max)(box.y0, -originY);
-    const int sx1 = (std::min)(box.x1, canvas.Width() - originX);
-    const int sy1 = (std::min)(box.y1, canvas.Height() - originY);
+    const int cx0 = (std::max)(0, clipX0);
+    const int cy0 = (std::max)(0, clipY0);
+    const int cx1 = (std::min)(canvas.Width(), clipX1);
+    const int cy1 = (std::min)(canvas.Height(), clipY1);
+    const int sx0 = (std::max)(box.x0, cx0 - originX);
+    const int sy0 = (std::max)(box.y0, cy0 - originY);
+    const int sx1 = (std::min)(box.x1, cx1 - originX);
+    const int sy1 = (std::min)(box.y1, cy1 - originY);
     if (sx0 >= sx1 || sy0 >= sy1) return;
     const int stride = cellW;
     const uint32_t* glyph = coverage.data() + static_cast<size_t>(index) * cellW * cellH;

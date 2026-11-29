@@ -15,6 +15,12 @@
 #include "settings/CurlSettings.h"
 #include "settings/TetrisSettings.h"
 #include "settings/BonsaiSettings.h"
+#include "settings/MatrixSettings.h"
+#include "settings/FireSettings.h"
+#include "settings/JuliaSettings.h"
+#include "settings/StarSettings.h"
+#include "settings/BadAppleSettings.h"
+#include "settings/AquariumSettings.h"
 
 // Global screensaver configuration
 extern int g_ModePrimary;

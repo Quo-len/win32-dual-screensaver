@@ -196,6 +196,14 @@ std::wstring FormatValue(const SettingItem& item) {
     return buf;
 }
 
+std::wstring FormatDisplayValue(const SettingItem& item) {
+    if (item.type == SettingType::Int && item.choiceNames && item.choiceCount > 0) {
+        int v = *static_cast<int*>(item.valPtr);
+        if (v >= 0 && v < item.choiceCount) return item.choiceNames[v];
+    }
+    return FormatValue(item);
+}
+
 std::wstring DisplayLabel(const SettingItem& item) {
     std::wstring s = item.label ? item.label : L"";
     while (!s.empty() && (s.back() == L':' || s.back() == L' ')) s.pop_back();
@@ -954,7 +962,7 @@ void PaintDetail(ConfigState& st, HDC dc) {
             bool boxHover = IsHover(st, HitKind::ValueBox, idx);
             FillRound(st, box, 4.0f * st.scale, boxHover ? t.hover : t.bg);
             StrokeRound(st, box, 4.0f * st.scale, editing ? t.accent : (boxHover ? t.subtle : t.border));
-            if (!editing) DrawTextIn(st, dc, FormatValue(item), box, st.fonts.body, t.text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            if (!editing) DrawTextIn(st, dc, FormatDisplayValue(item), box, st.fonts.body, t.text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             AddHit(st, box, HitKind::ValueBox, idx, viewport);
 
             RECT track = { label.right + st.S(16), lineMid - st.S(12), box.left - st.S(22), lineMid + st.S(12) };

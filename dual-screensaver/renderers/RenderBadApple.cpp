@@ -2,6 +2,8 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "GlyphAtlas.h"
+#include "../settings/BadAppleSettings.h"
+#include "ColorTheme.h"
 #include "resource.h"
 #include <vector>
 #include <string>
@@ -304,7 +306,12 @@ void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RE
             if (val >= 16) val = 15;
             char c = ASCII_RAMP[val];
             if (c == ' ') continue;
-            state.atlas.Draw(state.canvas, startX + x * state.charW, py, c - ' ', 0xEBEBEB);
+            uint32_t col = 0xEBEBEB;
+            if (g_BadAppleTheme != COLOR_THEME_DEFAULT) {
+                const uint8_t br = static_cast<uint8_t>(110 + (val * 145) / 15);
+                col = ScaleColorTheme(g_BadAppleTheme, br, 0xEBEBEB);
+            }
+            state.atlas.Draw(state.canvas, startX + x * state.charW, py, c - ' ', col);
         }
     }
     state.canvas.End(memDC);
@@ -316,6 +323,6 @@ REGISTER_SCREENSAVER(
     "badapple",
     { "badapple", "bad-apple", "apple", "ascii" },
     WRAP_LEGACY(RenderBadApple),
-    {}
+    GetBadAppleSettings()
 );
 

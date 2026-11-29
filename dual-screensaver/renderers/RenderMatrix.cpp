@@ -2,7 +2,10 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "Settings.h"
+#include "../settings/MatrixSettings.h"
+#include "ColorTheme.h"
 #include "GlyphAtlas.h"
+#include <algorithm>
 #include <vector>
 
 constexpr int MATRIX_GLYPH_COUNT = 96;
@@ -16,6 +19,7 @@ struct MatrixState {
     GlyphAtlas atlas;
     int atlasFontSize = 0;
     PixelCanvas canvas;
+    float dropAccum = 0.0f;
 };
 
 void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
@@ -38,25 +42,29 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
         for (int i = 0; i < m_cols; ++i) state.drops[i] = rand() % m_rows;
     }
 
-    for (int x = 0; x < m_cols; x++) {
-        for (int y = 0; y < m_rows; y++) {
-            int idx = y * m_cols + x;
-            if (state.intensity[idx] > 0) {
-                int v = state.intensity[idx] - (rand() % 25 + 5);
-                state.intensity[idx] = v < 0 ? 0 : v;
+    state.dropAccum += std::clamp(g_MatrixSpeed, 0.25f, 3.0f);
+    while (state.dropAccum >= 1.0f) {
+        state.dropAccum -= 1.0f;
+        for (int x = 0; x < m_cols; x++) {
+            for (int y = 0; y < m_rows; y++) {
+                int idx = y * m_cols + x;
+                if (state.intensity[idx] > 0) {
+                    int v = state.intensity[idx] - (rand() % 25 + 5);
+                    state.intensity[idx] = v < 0 ? 0 : v;
+                }
             }
-        }
 
-        int headY = state.drops[x];
-        if (headY >= 0 && headY < m_rows) {
-            int idx = headY * m_cols + x;
-            state.glyphs[idx] = static_cast<unsigned char>(rand() % MATRIX_GLYPH_COUNT);
-            state.intensity[idx] = 255;
-        }
+            int headY = state.drops[x];
+            if (headY >= 0 && headY < m_rows) {
+                int idx = headY * m_cols + x;
+                state.glyphs[idx] = static_cast<unsigned char>(rand() % MATRIX_GLYPH_COUNT);
+                state.intensity[idx] = 255;
+            }
 
-        state.drops[x]++;
-        if (state.drops[x] >= m_rows || (rand() % 100 > 95)) {
-            state.drops[x] = 0;
+            state.drops[x]++;
+            if (state.drops[x] >= m_rows || (rand() % 100 > 95)) {
+                state.drops[x] = 0;
+            }
         }
     }
 
@@ -76,8 +84,14 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
             int idx = y * m_cols + x;
             int brightness = state.intensity[idx];
             if (brightness == 0) continue;
-            // Bright head, green fading tail
-            uint32_t color = (brightness > 240) ? 0xC8FFC8 : (static_cast<uint32_t>(brightness) << 8);
+            uint32_t color;
+            if (g_MatrixTheme == COLOR_THEME_DEFAULT) {
+                color = (brightness > 240) ? 0xC8FFC8 : (static_cast<uint32_t>(brightness) << 8);
+            } else {
+                color = (brightness > 240)
+                    ? GetColorThemeHighlight(g_MatrixTheme, 0xC8FFC8)
+                    : ScaleColorTheme(g_MatrixTheme, static_cast<uint8_t>(brightness), 0x00FF00);
+            }
             state.atlas.Draw(state.canvas, x * m_fontSize, y * m_fontSize, state.glyphs[idx], color);
         }
     }
@@ -91,5 +105,5 @@ REGISTER_SCREENSAVER(
     "matrix",
     { "matrix" },
     WRAP_LEGACY(RenderMatrix),
-    {}
+    GetMatrixSettings()
 );

@@ -18,6 +18,10 @@ public:
     // Alpha-blends glyph `index` over arbitrary existing background pixels in `canvas`.
     void DrawBlend(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const;
 
+    // Alpha-blends glyph `index` clipped to [clipX0, clipX1) x [clipY0, clipY1).
+    void DrawBlendClipped(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb,
+                          int clipX0, int clipY0, int clipX1, int clipY1) const;
+
 private:
     // Smallest cell-relative rectangle holding all of a glyph's non-black pixels.
     struct Bounds { int x0, y0, x1, y1; };

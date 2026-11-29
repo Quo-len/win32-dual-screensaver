@@ -2,6 +2,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "GlyphAtlas.h"
+#include "../settings/AquariumSettings.h"
 #include <vector>
 #include <string>
 #include <cmath>
@@ -119,7 +120,21 @@ struct AquaState {
     GlyphAtlas atlas;
     HFONT atlasFont = NULL;
     PixelCanvas canvas;
+    float lastFishDensity = 1.0f;
 };
+
+static AquaFish SpawnSingleFish(int cols, int minFishY, int fishSpan) {
+    AquaFish f;
+    f.x = static_cast<float>(rand() % cols);
+    f.y = static_cast<float>(rand() % fishSpan + minFishY);
+    bool goRight = (rand() % 2 == 0);
+    float spd = 0.25f + static_cast<float>(rand() % 50) / 100.0f;
+    f.vx = goRight ? spd : -spd;
+    f.type = rand() % 5;
+    f.color = FISH_COLORS[rand() % NUM_FISH_COLORS];
+    f.animFrame = rand() % 10;
+    return f;
+}
 
 static void InitAquarium(AquaState& s, int cols, int rows) {
     s.widthInChars = cols;
@@ -147,18 +162,12 @@ static void InitAquarium(AquaState& s, int cols, int rows) {
     int fishSpan = maxFishY - minFishY + 1;
 
     // Spawn Fish (well below the multi-tier surface waves)
-    int fishCount = (std::max)(12, cols / 7);
+    const float density = std::clamp(g_AquaFishDensity, 0.2f, 3.0f);
+    s.lastFishDensity = density;
+    int baseFish = (std::max)(12, cols / 7);
+    int fishCount = (std::max)(2, static_cast<int>(std::lround(baseFish * density)));
     for (int i = 0; i < fishCount; ++i) {
-        AquaFish f;
-        f.x = (float)(rand() % cols);
-        f.y = (float)(rand() % fishSpan + minFishY);
-        bool goRight = (rand() % 2 == 0);
-        float spd = 0.25f + (float)(rand() % 50) / 100.0f;
-        f.vx = goRight ? spd : -spd;
-        f.type = rand() % 5; // Types 0 to 4
-        f.color = FISH_COLORS[rand() % NUM_FISH_COLORS];
-        f.animFrame = rand() % 10;
-        s.fish.push_back(f);
+        s.fish.push_back(SpawnSingleFish(cols, minFishY, fishSpan));
     }
 
     // Spawn a couple of Jellyfish
@@ -223,6 +232,24 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
 
     if (!s.initialized || s.widthInChars != cols || s.heightInChars != rows) {
         InitAquarium(s, cols, rows);
+    } else {
+        const float density = std::clamp(g_AquaFishDensity, 0.2f, 3.0f);
+        if (fabsf(density - s.lastFishDensity) > 0.01f) {
+            s.lastFishDensity = density;
+            int waveRow = (rows < 22) ? 4 : 6;
+            int minFishY = waveRow + 5;
+            int maxFishY = rows - 5;
+            if (maxFishY <= minFishY) maxFishY = minFishY + 1;
+            int fishSpan = maxFishY - minFishY + 1;
+            int baseFish = (std::max)(12, cols / 7);
+            size_t targetFish = static_cast<size_t>((std::max)(2, static_cast<int>(std::lround(baseFish * density))));
+            while (s.fish.size() < targetFish) {
+                s.fish.push_back(SpawnSingleFish(cols, minFishY, fishSpan));
+            }
+            if (s.fish.size() > targetFish) {
+                s.fish.resize(targetFish);
+            }
+        }
     }
 
     DWORD now = GetTickCount();
@@ -860,5 +887,5 @@ REGISTER_SCREENSAVER(
     "asciiquarium",
     { "asciiquarium", "aquarium", "fish" },
     WRAP_LEGACY(RenderASCIIQuarium),
-    {}
+    GetAquariumSettings()
 );

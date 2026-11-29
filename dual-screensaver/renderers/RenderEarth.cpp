@@ -3,6 +3,7 @@
 #include "ScreenData.h"
 #include "Settings.h"
 #include "../settings/EarthSettings.h"
+#include "ColorTheme.h"
 #include "GlyphAtlas.h"
 #include <math.h>
 #include <vector>
@@ -109,11 +110,14 @@ void RenderEarth(HDC memDC, ScreenData* data, int width, int height, const RECT&
 
     const int charW = tm.tmAveCharWidth;
     const int charH = tm.tmHeight;
+    const uint32_t landCol = (g_EarthTheme == COLOR_THEME_DEFAULT) ? 0x00FF00 : GetColorThemeBase(g_EarthTheme, 0x00FF00);
+    const uint32_t seaCol  = (g_EarthTheme == COLOR_THEME_DEFAULT) ? 0x00FF00 : ScaleColorTheme(g_EarthTheme, 145, 0x00FF00);
     for (int y = 0; y < H; y++) {
         for (int x = 0; x < W; x++) {
             char c = b[y * W + x];
             if (c == ' ') continue;
-            state.atlas.Draw(state.canvas, state.layout.x + x * charW, state.layout.y + y * charH, c - ' ', 0x00FF00);
+            uint32_t col = (c == '+') ? landCol : seaCol;
+            state.atlas.Draw(state.canvas, state.layout.x + x * charW, state.layout.y + y * charH, c - ' ', col);
         }
     }
     state.canvas.End(memDC);
