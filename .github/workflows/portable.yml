@@ -11,45 +11,87 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  test:
-    name: ${{ matrix.os }}
+  build:
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-          - os: ubuntu-24.04
-            artifact: dualsaver-linux-x64
-          - os: macos-latest
-            artifact: dualsaver-macos-arm64
+          - name: Windows (SDL host vs Win32 golden)
+            os: windows-latest
+            configure: -DDUALSAVER_SDL=ON
+          - name: Linux
+            os: ubuntu-24.04
+            configure: -G Ninja
+          - name: macOS (universal)
+            os: macos-latest
+            configure: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0'
     steps:
       - uses: actions/checkout@v4
+
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ cmake ninja-build fonts-dejavu-core \
+          sudo apt-get install -y g++ cmake ninja-build rpm \
             libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxss-dev \
             libxfixes-dev libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols \
             libegl1-mesa-dev libdecor-0-dev
+
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.configure }}
+
       - name: Build
         run: cmake --build build --config Release --parallel
+
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Package app
-        if: matrix.artifact
+
+      - name: Benchmark
+        if: runner.os != 'Windows'
+        shell: bash
         run: |
-          mkdir dist
-          cp build/dualsaver README.md dist/
-          tar -czf ${{ matrix.artifact }}.tar.gz -C dist .
-      - name: Upload app
-        if: matrix.artifact
+          app=build/dualsaver
+          [ "$RUNNER_OS" = macOS ] && app=build/DualSaver.app/Contents/MacOS/DualSaver
+          "$app" --benchmark
+          mkdir -p dist && cp benchmark_report.txt dist/benchmark-${{ runner.os }}.txt
+
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        run: |
+          cd build && cpack -G "DEB;RPM;TGZ"
+          mkdir -p ../dist && cp *.deb *.rpm *.tar.gz ../dist/
+
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist/DualSaver
+          cp -R build/DualSaver.app build/DualSaver.saver README.md dist/DualSaver/
+          codesign --force --deep --sign - dist/DualSaver/DualSaver.app
+          codesign --force --deep --sign - dist/DualSaver/DualSaver.saver
+          hdiutil create -volname DualSaver -srcfolder dist/DualSaver -ov -format UDZO dist/DualSaver-macOS.dmg
+          rm -rf dist/DualSaver
+
+      - name: Upload
+        if: runner.os != 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.artifact }}.tar.gz
+          name: DualSaver-${{ runner.os }}
+          path: dist/
           if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v') && runner.os != 'Windows'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.tar.gz
+            dist/*.dmg

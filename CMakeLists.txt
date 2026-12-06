@@ -152,7 +152,8 @@ if(DUALSAVER_SDL)
             GIT_REPOSITORY https://github.com/nothings/stb.git
             GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
         FetchContent_MakeAvailable(stb)
-        add_executable(dualsaver ${SDL_HOST_SOURCES}
+        # Every renderer plus the portable drawing code; hosts add their platform layer.
+        set(PORTABLE_CORE_SOURCES
             ${CORE_RENDERERS} ${CORE_SETTINGS}
             ${SRC}/ScreensaverRegistry.cpp
             ${SRC}/Settings.cpp
@@ -160,6 +161,7 @@ if(DUALSAVER_SDL)
             ${SRC}/utils/GlyphAtlas.cpp
             ${SRC}/utils/Perlin.cpp
             ${SRC}/utils/PixelCanvas.cpp)
+        add_executable(dualsaver ${SDL_HOST_SOURCES} ${PORTABLE_CORE_SOURCES})
         target_include_directories(dualsaver PRIVATE ${stb_SOURCE_DIR})
         target_link_libraries(dualsaver PRIVATE dualsaver_platform SDL3::SDL3)
         target_compile_options(dualsaver PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>)
@@ -170,6 +172,39 @@ if(DUALSAVER_SDL)
         endif()
     endif()
     target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets ${SRC}/platform/sdl)
+
+    # macOS: DualSaver.app (the SDL app) and DualSaver.saver (a ScreenSaverView bundle for
+    # System Settings). Both are ad-hoc signed by CI; release builds need a Developer ID.
+    if(APPLE)
+        enable_language(OBJCXX)
+        set(MAC_ICON ${CMAKE_SOURCE_DIR}/packaging/macos/DualSaver.icns)
+        set_source_files_properties(${MAC_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+        target_sources(dualsaver PRIVATE ${MAC_ICON})
+        set_target_properties(dualsaver PROPERTIES
+            MACOSX_BUNDLE TRUE
+            OUTPUT_NAME DualSaver
+            MACOSX_BUNDLE_BUNDLE_NAME DualSaver
+            MACOSX_BUNDLE_GUI_IDENTIFIER io.github.dualsaver.app
+            MACOSX_BUNDLE_ICON_FILE DualSaver.icns
+            MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+            MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
+
+        add_library(DualSaverSaver MODULE ${SRC}/platform/macos/DualSaverView.mm ${PORTABLE_CORE_SOURCES} ${MAC_ICON})
+        set_target_properties(DualSaverSaver PROPERTIES
+            BUNDLE TRUE
+            BUNDLE_EXTENSION saver
+            OUTPUT_NAME DualSaver
+            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/packaging/macos/Saver-Info.plist.in
+            MACOSX_BUNDLE_BUNDLE_NAME DualSaver
+            MACOSX_BUNDLE_GUI_IDENTIFIER io.github.dualsaver.saver
+            MACOSX_BUNDLE_ICON_FILE DualSaver.icns
+            MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+            MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
+        target_include_directories(DualSaverSaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets ${stb_SOURCE_DIR})
+        target_link_libraries(DualSaverSaver PRIVATE dualsaver_platform "-framework ScreenSaver" "-framework Cocoa")
+        target_compile_options(DualSaverSaver PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>
+            $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+    endif()
 
     # Linux install layout and packages (cpack: .deb, .rpm, .tar.gz). The XScreenSaver module is
     # the same binary, linked into libexec/xscreensaver, with a config file generated from the

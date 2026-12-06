@@ -130,6 +130,35 @@ Copy-Item ".\dual-screensaver\x64\Release\DualScreenSaver.scr" "C:\Windows\Syste
 > [!TIP]
 > You can also right-click any `.scr` file in File Explorer and select **Install** to set it as your active screensaver immediately.
 
+## Installation (Linux)
+
+Download `dualsaver_<version>_amd64.deb`, `dualsaver-<version>-1.x86_64.rpm` or the `.tar.gz` from the
+latest release (or the **DualSaver-Linux** artifact of the *Portable build & tests* workflow).
+
+```bash
+sudo apt install ./dualsaver_*_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./dualsaver-*.x86_64.rpm      # Fedora, openSUSE
+```
+
+- **Standalone:** `dualsaver` runs fullscreen on every monitor and exits on input;
+  `dualsaver matrix fire` picks the modes, `dualsaver --window matrix` runs in a window.
+- **Settings:** `dualsaver --config` (also in the application menu as *DualSaver Settings*).
+- **XScreenSaver (X11):** the package installs the module and its config. Add this line to the
+  `programs:` list in `~/.xscreensaver`, then pick **DualSaver** in `xscreensaver-settings`:
+  `"DualSaver" dualsaver --xscreensaver \n`
+- **Wayland:** start it from an idle tool, e.g. `swayidle -w timeout 300 'dualsaver'`.
+
+## Installation (macOS)
+
+Download `DualSaver-macOS.dmg` (universal: Apple Silicon and Intel, macOS 12+).
+
+- Double-click **DualSaver.saver** to install it, then choose it in **System Settings → Screen Saver**.
+  *Options* picks the savers for the main and other displays.
+- **DualSaver.app** runs the savers fullscreen; `open -a DualSaver --args --config` changes
+  per-saver settings, which the screen saver shares.
+- Builds are ad-hoc signed, not notarized: the first time, right-click the app and choose **Open**,
+  or allow it in **System Settings → Privacy & Security**.
+
 ---
 
 ## Configuration & Settings

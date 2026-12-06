@@ -330,16 +330,18 @@ Done so far:
 5. Wayland desktops without XScreenSaver run the standalone app from an idle tool, e.g.
    `swayidle -w timeout 300 'dualsaver'`.
 
-### Step 7: macOS
-1. sysctl/host_statistics sysinfo backend.
-2. Standalone SDL app bundle `DualSaver.app` (universal binary, arm64 + x86_64).
-3. Screensaver bundle `DualSaver.saver`:
-   - `DualSaverView : ScreenSaverView` (Objective-C++, ~150 lines).
-   - `animateOneFrame` calls the shared core; the `Frame` is drawn through a `CGImage` or a `CAMetalLayer`.
-   - `configureSheet` shows a settings sheet built from `SettingItem` definitions.
-   - Render at **logical** resolution (not Retina pixels) and let the layer scale, to keep frame cost equal to other OSes.
-4. Code signing with a Developer ID certificate and notarization (`notarytool`), otherwise
-   Gatekeeper blocks the bundle.
+### Step 7: macOS — written, first built by CI
+1. Sysinfo: `utils/SysInfoMac.cpp` (Step 4).
+2. `DualSaver.app`: the SDL app as a bundle (`MACOSX_BUNDLE`, icon `packaging/macos/DualSaver.icns`).
+   CI builds it universal (`CMAKE_OSX_ARCHITECTURES=arm64;x86_64`, macOS 12+).
+3. `DualSaver.saver` (target `DualSaverSaver`): `platform/macos/DualSaverView.mm`, a
+   `ScreenSaverView` per display that renders at the view's logical size and draws the frame as a
+   `CGImage` (nearest-neighbor scaling on Retina). It redraws only when the saver changed something,
+   frees its state in `stopAnimation` (legacyScreenSaver keeps views alive), and shares settings with
+   the app. `configureSheet` picks the main/other display savers and random mode.
+4. CI ad-hoc signs both bundles and ships them in `DualSaver-macOS.dmg`. Still to do: Developer ID
+   signing and notarization (`notarytool`), which need Apple credentials as repository secrets;
+   per-saver settings inside the sheet (today they are changed with `open -a DualSaver --args --config`).
 
 ### Step 8: Config UI — done
 1. Windows keeps its Win32 dialog. Linux (and `DualSaver-sdl` on Windows) use `dualsaver --config`
