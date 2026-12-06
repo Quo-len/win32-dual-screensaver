@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "Perlin.h"
 #include <math.h>
 #include <random>
@@ -23,7 +22,7 @@ void initPerlin(unsigned int seed, int* permArray) {
 }
 
 float fade(float t) { return t * t * t * (t * (t * 6 - 15) + 10); }
-float lerp(float t, float a, float b) { return a + t * (b - a); }
+float PerlinLerp(float t, float a, float b) { return a + t * (b - a); }
 float grad(int hash, float x, float y, float z) {
     int h = hash & 15;
     float u = h < 8 ? x : y, v = h < 4 ? y : h == 12 || h == 14 ? x : z;
@@ -36,13 +35,13 @@ float perlin(float x, float y, float z, const int* perm) {
     float u = fade(x), v = fade(y), w = fade(z);
     int A = perm[X] + Y, AA = perm[A] + Z, AB = perm[A + 1] + Z;
     int B = perm[X + 1] + Y, BA = perm[B] + Z, BB = perm[B + 1] + Z;
-    return lerp(w, lerp(v, lerp(u, grad(perm[AA], x, y, z),
+    return PerlinLerp(w, PerlinLerp(v, PerlinLerp(u, grad(perm[AA], x, y, z),
         grad(perm[BA], x - 1, y, z)),
-        lerp(u, grad(perm[AB], x, y - 1, z),
+        PerlinLerp(u, grad(perm[AB], x, y - 1, z),
             grad(perm[BB], x - 1, y - 1, z))),
-        lerp(v, lerp(u, grad(perm[AA + 1], x, y, z - 1),
+        PerlinLerp(v, PerlinLerp(u, grad(perm[AA + 1], x, y, z - 1),
             grad(perm[BA + 1], x - 1, y, z - 1)),
-            lerp(u, grad(perm[AB + 1], x, y - 1, z - 1),
+            PerlinLerp(u, grad(perm[AB + 1], x, y - 1, z - 1),
                 grad(perm[BB + 1], x - 1, y - 1, z - 1))));
 }
 
@@ -84,13 +83,13 @@ void perlinGrad2D(float x, float y, float z, const int* perm, float& outDx, floa
     const float n011 = g011[0] * fx  + g011[1] * fy1 + g011[2] * fz1;
     const float n111 = g111[0] * fx1 + g111[1] * fy1 + g111[2] * fz1;
 
-    const float gxLerp = lerp(w,
-        lerp(v, lerp(u, g000[0], g100[0]), lerp(u, g010[0], g110[0])),
-        lerp(v, lerp(u, g001[0], g101[0]), lerp(u, g011[0], g111[0])));
-    const float gyLerp = lerp(w,
-        lerp(v, lerp(u, g000[1], g100[1]), lerp(u, g010[1], g110[1])),
-        lerp(v, lerp(u, g001[1], g101[1]), lerp(u, g011[1], g111[1])));
+    const float gxLerp = PerlinLerp(w,
+        PerlinLerp(v, PerlinLerp(u, g000[0], g100[0]), PerlinLerp(u, g010[0], g110[0])),
+        PerlinLerp(v, PerlinLerp(u, g001[0], g101[0]), PerlinLerp(u, g011[0], g111[0])));
+    const float gyLerp = PerlinLerp(w,
+        PerlinLerp(v, PerlinLerp(u, g000[1], g100[1]), PerlinLerp(u, g010[1], g110[1])),
+        PerlinLerp(v, PerlinLerp(u, g001[1], g101[1]), PerlinLerp(u, g011[1], g111[1])));
 
-    outDx = gxLerp + du * lerp(w, lerp(v, n100 - n000, n110 - n010), lerp(v, n101 - n001, n111 - n011));
-    outDy = gyLerp + dv * lerp(w, lerp(u, n010 - n000, n110 - n100), lerp(u, n011 - n001, n111 - n101));
+    outDx = gxLerp + du * PerlinLerp(w, PerlinLerp(v, n100 - n000, n110 - n010), PerlinLerp(v, n101 - n001, n111 - n011));
+    outDy = gyLerp + dv * PerlinLerp(w, PerlinLerp(u, n010 - n000, n110 - n100), PerlinLerp(u, n011 - n001, n111 - n101));
 }
