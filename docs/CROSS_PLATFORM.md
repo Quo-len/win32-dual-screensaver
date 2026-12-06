@@ -256,7 +256,7 @@ frames unchanged (or changed only within the documented tolerance).
    (`HFONT`, back-buffer handles), so renderers do not compile without it yet. The CI grep
    check for `windows.h` in `renderers/` comes with that split.
 
-### Step 4: Portable services
+### Step 4: Portable services — done
 Done so far:
 - `ScreenData.h` is portable. Window handles, the back buffer, Direct3D and HUD state moved to
   `HostScreen` (`HostScreen.h`, derived from `ScreenData`), which only the hosts use.
@@ -282,10 +282,17 @@ Done so far:
   value layout, so existing settings keep working); `utils/SettingsStoreIni.cpp` is the file
   store for Linux and macOS, covered by the `settings_store` CTest test.
 
-Still to do:
-1. CMake asset embedding for non-Windows builds.
-2. `SysInfoLinux.cpp` and `SysInfoMac.cpp`.
-3. `OpenSettingsStore` for Linux and macOS (INI file under the paths in §4.4).
+- Linux and macOS backends (CMake target `dualsaver_platform`, built only off Windows):
+  - Assets: `cmake/EmbedAssets.cmake` generates `AssetsEmbedded.h/.cpp`, which pull in
+    `bad_apple.bin` and the renderer sources with `.incbin`. The source list is read from
+    `RenderSource.cpp`, so indices match the Windows resources. `utils/AssetsPosix.cpp` serves them.
+  - Settings: `utils/SettingsStorePosix.cpp` opens the INI file at
+    `$XDG_CONFIG_HOME/dualsaver/settings.ini` (Linux) or
+    `~/Library/Application Support/DualSaver/settings.ini` (macOS).
+  - System Monitor: `utils/SysInfoLinux.cpp` (`/proc`, amdgpu sysfs for GPU load) and
+    `utils/SysInfoMac.cpp` (Mach host statistics, libproc; no GPU load).
+  - CTest test `platform_services` checks all three.
+  - The Visual Studio project and the Windows CMake build skip `*Posix.cpp`, `*Linux.cpp`, `*Mac.cpp`.
 
 ### Step 5: SDL3 host (runs on all three)
 1. `platform/sdl/HostSdl.cpp`: one window per monitor, fullscreen, 30 FPS pacing, input exits.

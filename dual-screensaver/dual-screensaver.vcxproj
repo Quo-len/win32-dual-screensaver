@@ -183,7 +183,7 @@
     <ClCompile Include="ScreensaverRegistry.cpp" />
     <ClCompile Include="renderers\*.cpp" />
     <ClCompile Include="settings\*.cpp" />
-    <ClCompile Include="utils\*.cpp" />
+    <ClCompile Include="utils\*.cpp" Exclude="utils\*Posix.cpp;utils\*Linux.cpp;utils\*Mac.cpp" />
     <ClCompile Include="Settings.cpp" />
     <ClCompile Include="ConfigUI.cpp" />
   </ItemGroup>

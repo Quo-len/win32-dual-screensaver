@@ -44,12 +44,39 @@ add_executable(settings_store_test tests/settings_store_test.cpp)
 target_link_libraries(settings_store_test PRIVATE dualsaver_portable)
 add_test(NAME settings_store COMMAND settings_store_test)
 
+if(NOT WIN32)
+    # Linux and macOS backends of the platform services Windows gets from Win32 APIs.
+    include(cmake/EmbedAssets.cmake)
+    embed_assets(${CMAKE_BINARY_DIR}/generated ${SRC})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SRC}/renderers/RenderSource.cpp)
+    set_source_files_properties(${EMBEDDED_ASSET_SOURCES} PROPERTIES OBJECT_DEPENDS "${EMBEDDED_ASSET_FILES}")
+    if(APPLE)
+        set(SYSINFO_SOURCE ${SRC}/utils/SysInfoMac.cpp)
+    else()
+        set(SYSINFO_SOURCE ${SRC}/utils/SysInfoLinux.cpp)
+    endif()
+    add_library(dualsaver_platform STATIC
+        ${EMBEDDED_ASSET_SOURCES}
+        ${SRC}/utils/AssetsPosix.cpp
+        ${SRC}/utils/SettingsStorePosix.cpp
+        ${SYSINFO_SOURCE}
+    )
+    target_include_directories(dualsaver_platform PUBLIC ${SRC}/utils ${CMAKE_BINARY_DIR}/generated)
+    target_link_libraries(dualsaver_platform PUBLIC dualsaver_portable)
+
+    add_executable(platform_services_test tests/platform_services_test.cpp)
+    target_link_libraries(platform_services_test PRIVATE dualsaver_platform)
+    add_test(NAME platform_services COMMAND platform_services_test
+        ${SRC}/assets/bad_apple.bin ${SRC}/renderers/RenderASCIIQuarium.cpp)
+endif()
+
 if(WIN32)
     file(GLOB RENDERERS CONFIGURE_DEPENDS ${SRC}/renderers/*.cpp)
     file(GLOB SETTINGS  CONFIGURE_DEPENDS ${SRC}/settings/*.cpp)
     file(GLOB UTILS     CONFIGURE_DEPENDS ${SRC}/utils/*.cpp)
     list(SORT RENDERERS CASE INSENSITIVE)
     list(SORT SETTINGS CASE INSENSITIVE)
+    list(FILTER UTILS EXCLUDE REGEX "(Posix|Linux|Mac)\\.cpp$")
     list(SORT UTILS CASE INSENSITIVE)
 
     # Same source order as the Visual Studio project: with /fp:fast and whole-program
@@ -92,7 +119,7 @@ if(MSVC)
     endforeach()
     target_link_options(DualScreenSaver PRIVATE $<$<CONFIG:Release>:/LTCG:incremental /OPT:REF /OPT:ICF>)
 else()
-    foreach(t dualsaver_portable rubik_solver_test settings_store_test)
+    foreach(t dualsaver_portable dualsaver_platform rubik_solver_test settings_store_test platform_services_test)
         target_compile_options(${t} PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>)
     endforeach()
 endif()
