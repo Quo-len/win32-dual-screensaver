@@ -3,6 +3,7 @@
 #include <memory>
 #include <windows.h>
 #include "utils/BackBuffer.h"
+#include "utils/FontGdi.h"
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -23,6 +24,8 @@ struct ScreenData {
     std::vector<unsigned char> grid;
     std::vector<unsigned char> nextGrid;
     std::vector<uint32_t> pixels;
+    // Terminal font: the spec renderers use, and the same font as a GDI handle for the host.
+    FontSpec termFont;
     HFONT hFont = NULL;
 
     // Persistent off-screen back buffer, recreated only when the window size changes

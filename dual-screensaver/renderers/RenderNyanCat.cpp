@@ -34,7 +34,6 @@ struct NyanState {
     DWORD lastTick = 0;
     DWORD startTime = 0;
     int frameIndex = 0;
-    HFONT font = NULL;
     int fontSize = 0;
     int widthInChars = 0;
     int heightInChars = 0;
@@ -44,13 +43,6 @@ struct NyanState {
     GlyphAtlas atlas;
     int atlasFontSize = 0;
     PixelCanvas canvas;
-
-    ~NyanState() {
-        if (font) {
-            DeleteObject(font);
-            font = NULL;
-        }
-    }
 };
 
 // Space & Cat Palette
@@ -153,7 +145,9 @@ static void InitNyanCat(NyanState& s, int numCells, int rows) {
     }
 }
 
-void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderNyanCat(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& s = data->GetCustomState<NyanState>(26);
 
     // 1. Font Selection
@@ -164,25 +158,15 @@ void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const REC
         targetFontH = (height >= 1400) ? 20 : 16;
     }
 
-    if (s.font == NULL || s.fontSize != targetFontH) {
-        if (s.font) {
-            DeleteObject(s.font);
-            s.font = NULL;
-        }
+    if (s.fontSize != targetFontH) {
         s.fontSize = targetFontH;
-        s.font = CreateFontA(
-            targetFontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-            DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+        FontSpec font = TerminalFont(targetFontH);
+        font.weight = 700;
+        const FontMetrics fm = MeasureFont(font);
+        s.charW = fm.charWidth > 0 ? fm.charWidth : 8;
+        s.charH = fm.height > 0 ? fm.height : 16;
 
-        HFONT hOldFont = (HFONT)SelectObject(memDC, s.font);
-        TEXTMETRIC tm;
-        GetTextMetrics(memDC, &tm);
-        s.charW = tm.tmAveCharWidth > 0 ? tm.tmAveCharWidth : 8;
-        s.charH = tm.tmHeight > 0 ? tm.tmHeight : 16;
-        SelectObject(memDC, hOldFont);
-
-        s.atlas.Build(memDC, s.font, L' ', 95);
+        s.atlas.Build(font, L' ', 95);
         s.atlasFontSize = targetFontH;
     }
 
@@ -374,7 +358,7 @@ void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const REC
         return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
     };
 
-    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    s.canvas.Begin(frame, 0, 0, width, height);
     s.canvas.Clear(toRgb(COL_SPACE_BG));
 
     const int cellW = 2 * cW;
@@ -400,6 +384,6 @@ REGISTER_SCREENSAVER(
     L"Nyan Cat (ASCII)",
     "nyancat",
     { "nyancat", "nyan", "cat" },
-    WRAP_LEGACY(RenderNyanCat),
+    WRAP_FRAME(RenderNyanCat),
     {}
 );

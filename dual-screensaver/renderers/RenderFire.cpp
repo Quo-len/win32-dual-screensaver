@@ -14,20 +14,20 @@ struct FireState {
     std::vector<int> grid;
     std::vector<int> nextGrid;
     GlyphAtlas atlas;
-    HFONT atlasFont = NULL;
+    FontSpec atlasFont;
     PixelCanvas canvas;
     float stepAccum = 0.0f;
 };
 
-void RenderFire(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderFire(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<FireState>(13);
 
-    SelectObject(memDC, data->hFont);
 
-    TEXTMETRIC tm;
-    GetTextMetrics(memDC, &tm);
-    int cWidth = tm.tmAveCharWidth;
-    int cHeight = tm.tmHeight;
+    const FontMetrics fm = MeasureFont(data->termFont);
+    int cWidth = fm.charWidth;
+    int cHeight = fm.height;
 
     int widthInChars = width / cWidth;
     int heightInChars = height / cHeight;
@@ -84,11 +84,11 @@ void RenderFire(HDC memDC, ScreenData* data, int width, int height, const RECT& 
 
     const char chars[] = " .:^*xsS#$";
 
-    if (state.atlasFont != data->hFont) {
-        state.atlas.Build(memDC, data->hFont, L' ', 95);
-        state.atlasFont = data->hFont;
+    if (state.atlasFont != data->termFont) {
+        state.atlas.Build(data->termFont, L' ', 95);
+        state.atlasFont = data->termFont;
     }
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
     for (int i = 0; i < size - 1; i++) {
         int heat = state.grid[i];
@@ -114,7 +114,7 @@ REGISTER_SCREENSAVER(
     L"ASCII Fire",
     "fire",
     { "fire", "flame" },
-    WRAP_LEGACY(RenderFire),
+    WRAP_FRAME(RenderFire),
     GetFireSettings()
 );
 

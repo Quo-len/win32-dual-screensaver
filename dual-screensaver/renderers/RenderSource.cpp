@@ -301,22 +301,20 @@ static void DrawLine(SourceState& s, int row, const SourceLine& line, bool curre
 
 } // namespace
 
-void RenderSource(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderSource(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
     auto& s = data->GetCustomState<SourceState>(SOURCE_ID);
 
     const int fontPx = data->isPreview ? 9 : (std::max)(10, g_TextSize - 2);
     if (s.fontPx != fontPx) {
-        HFONT font = CreateFontA(fontPx, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
-        HGDIOBJ old = SelectObject(memDC, font);
-        TEXTMETRICA tm = {};
-        GetTextMetricsA(memDC, &tm);
-        SelectObject(memDC, old);
-        s.charW = (std::max)(4, static_cast<int>(tm.tmAveCharWidth));
-        s.charH = (std::max)(8, static_cast<int>(tm.tmHeight));
-        s.atlas.Build(memDC, font, L' ', 95);
-        DeleteObject(font);
+        FontSpec font = TerminalFont(fontPx);
+        font.quality = FontQuality::ClearType;
+        const FontMetrics fm = MeasureFont(font);
+        s.charW = (std::max)(4, fm.charWidth);
+        s.charH = (std::max)(8, fm.height);
+        s.atlas.Build(font, L' ', 95);
         s.fontPx = fontPx;
         s.needFull = true;
     }
@@ -346,7 +344,7 @@ void RenderSource(HDC memDC, ScreenData* data, int width, int height, const RECT
         s.lineChanged = true;
     }
 
-    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    s.canvas.Begin(frame, 0, 0, width, height);
     const bool full = s.needFull || data->fullRedraw;
     const int currentRow = static_cast<int>(s.lines.size());  // row 0 is the tab bar
 
@@ -368,7 +366,7 @@ void RenderSource(HDC memDC, ScreenData* data, int width, int height, const RECT
         const int y = currentRow * s.charH;
         s.canvas.FillRect(0, y, width, s.charH, 0x000000);
         DrawLine(s, currentRow, s.lines.back(), true, pal);
-        data->MarkDirty(RECT{ rect.left, rect.top + y, rect.left + width, rect.top + y + s.charH });
+        data->MarkDirty(IRect{ 0, y, width, y + s.charH });
     } else {
         data->MarkClean();
     }
@@ -382,7 +380,7 @@ REGISTER_SCREENSAVER(
     L"Scrolling Source Code",
     "source",
     { "source", "code" },
-    WRAP_LEGACY(RenderSource),
+    WRAP_FRAME(RenderSource),
     GetSourceSettings(),
     true
 );

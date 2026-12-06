@@ -1,15 +1,15 @@
 #pragma once
 #include "PixelCanvas.h"
-#include <windows.h>
+#include "Font.h"
 #include <vector>
 #include <cstdint>
 
-// Glyphs of one font pre-rendered once with GDI, then stamped into a PixelCanvas
+// Glyphs of one font pre-rendered once, then stamped into a PixelCanvas
 // in any color. Replaces per-character TextOut/SetTextColor calls, which are slow.
 class GlyphAtlas {
 public:
-    // Renders glyphs [first, first + count) of the given font (font is not taken over).
-    void Build(HDC refDC, HFONT font, wchar_t first, int count);
+    // Renders glyphs [first, first + count) of the font.
+    void Build(const FontSpec& font, wchar_t first, int count);
 
     // Draws glyph `index` as TextOut would with its origin at (x, y), in color 0xRRGGBB,
     // over a black background. Overlapping glyphs keep the brighter value per channel.
@@ -40,8 +40,9 @@ struct CenteredTextBlock {
     int x = 0;
     int y = 0;
 
-    void Update(HDC dc, const RECT& rect, int cols, int rows);
+    void Update(const FontSpec& font, const IRect& rect, int cols, int rows);
 
 private:
+    FontSpec spec;
     int cols = -1, rows = -1, rectW = -1, rectH = -1;
 };

@@ -24,7 +24,9 @@ struct MatrixState {
     float dropAccum = 0.0f;
 };
 
-void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderMatrix(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
     auto& state = data->GetCustomState<MatrixState>(2);
 
@@ -71,15 +73,14 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
     }
 
     if (state.atlasFontSize != m_fontSize) {
-        HFONT hFont = CreateFontW(m_fontSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-            FIXED_PITCH | FF_MODERN, L"MS Gothic");
-        state.atlas.Build(memDC, hFont, MATRIX_GLYPH_BASE, MATRIX_GLYPH_COUNT);
-        DeleteObject(hFont);
+        FontSpec font = TerminalFont(m_fontSize);
+        font.charset = FontCharset::ShiftJis;
+        font.face = "MS Gothic";
+        state.atlas.Build(font, MATRIX_GLYPH_BASE, MATRIX_GLYPH_COUNT);
         state.atlasFontSize = m_fontSize;
     }
 
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
     for (int y = 0; y < m_rows; y++) {
         for (int x = 0; x < m_cols; x++) {
@@ -105,6 +106,6 @@ REGISTER_SCREENSAVER(
     L"Matrix",
     "matrix",
     { "matrix" },
-    WRAP_LEGACY(RenderMatrix),
+    WRAP_FRAME(RenderMatrix),
     GetMatrixSettings()
 );

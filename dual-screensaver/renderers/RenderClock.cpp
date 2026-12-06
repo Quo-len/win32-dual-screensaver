@@ -100,27 +100,22 @@ static void DrawAtlasText(PixelCanvas& canvas, const GlyphAtlas& atlas, int x, i
     }
 }
 
-static void BuildFontAtlas(HDC refDC, int fontH, bool bold, wchar_t firstChar, int count,
+static void BuildFontAtlas(int fontH, bool bold, wchar_t firstChar, int count,
                            GlyphAtlas& atlas, int& outW, int& outH) {
-    HFONT hFont = CreateFontA(
-        fontH, 0, 0, 0, bold ? FW_BOLD : FW_SEMIBOLD, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
-
-    HGDIOBJ oldFont = SelectObject(refDC, hFont);
-    TEXTMETRICA tm = {};
-    GetTextMetricsA(refDC, &tm);
-    outW = (std::max)(4, static_cast<int>(tm.tmAveCharWidth));
-    outH = (std::max)(8, static_cast<int>(tm.tmHeight));
-    SelectObject(refDC, oldFont);
-
-    atlas.Build(refDC, hFont, firstChar, count);
-    DeleteObject(hFont);
+    FontSpec font = TerminalFont(fontH);
+    font.weight = bold ? 700 : 600;
+    font.quality = FontQuality::ClearType;
+    const FontMetrics fm = MeasureFont(font);
+    outW = (std::max)(4, fm.charWidth);
+    outH = (std::max)(8, fm.height);
+    atlas.Build(font, firstChar, count);
 }
 
 } // namespace
 
-void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderClock(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
     auto& state = data->GetCustomState<ClockState>(11);
 
@@ -135,11 +130,11 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
     int targetLabelH = (std::max)(10, targetDigitH / 6);
 
     if (state.digitFontH != targetDigitH) {
-        BuildFontAtlas(memDC, targetDigitH, true, L'0', 10, state.digitAtlas, state.digitCharW, state.digitCharH);
+        BuildFontAtlas(targetDigitH, true, L'0', 10, state.digitAtlas, state.digitCharW, state.digitCharH);
         state.digitFontH = targetDigitH;
     }
     if (state.labelFontH != targetLabelH) {
-        BuildFontAtlas(memDC, targetLabelH, false, L' ', 95, state.labelAtlas, state.labelCharW, state.labelCharH);
+        BuildFontAtlas(targetLabelH, false, L' ', 95, state.labelAtlas, state.labelCharW, state.labelCharH);
         state.labelFontH = targetLabelH;
     }
 
@@ -206,7 +201,7 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
     const int caseX = (width - caseW) / 2;
     const int caseY = (height - caseH) / 2;
 
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
     // The back buffer keeps the last frame, so only the moving parts are redrawn each frame:
     // the colons, the progress bar and any drum whose digit changed or is still rolling.
@@ -232,7 +227,7 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
         data->MarkClean();
     }
     auto markDirty = [&](int x, int y, int w, int h) {
-        data->MarkDirty(RECT{ rect.left + x, rect.top + y, rect.left + x + w, rect.top + y + h });
+        data->MarkDirty(IRect{ x, y, x + w, y + h });
     };
 
     // 1. Outer machined obsidian housing + corner accent ticks
@@ -360,7 +355,7 @@ REGISTER_SCREENSAVER(
     L"Odometer Clock",
     "clock",
     { "clock", "odometer" },
-    WRAP_LEGACY(RenderClock),
+    WRAP_FRAME(RenderClock),
     GetClockSettings(),
     true
 );

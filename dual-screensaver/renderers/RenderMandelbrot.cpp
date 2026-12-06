@@ -58,7 +58,7 @@ static uint32_t mandColor(double t) {
 // ASCII Mandelbrot zoom.
 //
 // Rendering strategy (matches the app's ASCII aesthetic):
-//   - Uses the shared hFont (Consolas) to get character cell dimensions.
+//   - Uses the shared terminal font (Consolas) to get character cell dimensions.
 //   - Grid is cols×rows character cells — typically ~192×54 on 1080p.
 //     That is only ~10 K cells vs ~500 K pixels, so each frame renders in
 //     ~5 ms → genuine smooth 30 fps without any incremental tricks.
@@ -79,21 +79,21 @@ struct MandelbrotState {
     int mandTargetIdx = 0;
     DWORD mandLastTick = 0;
     GlyphAtlas atlas;
-    HFONT atlasFont = NULL;
+    FontSpec atlasFont;
     PixelCanvas canvas;
 };
 
-void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderMandelbrot(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& state = data->GetCustomState<MandelbrotState>(19);
 
     // --- Character grid setup ---
-    SelectObject(memDC, data->hFont);
-    TEXTMETRICA tm;
-    GetTextMetricsA(memDC, &tm);
-    int cw = tm.tmAveCharWidth;
-    int ch = tm.tmHeight;
+    const FontMetrics fm = MeasureFont(data->termFont);
+    int cw = fm.charWidth;
+    int ch = fm.height;
     if (cw <= 0 || ch <= 0) return;
 
     int cols = width  / cw;
@@ -147,11 +147,11 @@ void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const 
     static const char DENS[] = " .,:;+=*#%@W";
     static const int  NDENS  = 12; // number of non-null chars above
 
-    if (state.atlasFont != data->hFont) {
-        state.atlas.Build(memDC, data->hFont, L' ', 95);
-        state.atlasFont = data->hFont;
+    if (state.atlasFont != data->termFont) {
+        state.atlas.Build(data->termFont, L' ', 95);
+        state.atlasFont = data->termFont;
     }
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
     for (int row = 0; row < rows; row++) {
         double im  = y0 + row * dy;
@@ -212,4 +212,4 @@ void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const 
     }
 }
 
-REGISTER_SCREENSAVER(19, L"Mandelbrot Zoom", "mandelbrot", { "mandelbrot", "mandel" }, WRAP_LEGACY(RenderMandelbrot), {});
+REGISTER_SCREENSAVER(19, L"Mandelbrot Zoom", "mandelbrot", { "mandelbrot", "mandel" }, WRAP_FRAME(RenderMandelbrot), {});

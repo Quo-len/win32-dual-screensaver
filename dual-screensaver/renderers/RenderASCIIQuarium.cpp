@@ -121,7 +121,7 @@ struct AquaState {
     AquaSurfaceEntity surface = { -15.0f, 0.25f, true, 0, 0.0f };
     std::vector<Cell> grid;
     GlyphAtlas atlas;
-    HFONT atlasFont = NULL;
+    FontSpec atlasFont;
     PixelCanvas canvas;
     float lastFishDensity = 1.0f;
 };
@@ -216,15 +216,15 @@ static void InitAquarium(AquaState& s, int cols, int rows) {
     s.initialized = true;
 }
 
-void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderASCIIQuarium(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& s = data->GetCustomState<AquaState>(24);
 
-    SelectObject(memDC, data->hFont);
 
-    TEXTMETRIC tm;
-    GetTextMetrics(memDC, &tm);
-    int cW = tm.tmAveCharWidth;
-    int cH = tm.tmHeight;
+    const FontMetrics fm = MeasureFont(data->termFont);
+    int cW = fm.charWidth;
+    int cH = fm.height;
     if (cW <= 0) cW = 8;
     if (cH <= 0) cH = 16;
 
@@ -863,12 +863,12 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
     }
 
     // 9. GlyphAtlas Rendering into PixelCanvas
-    if (s.atlasFont != data->hFont) {
-        s.atlas.Build(memDC, data->hFont, L' ', 95);
-        s.atlasFont = data->hFont;
+    if (s.atlasFont != data->termFont) {
+        s.atlas.Build(data->termFont, L' ', 95);
+        s.atlasFont = data->termFont;
     }
 
-    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    s.canvas.Begin(frame, 0, 0, width, height);
     s.canvas.Clear(((COL_WATER_BG & 0xFF) << 16) | (COL_WATER_BG & 0xFF00) | ((COL_WATER_BG >> 16) & 0xFF));
 
     for (int y = 0; y < rows; ++y) {
@@ -888,6 +888,6 @@ REGISTER_SCREENSAVER(
     L"ASCIIQuarium",
     "asciiquarium",
     { "asciiquarium", "aquarium", "fish" },
-    WRAP_LEGACY(RenderASCIIQuarium),
+    WRAP_FRAME(RenderASCIIQuarium),
     GetAquariumSettings()
 );

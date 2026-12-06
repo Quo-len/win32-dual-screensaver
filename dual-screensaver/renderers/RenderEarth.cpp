@@ -13,20 +13,20 @@ struct EarthState {
     float angle = 0.0f;
     std::vector<char> b;
     GlyphAtlas atlas;
-    HFONT atlasFont = NULL;
+    FontSpec atlasFont;
     CenteredTextBlock layout;
     PixelCanvas canvas;
 };
 
-void RenderEarth(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderEarth(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<EarthState>(3);
 
-    SelectObject(memDC, data->hFont);
-    TEXTMETRICA tm;
-    GetTextMetricsA(memDC, &tm);
+    const FontMetrics fm = MeasureFont(data->termFont);
 
-    int W = width / tm.tmAveCharWidth;
-    int H = height / tm.tmHeight;
+    int W = width / fm.charWidth;
+    int H = height / fm.height;
     if (W <= 0) W = 1;
     if (H <= 0) H = 1;
 
@@ -102,15 +102,15 @@ void RenderEarth(HDC memDC, ScreenData* data, int width, int height, const RECT&
         }
     }
 
-    if (state.atlasFont != data->hFont) {
-        state.atlas.Build(memDC, data->hFont, L' ', 95);
-        state.atlasFont = data->hFont;
+    if (state.atlasFont != data->termFont) {
+        state.atlas.Build(data->termFont, L' ', 95);
+        state.atlasFont = data->termFont;
     }
-    state.layout.Update(memDC, rect, W, H);
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.layout.Update(data->termFont, frame.Bounds(), W, H);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
-    const int charW = tm.tmAveCharWidth;
-    const int charH = tm.tmHeight;
+    const int charW = fm.charWidth;
+    const int charH = fm.height;
     const uint32_t landCol = (g_EarthTheme == COLOR_THEME_DEFAULT) ? 0x00FF00 : GetColorThemeBase(g_EarthTheme, 0x00FF00);
     const uint32_t seaCol  = (g_EarthTheme == COLOR_THEME_DEFAULT) ? 0x00FF00 : ScaleColorTheme(g_EarthTheme, 145, 0x00FF00);
     for (int y = 0; y < H; y++) {
@@ -130,6 +130,6 @@ REGISTER_SCREENSAVER(
     L"Earth",
     "earth",
     { "earth" },
-    WRAP_LEGACY(RenderEarth),
+    WRAP_FRAME(RenderEarth),
     GetEarthSettings()
 );

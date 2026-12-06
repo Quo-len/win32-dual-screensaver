@@ -43,7 +43,7 @@ struct PipesState {
     std::vector<int> pipeDirs;
     std::vector<uint32_t> pipeColors;
     GlyphAtlas atlas;
-    HFONT atlasFont = NULL;
+    FontSpec atlasFont;
     PixelCanvas canvas;
 };
 
@@ -54,16 +54,16 @@ static void spawnPipe(PipesState& state, int cols, int rows) {
     state.pipeColors.push_back(PALETTE[Rand() % PAL_SIZE]);
 }
 
-void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderPipes(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& state = data->GetCustomState<PipesState>(17);
 
-    SelectObject(memDC, data->hFont);
-    TEXTMETRICA tm;
-    GetTextMetricsA(memDC, &tm);
-    int cw = tm.tmAveCharWidth;
-    int ch = tm.tmHeight;
+    const FontMetrics fm = MeasureFont(data->termFont);
+    int cw = fm.charWidth;
+    int ch = fm.height;
     if (cw <= 0 || ch <= 0) return;
 
     int cols = width  / cw;
@@ -152,12 +152,12 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
     // Occasionally spawn an extra pipe
     if (Rand() % 180 == 0) spawnPipe(state, cols, rows);
 
-    if (state.atlasFont != data->hFont) {
-        state.atlas.Build(memDC, data->hFont, L'\x2550', 29);
-        state.atlasFont = data->hFont;
+    if (state.atlasFont != data->termFont) {
+        state.atlas.Build(data->termFont, L'\x2550', 29);
+        state.atlasFont = data->termFont;
     }
 
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
     // Pass 1: Draw drop shadows for depth
     for (int y = 0; y < rows; y++) {
@@ -180,8 +180,4 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
 
 }
 
-void RenderPipesCtx(const RenderContext& ctx) {
-    RenderPipes(ctx.hdc, ctx.data, ctx.width, ctx.height, ctx.rect);
-}
-
-REGISTER_SCREENSAVER(17, L"Pipes", "pipes", { "pipes" }, RenderPipesCtx, {});
+REGISTER_SCREENSAVER(17, L"Pipes", "pipes", { "pipes" }, WRAP_FRAME(RenderPipes), {});

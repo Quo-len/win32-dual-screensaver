@@ -6,6 +6,7 @@
 #include "../settings/BadAppleSettings.h"
 #include "ColorTheme.h"
 #include "resource.h"
+#include <cstring>
 #include <vector>
 #include <string>
 #include <fstream>
@@ -25,20 +26,12 @@ struct BadAppleState {
     std::vector<uint32_t> offsets;
     std::vector<uint8_t> rleData;
     std::vector<uint8_t> frameBuffer;
-    HFONT font = nullptr;
     int fontHeight = 0;
     int charW = 0;
     int charH = 0;
     GlyphAtlas atlas;
-    int atlasFontHeight = 0;
+    GlyphAtlas messageAtlas;
     PixelCanvas canvas;
-
-    ~BadAppleState() {
-        if (font) {
-            DeleteObject(font);
-            font = nullptr;
-        }
-    }
 };
 
 #pragma pack(push, 1)
@@ -184,7 +177,9 @@ static void LoadBadAppleData(BadAppleState& state) {
     }
 }
 
-void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderBadApple(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<BadAppleState>(23);
 
     if (!state.loaded) {
@@ -192,27 +187,32 @@ void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RE
     }
 
     if (!state.loaded) {
-        HBRUSH blackBrush = (HBRUSH)GetStockObject(BLACK_BRUSH);
-        FillRect(memDC, &rect, blackBrush);
-        // Display graceful error/setup message
-        SetBkMode(memDC, TRANSPARENT);
-        SetTextColor(memDC, RGB(220, 50, 50));
-        HFONT hErrFont = CreateFontW(22, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-            ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-            DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-        HGDIOBJ oldFont = SelectObject(memDC, hErrFont);
-
-        RECT r = rect;
-        r.top += height / 3;
-        DrawTextW(memDC,
-            L"[ Bad Apple ASCII Screensaver ]\n\n"
-            L"Could not locate 'bad_apple.bin'.\n"
-            L"Please run: python scripts\\convert_video.py\n"
-            L"to generate and deploy the video data file.",
-            -1, &r, DT_CENTER | DT_WORDBREAK);
-
-        SelectObject(memDC, oldFont);
-        DeleteObject(hErrFont);
+        // Setup message, centered below the top third of the screen.
+        static const char* const MESSAGE[] = {
+            "[ Bad Apple ASCII Screensaver ]",
+            "",
+            "Could not locate 'bad_apple.bin'.",
+            "Please run: python scripts\\convert_video.py",
+            "to generate and deploy the video data file.",
+        };
+        FontSpec font = TerminalFont(22);
+        font.weight = 600;
+        const FontMetrics fm = MeasureFont(font);
+        if (state.fontHeight != -22) {
+            state.messageAtlas.Build(font, L' ', 95);
+            state.fontHeight = -22;
+        }
+        state.canvas.Begin(frame, 0, 0, width, height);
+        state.canvas.Clear(0x000000);
+        int y = height / 3;
+        for (const char* line : MESSAGE) {
+            const int len = static_cast<int>(strlen(line));
+            int x = (width - len * fm.charWidth) / 2;
+            for (int i = 0; i < len; ++i, x += fm.charWidth) {
+                if (line[i] > ' ' && line[i] < 127) state.messageAtlas.Draw(state.canvas, x, y, line[i] - ' ', 0xDC3232);
+            }
+            y += fm.height;
+        }
         return;
     }
 
@@ -252,45 +252,23 @@ void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RE
     int maxFontHByScreenW = (int)(width / (cols * 0.58f));
     int fontH = (std::max)(4, (std::min)(maxFontHByScreenH, maxFontHByScreenW));
 
-    if (!state.font || state.fontHeight != fontH) {
-        if (state.font) {
-            DeleteObject(state.font);
-        }
-        state.font = CreateFontW(
-            fontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-            ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-            CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"
-        );
+    if (state.fontHeight != fontH) {
         state.fontHeight = fontH;
-
-        HGDIOBJ oldFont = SelectObject(memDC, state.font);
-        TEXTMETRICW tm;
-        GetTextMetricsW(memDC, &tm);
-        int charW = tm.tmAveCharWidth;
-        int charH = tm.tmHeight;
+        FontSpec font = TerminalFont(fontH);
+        font.weight = 700;
+        font.quality = FontQuality::ClearType;
+        font.charset = FontCharset::Ansi;
+        FontMetrics fm = MeasureFont(font);
 
         // Ensure it strictly fits within the window boundaries
-        while ((charW * cols > width || charH * rows > height) && fontH > 3) {
-            fontH--;
-            SelectObject(memDC, oldFont);
-            DeleteObject(state.font);
-            state.font = CreateFontW(
-                fontH, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-                ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"
-            );
-            state.fontHeight = fontH;
-            oldFont = SelectObject(memDC, state.font);
-            GetTextMetricsW(memDC, &tm);
-            charW = tm.tmAveCharWidth;
-            charH = tm.tmHeight;
+        while ((fm.charWidth * cols > width || fm.height * rows > height) && font.height > 3) {
+            font.height--;
+            fm = MeasureFont(font);
         }
-        SelectObject(memDC, oldFont);
 
-        state.charW = charW;
-        state.charH = charH;
-        state.atlas.Build(memDC, state.font, L' ', 95);
-        state.atlasFontHeight = state.fontHeight;
+        state.charW = fm.charWidth;
+        state.charH = fm.height;
+        state.atlas.Build(font, L' ', 95);
     }
 
     int totalW = state.charW * cols;
@@ -298,7 +276,7 @@ void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RE
     int startX = (std::max)(0, (width - totalW) / 2);
     int startY = (std::max)(0, (height - totalH) / 2);
 
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
     const uint8_t* frameBuf = state.frameBuffer.data();
     for (int y = 0; y < rows; ++y) {
         const uint8_t* rowSrc = frameBuf + (y * cols);
@@ -323,7 +301,7 @@ REGISTER_SCREENSAVER(
     L"Bad Apple (ASCII)",
     "badapple",
     { "badapple", "bad-apple", "apple", "ascii" },
-    WRAP_LEGACY(RenderBadApple),
+    WRAP_FRAME(RenderBadApple),
     GetBadAppleSettings()
 );
 

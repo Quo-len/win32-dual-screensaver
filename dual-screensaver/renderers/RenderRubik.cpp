@@ -59,7 +59,7 @@ struct RubikState {
     int fontPx = 0;
     int charW = 8;
     int charH = 16;
-    RECT lastBox = { 0, 0, 0, 0 };
+    IRect lastBox;
 };
 
 struct Camera {
@@ -114,7 +114,7 @@ struct CubieDraw {
     bool moving;
 };
 
-void DrawCube(RubikState& s, const Camera& cam, int animFace, float animAngle, RECT& box) {
+void DrawCube(RubikState& s, const Camera& cam, int animFace, float animAngle, IRect& box) {
     static std::vector<int> stickersOf[27];
     static bool built = false;
     if (!built) {
@@ -162,10 +162,10 @@ void DrawCube(RubikState& s, const Camera& cam, int animFace, float animAngle, R
                 for (int k = 0; k < 4; ++k) {
                     const Vec3 p = Add(Add(center, Scale(n, offset)), Add(Scale(t1, sx[k] * half), Scale(t2, sy[k] * half)));
                     cam.Project(place(p, c.moving), xs[k], ys[k]);
-                    box.left = (std::min)(box.left, static_cast<LONG>(xs[k]) - 2);
-                    box.top = (std::min)(box.top, static_cast<LONG>(ys[k]) - 2);
-                    box.right = (std::max)(box.right, static_cast<LONG>(xs[k]) + 3);
-                    box.bottom = (std::max)(box.bottom, static_cast<LONG>(ys[k]) + 3);
+                    box.left = (std::min)(box.left, static_cast<int>(xs[k]) - 2);
+                    box.top = (std::min)(box.top, static_cast<int>(ys[k]) - 2);
+                    box.right = (std::max)(box.right, static_cast<int>(xs[k]) + 3);
+                    box.bottom = (std::max)(box.bottom, static_cast<int>(ys[k]) + 3);
                 }
                 FillConvex(s.canvas, xs, ys, 4, Shade(rgb, lit));
             };
@@ -245,7 +245,9 @@ std::string StatusLine(const RubikState& s) {
 
 }  // namespace
 
-void RenderRubik(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderRubik(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
     auto& s = data->GetCustomState<RubikState>(RUBIK_ID);
 
@@ -258,20 +260,16 @@ void RenderRubik(HDC memDC, ScreenData* data, int width, int height, const RECT&
 
     const int fontPx = data->isPreview ? 9 : (std::max)(12, height / 40);
     if (fontPx != s.fontPx) {
-        HFONT font = CreateFontA(fontPx, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
-        HGDIOBJ old = SelectObject(memDC, font);
-        TEXTMETRICA tm = {};
-        GetTextMetricsA(memDC, &tm);
-        SelectObject(memDC, old);
-        s.charW = (std::max)(4, static_cast<int>(tm.tmAveCharWidth));
-        s.charH = (std::max)(8, static_cast<int>(tm.tmHeight));
-        s.atlas.Build(memDC, font, L' ', 95);
-        DeleteObject(font);
+        FontSpec font = TerminalFont(fontPx);
+        font.quality = FontQuality::ClearType;
+        const FontMetrics fm = MeasureFont(font);
+        s.charW = (std::max)(4, fm.charWidth);
+        s.charH = (std::max)(8, fm.height);
+        s.atlas.Build(font, L' ', 95);
         s.fontPx = fontPx;
     }
 
-    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    s.canvas.Begin(frame, 0, 0, width, height);
     const bool full = data->fullRedraw;
 
     const float shortSide = static_cast<float>((std::min)(width, height));
@@ -284,14 +282,13 @@ void RenderRubik(HDC memDC, ScreenData* data, int width, int height, const RECT&
 
     // Clear what the previous frame drew (the cube can shrink or move) plus the text rows.
     const int textTop = static_cast<int>(height * 0.86f);
-    const RECT screen = { 0, 0, width, height };
-    const RECT textRows = { 0, textTop, width, (std::min)(height, textTop + s.charH * 3) };
-    RECT clear = s.lastBox;
-    if (g_RubikShowMoves) UnionRect(&clear, &clear, &textRows);
+    const IRect screen = frame.Bounds();
+    const IRect textRows = { 0, textTop, width, (std::min)(height, textTop + s.charH * 3) };
+    IRect clear = s.lastBox;
+    if (g_RubikShowMoves) clear = UnionRects(clear, textRows);
     if (full) s.canvas.Clear(0x000000);
-    else if (!IsRectEmpty(&clear)) {
-        RECT c;
-        IntersectRect(&c, &clear, &screen);
+    else if (!clear.Empty()) {
+        const IRect c = IntersectRects(clear, screen);
         s.canvas.FillRect(c.left, c.top, c.right - c.left, c.bottom - c.top, 0x000000);
     }
 
@@ -304,7 +301,7 @@ void RenderRubik(HDC memDC, ScreenData* data, int width, int height, const RECT&
         animFace = rubik::MoveFace(m);
         animAngle = (turns == 3 ? HALF_PI : -HALF_PI * turns) * t;
     }
-    RECT box = { width, height, 0, 0 };
+    IRect box = { width, height, 0, 0 };
     DrawCube(s, cam, animFace, animAngle, box);
 
     if (g_RubikShowMoves && !data->isPreview) {
@@ -325,14 +322,11 @@ void RenderRubik(HDC memDC, ScreenData* data, int width, int height, const RECT&
     }
 
 
-    RECT dirty;
-    UnionRect(&dirty, &clear, &box);
     s.lastBox = box;
     if (!full) {
-        IntersectRect(&dirty, &dirty, &screen);
-        OffsetRect(&dirty, rect.left, rect.top);
+        const IRect dirty = IntersectRects(UnionRects(clear, box), screen);
         data->MarkClean();
-        if (!IsRectEmpty(&dirty)) data->MarkDirty(dirty);
+        if (!dirty.Empty()) data->MarkDirty(dirty);
     }
 }
 
@@ -341,7 +335,7 @@ REGISTER_SCREENSAVER(
     L"Rubik's Cube Solver",
     "rubik",
     { "rubik", "cube" },
-    WRAP_LEGACY(RenderRubik),
+    WRAP_FRAME(RenderRubik),
     GetRubikSettings(),
     true
 );

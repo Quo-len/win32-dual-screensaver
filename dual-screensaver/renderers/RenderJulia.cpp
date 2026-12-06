@@ -15,20 +15,20 @@ struct JuliaState {
     std::vector<char> b;
     std::vector<uint8_t> iterBuf;
     GlyphAtlas atlas;
-    HFONT atlasFont = NULL;
+    FontSpec atlasFont;
     CenteredTextBlock layout;
     PixelCanvas canvas;
 };
 
-void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderJulia(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<JuliaState>(5);
 
-    SelectObject(memDC, data->hFont);
-    TEXTMETRICA tm;
-    GetTextMetricsA(memDC, &tm);
+    const FontMetrics fm = MeasureFont(data->termFont);
 
-    int W = width / tm.tmAveCharWidth;
-    int H = height / tm.tmHeight;
+    int W = width / fm.charWidth;
+    int H = height / fm.height;
     if (W <= 0) W = 1;
     if (H <= 0) H = 1;
 
@@ -74,15 +74,15 @@ void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT&
         }
     }
 
-    if (state.atlasFont != data->hFont) {
-        state.atlas.Build(memDC, data->hFont, L' ', 95);
-        state.atlasFont = data->hFont;
+    if (state.atlasFont != data->termFont) {
+        state.atlas.Build(data->termFont, L' ', 95);
+        state.atlasFont = data->termFont;
     }
-    state.layout.Update(memDC, rect, W, H);
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.layout.Update(data->termFont, frame.Bounds(), W, H);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
-    const int charW = tm.tmAveCharWidth;
-    const int charH = tm.tmHeight;
+    const int charW = fm.charWidth;
+    const int charH = fm.height;
     for (int y = 0; y < H; y++) {
         for (int x = 0; x < W; x++) {
             char c = b[y * W + x];
@@ -109,6 +109,6 @@ REGISTER_SCREENSAVER(
     L"Julia Spirals",
     "julia",
     { "julia", "spirals" },
-    WRAP_LEGACY(RenderJulia),
+    WRAP_FRAME(RenderJulia),
     GetJuliaSettings()
 );

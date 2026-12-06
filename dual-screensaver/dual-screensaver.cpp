@@ -665,9 +665,8 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 	}
 	case WM_CREATE:
 		if (data) {
-			data->hFont = CreateFontA(data->isPreview ? 10 : g_TextSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-				OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-				FIXED_PITCH | FF_MODERN, "Consolas");
+			data->termFont = TerminalFont(data->isPreview ? 10 : g_TextSize);
+			data->hFont = CreateGdiFont(data->termFont);
 			if (data->hFont) {
 				HDC tmpDC = GetDC(hWnd);
 				if (tmpDC) {

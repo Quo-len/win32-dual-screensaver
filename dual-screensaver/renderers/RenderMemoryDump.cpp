@@ -8,40 +8,32 @@
 struct MemoryDumpState {
     uint64_t baseAddress = 0x00007FF000000000;
     int scrollDelay = 0;
-    HFONT hFont = nullptr;
+    bool fontReady = false;
     int lastWidth = 0;
     int lastHeight = 0;
     int cWidth = 0;
     int cHeight = 0;
     GlyphAtlas atlas;
     PixelCanvas canvas;
-
-    ~MemoryDumpState() {
-        if (hFont) DeleteObject(hFont);
-    }
 };
 
-void RenderMemoryDump(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderMemoryDump(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<MemoryDumpState>(14);
 
-    if (state.lastWidth != width || state.lastHeight != height || state.hFont == NULL) {
-        if (state.hFont) DeleteObject(state.hFont);
-
+    if (state.lastWidth != width || state.lastHeight != height || !state.fontReady) {
         int fontHeight = (width / 78) * 2;
         if (fontHeight < 8) fontHeight = 8;
 
-        state.hFont = CreateFontA(fontHeight, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-            FIXED_PITCH | FF_MODERN, "Consolas");
+        FontSpec font = TerminalFont(fontHeight);
+        font.quality = FontQuality::ClearType;
+        const FontMetrics fm = MeasureFont(font);
+        state.cWidth = fm.charWidth > 0 ? fm.charWidth : 8;
+        state.cHeight = fm.height > 0 ? fm.height : 16;
 
-        HGDIOBJ oldFont = SelectObject(memDC, state.hFont);
-        TEXTMETRIC tm;
-        GetTextMetrics(memDC, &tm);
-        state.cWidth = tm.tmAveCharWidth > 0 ? tm.tmAveCharWidth : 8;
-        state.cHeight = tm.tmHeight > 0 ? tm.tmHeight : 16;
-        SelectObject(memDC, oldFont);
-
-        state.atlas.Build(memDC, state.hFont, L' ', 95);
+        state.atlas.Build(font, L' ', 95);
+        state.fontReady = true;
         state.lastWidth = width;
         state.lastHeight = height;
     }
@@ -64,7 +56,7 @@ void RenderMemoryDump(HDC memDC, ScreenData* data, int width, int height, const 
     uint32_t seed = (uint32_t)(state.baseAddress ^ (state.baseAddress >> 32));
     uint64_t currentAddr = state.baseAddress;
 
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
     for (int i = 0; i < lines; i++) {
         int yPos = (lines > 1) ? (i * (height - cHeight) / (lines - 1)) : 0;
@@ -99,6 +91,6 @@ REGISTER_SCREENSAVER(
     L"Hex Memory Dump",
     "memory",
     { "memory", "hex", "dump" },
-    WRAP_LEGACY(RenderMemoryDump),
+    WRAP_FRAME(RenderMemoryDump),
     {}
 );

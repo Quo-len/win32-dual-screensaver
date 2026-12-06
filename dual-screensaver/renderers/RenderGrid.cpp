@@ -21,43 +21,34 @@ struct GridState {
     int activeCol = 0;
     bool isRowActive = true;
     DWORD lastHexUpdate = 0;
-    HFONT hHexFont = nullptr;
     int hexLastWidth = 0;
     int cWidth = 0;
     int cHeight = 0;
     GlyphAtlas atlas;
     PixelCanvas canvas;
-
-    ~GridState() {
-        if (hHexFont) DeleteObject(hHexFont);
-    }
 };
 
 } // namespace
 
-void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderGrid(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& state = data->GetCustomState<GridState>(8);
 
-    if (state.hexLastWidth != width || state.hHexFont == NULL) {
-        if (state.hHexFont) DeleteObject(state.hHexFont);
-
+    if (state.hexLastWidth != width) {
         int fontHeight = (width / 45) * 2;
         if (fontHeight < 12) fontHeight = 12;
 
-        state.hHexFont = CreateFontA(fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-            FIXED_PITCH | FF_MODERN, "Consolas");
+        FontSpec font = TerminalFont(fontHeight);
+        font.weight = 700;
+        font.quality = FontQuality::ClearType;
+        const FontMetrics fm = MeasureFont(font);
+        state.cWidth = fm.charWidth > 0 ? fm.charWidth : 8;
+        state.cHeight = fm.height > 0 ? fm.height : 16;
 
-        HGDIOBJ oldFont = SelectObject(memDC, state.hHexFont);
-        TEXTMETRIC tm;
-        GetTextMetrics(memDC, &tm);
-        state.cWidth = tm.tmAveCharWidth > 0 ? tm.tmAveCharWidth : 8;
-        state.cHeight = tm.tmHeight > 0 ? tm.tmHeight : 16;
-        SelectObject(memDC, oldFont);
-
-        state.atlas.Build(memDC, state.hHexFont, L' ', 95);
+        state.atlas.Build(font, L' ', 95);
         state.hexLastWidth = width;
     }
 
@@ -104,7 +95,7 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
     const int startX = (width - gridW) / 2;
     const int startY = (height - gridH) / 2;
 
-    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
     // Outer corner brackets (2px thick, 0x00B4FF)
     constexpr uint32_t COL_OUTER = 0x00B4FF;
@@ -199,6 +190,6 @@ REGISTER_SCREENSAVER(
     L"Grid",
     "grid",
     { "grid" },
-    WRAP_LEGACY(RenderGrid),
+    WRAP_FRAME(RenderGrid),
     {}
 );

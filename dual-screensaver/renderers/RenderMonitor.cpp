@@ -377,22 +377,20 @@ static void Draw(MonitorState& s, int width, int height) {
 
 } // namespace
 
-void RenderMonitor(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderMonitor(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
     auto& s = data->GetCustomState<MonitorState>(MONITOR_ID);
 
     const int fontPx = data->isPreview ? 9 : (std::max)(10, g_TextSize - 2);
     if (s.fontPx != fontPx) {
-        HFONT font = CreateFontA(fontPx, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
-        HGDIOBJ old = SelectObject(memDC, font);
-        TEXTMETRICA tm = {};
-        GetTextMetricsA(memDC, &tm);
-        SelectObject(memDC, old);
-        s.charW = (std::max)(4, static_cast<int>(tm.tmAveCharWidth));
-        s.charH = (std::max)(8, static_cast<int>(tm.tmHeight));
-        s.atlas.Build(memDC, font, L' ', 95);
-        DeleteObject(font);
+        FontSpec font = TerminalFont(fontPx);
+        font.quality = FontQuality::ClearType;
+        const FontMetrics fm = MeasureFont(font);
+        s.charW = (std::max)(4, fm.charWidth);
+        s.charH = (std::max)(8, fm.height);
+        s.atlas.Build(font, L' ', 95);
         s.fontPx = fontPx;
         s.drawn = false;
     }
@@ -407,7 +405,7 @@ void RenderMonitor(HDC memDC, ScreenData* data, int width, int height, const REC
         s.lastSampleTick = first ? now - static_cast<ULONGLONG>(std::clamp(g_MonitorRefresh, 250, 2000)) + 250 : now;
     }
 
-    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    s.canvas.Begin(frame, 0, 0, width, height);
     const bool redraw = refresh || data->fullRedraw || !s.drawn || s.drawnW != width || s.drawnH != height;
     if (redraw) {
         s.canvas.Clear(0x000000);
@@ -425,7 +423,7 @@ REGISTER_SCREENSAVER(
     L"System Monitor",
     "monitor",
     { "monitor", "top", "sysmon" },
-    WRAP_LEGACY(RenderMonitor),
+    WRAP_FRAME(RenderMonitor),
     GetMonitorSettings(),
     true
 );

@@ -126,7 +126,7 @@ struct BonsaiState {
     std::vector<BonsaiPetal> petals;
     std::vector<POINT> leaves;
     GlyphAtlas atlas;
-    HFONT atlasFont = NULL;
+    FontSpec atlasFont;
     PixelCanvas canvas;
 };
 
@@ -619,17 +619,15 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
     s.initialized = true;
 }
 
-void RenderBonsai(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderBonsai(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& s = data->GetCustomState<BonsaiState>(25);
 
-    SelectObject(memDC, data->hFont);
-    SetBkMode(memDC, OPAQUE);
-    SetBkColor(memDC, RGB(0, 0, 0));
 
-    TEXTMETRIC tm;
-    GetTextMetrics(memDC, &tm);
-    int cW = tm.tmAveCharWidth;
-    int cH = tm.tmHeight;
+    const FontMetrics fm = MeasureFont(data->termFont);
+    int cW = fm.charWidth;
+    int cH = fm.height;
     if (cW <= 0) cW = 8;
     if (cH <= 0) cH = 16;
 
@@ -738,16 +736,16 @@ void RenderBonsai(HDC memDC, ScreenData* data, int width, int height, const RECT
     }
 
     // Render tree grid and drifting petals via GlyphAtlas
-    if (s.atlasFont != data->hFont) {
-        s.atlas.Build(memDC, data->hFont, L' ', 95);
-        s.atlasFont = data->hFont;
+    if (s.atlasFont != data->termFont) {
+        s.atlas.Build(data->termFont, L' ', 95);
+        s.atlasFont = data->termFont;
     }
 
     auto toRgb = [](COLORREF c) -> uint32_t {
         return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
     };
 
-    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    s.canvas.Begin(frame, 0, 0, width, height);
 
     for (int y = 0; y < rows; ++y) {
         const int py = (offsetY + y) * cH;
@@ -773,7 +771,7 @@ REGISTER_SCREENSAVER(
     L"cbonsai (Bonsai Tree)",
     "cbonsai",
     { "cbonsai", "bonsai", "tree" },
-    WRAP_LEGACY(RenderBonsai),
+    WRAP_FRAME(RenderBonsai),
     GetBonsaiSettings()
 );
 

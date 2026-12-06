@@ -144,9 +144,8 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		ScreenData* data = new ScreenData();
 		data->isPrimary = true;
 		data->isPreview = false;
-		data->hFont = CreateFontA(g_TextSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-			FIXED_PITCH | FF_MODERN, "Consolas");
+		data->termFont = TerminalFont(g_TextSize);
+		data->hFont = CreateGdiFont(data->termFont);
 		data->startTime = NowMs();
 
 		RenderContext ctx;
@@ -480,8 +479,8 @@ int RunGolden(const std::wstring& file, bool update)
 		SeedRand(1);
 		ScreenData* data = new ScreenData();
 		data->isPrimary = true;
-		data->hFont = CreateFontA(g_TextSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+		data->termFont = TerminalFont(g_TextSize);
+		data->hFont = CreateGdiFont(data->termFont);
 		data->startTime = NowMs();
 
 		RenderContext ctx;
