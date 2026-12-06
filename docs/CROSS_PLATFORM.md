@@ -314,14 +314,21 @@ Done so far:
   `tests/golden/windows.txt` (it matches the Win32 host exactly), on Linux against
   `tests/golden/linux.txt`. macOS has no golden file (different libm), only the smoke test.
 
-### Step 6: Linux
-1. `TrueTypeTextRenderer` + bundled font.
-2. `/proc` sysinfo backend.
-3. Standalone app: `dualsaver <alias>`, `dualsaver --benchmark`, `dualsaver --golden`.
-4. XScreenSaver module: `dualsaver-xss`, draws into `$XSCREENSAVER_WINDOW` (or `-window-id`),
-   blits with XShm (MIT-SHM) or OpenGL, not plain `XPutImage`.
-5. Packaging: AppImage for the standalone app, `.deb`/`.rpm` installing the XScreenSaver module
-   into `/usr/libexec/xscreensaver/` plus its `config/*.xml` file.
+### Step 6: Linux — done (AppImage pending)
+1. Text, sysinfo and the standalone app (`dualsaver <alias>`, `--benchmark`, `--golden`) come from
+   Steps 4 and 5.
+2. XScreenSaver: the same binary is the module. With `--xscreensaver` it draws into
+   `$XSCREENSAVER_WINDOW` (or `-window-id ID`) through SDL's X11 driver, ignores input and accepts
+   the standard module options (`-root`, `-visual`, `-fps`, ...). `--xscreensaver-config [FILE]`
+   writes the module description (`dualsaver.xml`) from the registry, so the mode list in
+   `xscreensaver-settings` always matches the build. Checked under Xvfb with both ways of passing
+   the window.
+3. Packages: `cpack` builds `.deb`, `.rpm` and `.tar.gz` installing `/usr/bin/dualsaver`, the module
+   link `/usr/libexec/xscreensaver/dualsaver`, `/usr/share/xscreensaver/config/dualsaver.xml`,
+   desktop entries for the app and its settings, and the icon (`packaging/dualsaver.png`).
+4. Still to do: AppImage (linuxdeploy) for distributions without packages.
+5. Wayland desktops without XScreenSaver run the standalone app from an idle tool, e.g.
+   `swayidle -w timeout 300 'dualsaver'`.
 
 ### Step 7: macOS
 1. sysctl/host_statistics sysinfo backend.

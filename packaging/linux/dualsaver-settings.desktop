@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DualSaver Settings
+Comment=Choose screensavers and change their settings
+Exec=dualsaver --config
+Icon=dualsaver
+Terminal=false
+Categories=Settings;DesktopSettings;

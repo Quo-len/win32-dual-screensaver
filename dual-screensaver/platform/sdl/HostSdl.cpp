@@ -3,7 +3,7 @@
 //
 //   dualsaver [mode [mode2]] [--random] [--window] [--frames N]
 //   dualsaver --xscreensaver          draw into $XSCREENSAVER_WINDOW (or -window-id ID)
-//   dualsaver --xscreensaver-config   print the XScreenSaver module description
+//   dualsaver --xscreensaver-config [FILE]   write the XScreenSaver module description
 //   dualsaver --config                settings screen
 //   dualsaver --golden FILE [--update] | --benchmark [4k]
 //   dualsaver --smoke [--shots DIR]   render every mode in a hidden window, optionally saving
@@ -45,6 +45,7 @@ struct Options {
     bool config = false;
     bool xscreensaver = false;
     bool xscreensaverConfig = false;
+    const char* xscreensaverConfigFile = nullptr;
     bool benchmark = false;
     bool benchmark4k = false;
     bool update = false;
@@ -135,7 +136,10 @@ bool ParseArgs(int argc, char** argv, Options& o) {
         else if (is("--config")) o.config = true;
         else if (is("--update")) o.update = true;
         else if (is("--xscreensaver")) o.xscreensaver = true;
-        else if (is("--xscreensaver-config")) o.xscreensaverConfig = true;
+        else if (is("--xscreensaver-config")) {
+            o.xscreensaverConfig = true;
+            if (hasValue && argv[i + 1][0] != '-') o.xscreensaverConfigFile = argv[++i];
+        }
         else if (is("--benchmark")) {
             o.benchmark = true;
             if (hasValue && std::strcmp(argv[i + 1], "4k") == 0) {
@@ -157,7 +161,7 @@ bool ParseArgs(int argc, char** argv, Options& o) {
         else {
             std::fprintf(stderr,
                 "usage: dualsaver [mode [mode2]] [--random] [--window] [--frames N]\n"
-                "       dualsaver --config | --xscreensaver | --xscreensaver-config\n"
+                "       dualsaver --config | --xscreensaver | --xscreensaver-config [FILE]\n"
                 "       dualsaver --golden FILE [--update] | --benchmark [4k] | --smoke [--shots DIR]\n");
             return false;
         }
@@ -218,18 +222,18 @@ std::string XmlEscape(const std::string& text) {
 }
 
 // The module description XScreenSaver reads from its config directory.
-void PrintXScreenSaverConfig() {
-    std::printf("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n\n"
+void WriteXScreenSaverConfig(std::FILE* out) {
+    std::fprintf(out, "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n\n"
                 "<screensaver name=\"dualsaver\" _label=\"DualSaver\">\n"
                 "  <command arg=\"--xscreensaver\"/>\n\n"
                 "  <select id=\"mode\">\n"
                 "    <option id=\"saved\" _label=\"Saved settings (dualsaver --config)\"/>\n"
                 "    <option id=\"random\" _label=\"Random\" arg-set=\"--random\"/>\n");
     for (const ScreensaverDef& def : ScreensaverRegistry::GetAll()) {
-        std::printf("    <option id=\"%s\" _label=\"%s\" arg-set=\"%s\"/>\n", def.codeName,
+        std::fprintf(out, "    <option id=\"%s\" _label=\"%s\" arg-set=\"%s\"/>\n", def.codeName,
                     XmlEscape(Narrow(def.name)).c_str(), def.codeName);
     }
-    std::printf("  </select>\n\n"
+    std::fprintf(out, "  </select>\n\n"
                 "  <_description>\n"
                 "44 screensavers in one: simulations, fractals, retro games and ASCII art.\n"
                 "Settings for each saver are changed with \"dualsaver --config\".\n"
@@ -471,7 +475,10 @@ int main(int argc, char** argv) {
     LoadSettings();
 
     if (opt.xscreensaverConfig) {
-        PrintXScreenSaverConfig();
+        std::FILE* out = opt.xscreensaverConfigFile ? std::fopen(opt.xscreensaverConfigFile, "w") : stdout;
+        if (!out) return 1;
+        WriteXScreenSaverConfig(out);
+        if (out != stdout) std::fclose(out);
         return 0;
     }
     if (opt.golden) return RunGolden(opt.golden, opt.update);

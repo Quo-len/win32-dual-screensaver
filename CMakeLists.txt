@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(DualSaver LANGUAGES CXX)
+project(DualSaver VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -170,6 +170,45 @@ if(DUALSAVER_SDL)
         endif()
     endif()
     target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets ${SRC}/platform/sdl)
+
+    # Linux install layout and packages (cpack: .deb, .rpm, .tar.gz). The XScreenSaver module is
+    # the same binary, linked into libexec/xscreensaver, with a config file generated from the
+    # registry so every saver appears in xscreensaver-settings.
+    if(UNIX AND NOT APPLE)
+        include(GNUInstallDirs)
+        add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/dualsaver.xml
+            COMMAND dualsaver --xscreensaver-config ${CMAKE_BINARY_DIR}/dualsaver.xml
+            DEPENDS dualsaver
+            COMMENT "Writing the XScreenSaver module description")
+        add_custom_target(dualsaver_xscreensaver_config ALL DEPENDS ${CMAKE_BINARY_DIR}/dualsaver.xml)
+        install(TARGETS dualsaver RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        install(FILES ${CMAKE_BINARY_DIR}/dualsaver.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/xscreensaver/config)
+        install(CODE "
+            set(dir \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBEXECDIR}/xscreensaver\")
+            file(MAKE_DIRECTORY \"\${dir}\")
+            file(CREATE_LINK ../../${CMAKE_INSTALL_BINDIR}/dualsaver \"\${dir}/dualsaver\" SYMBOLIC)")
+        install(FILES packaging/linux/dualsaver.desktop packaging/linux/dualsaver-settings.desktop
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+        install(FILES packaging/dualsaver.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+        install(FILES README.md ${SRC}/assets/fonts/LICENSE-DejaVu.txt DESTINATION ${CMAKE_INSTALL_DOCDIR})
+
+        set(CPACK_PACKAGE_NAME dualsaver)
+        set(CPACK_PACKAGE_VENDOR DualSaver)
+        set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "44 screensavers in one, fullscreen on every monitor")
+        set(CPACK_PACKAGE_CONTACT "DualSaver maintainers")
+        set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
+        set(CPACK_GENERATOR "DEB;RPM;TGZ" CACHE STRING "")
+        set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+        set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6, libstdc++6")
+        set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "xscreensaver")
+        set(CPACK_DEBIAN_PACKAGE_SECTION x11)
+        set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+        set(CPACK_RPM_PACKAGE_GROUP "Amusements/Graphics")
+        set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /usr/libexec /usr/share/applications
+            /usr/share/icons /usr/share/icons/hicolor /usr/share/icons/hicolor/256x256
+            /usr/share/icons/hicolor/256x256/apps /usr/share/xscreensaver /usr/share/xscreensaver/config)
+        include(CPack)
+    endif()
 
     # Every mode renders a few frames in a hidden window, without a display.
     add_test(NAME sdl_smoke COMMAND dualsaver --smoke)

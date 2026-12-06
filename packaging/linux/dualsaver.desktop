@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=DualSaver
+Comment=44 screensavers in one, fullscreen on every monitor
+Exec=dualsaver
+Icon=dualsaver
+Terminal=false
+Categories=Graphics;Amusement;
+Actions=Settings;Random;
+
+[Desktop Action Settings]
+Name=Settings
+Exec=dualsaver --config
+
+[Desktop Action Random]
+Name=Random Screensaver
+Exec=dualsaver --random
