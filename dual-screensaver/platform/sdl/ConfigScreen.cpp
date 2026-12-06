@@ -205,9 +205,7 @@ int RunConfigScreen() {
             const Row& row = rows[static_cast<size_t>(i)];
             const bool sel = i == selected;
             if (sel) canvas.FillRect(0, y - lineH / 6, w, lineH, COLOR_BAR);
-            if (i == 3) {
-                canvas.FillRect(margin, y - lineH / 3, w - margin * 2, 1, COLOR_DIM);
-            }
+            if (i == 3) canvas.FillRect(margin, y - lineH / 6 - 2, w - margin * 2, 1, COLOR_DIM);
             atlas.DrawString(canvas, margin, y, Label(row), sel ? COLOR_SELECTED : COLOR_TEXT);
             const std::string value = row.kind == Row::Kind::Setting || row.kind == Row::Kind::RandomMode
                 ? Value(row) : "< " + Value(row) + " >";

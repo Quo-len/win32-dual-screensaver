@@ -341,10 +341,13 @@ Done so far:
 4. Code signing with a Developer ID certificate and notarization (`notarytool`), otherwise
    Gatekeeper blocks the bundle.
 
-### Step 8: Config UI
-1. Replace the Win32 dialog with a Dear ImGui window driven by `SettingItem` lists (all OSes),
-   or keep the Win32 dialog on Windows and use ImGui elsewhere.
-2. On macOS the same UI is shown inside `configureSheet`.
+### Step 8: Config UI — done
+1. Windows keeps its Win32 dialog. Linux (and `DualSaver-sdl` on Windows) use `dualsaver --config`
+   (`platform/sdl/ConfigScreen.cpp`): a keyboard-driven window drawn with the glyph atlas, built
+   from the same `SettingItem` lists. It picks the primary and other-screen modes, toggles random
+   mode and edits the settings of the chosen savers; Enter saves through `SaveSettings()`.
+   No extra UI library is needed.
+2. On macOS the `.saver` shows a native settings sheet (Step 7).
 
 ---
 
