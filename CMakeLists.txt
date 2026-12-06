@@ -11,6 +11,7 @@ set(SRC ${CMAKE_SOURCE_DIR}/dual-screensaver)
 add_library(dualsaver_portable STATIC
     ${SRC}/utils/RubikCube.cpp
     ${SRC}/utils/Clock.cpp
+    ${SRC}/utils/SettingsStoreIni.cpp
 )
 target_include_directories(dualsaver_portable PUBLIC ${SRC}/utils)
 
@@ -25,6 +26,8 @@ add_library(dualsaver_core_check OBJECT
     ${SRC}/utils/Perlin.cpp
     ${SRC}/utils/PixelCanvas.cpp
     ${SRC}/utils/RubikCube.cpp
+    ${SRC}/utils/SettingsStoreIni.cpp
+    ${SRC}/Settings.cpp
 )
 target_include_directories(dualsaver_core_check PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets)
 if(MSVC)
@@ -36,6 +39,10 @@ enable_testing()
 add_executable(rubik_solver_test tests/rubik_solver_test.cpp)
 target_link_libraries(rubik_solver_test PRIVATE dualsaver_portable)
 add_test(NAME rubik_solver COMMAND rubik_solver_test)
+
+add_executable(settings_store_test tests/settings_store_test.cpp)
+target_link_libraries(settings_store_test PRIVATE dualsaver_portable)
+add_test(NAME settings_store COMMAND settings_store_test)
 
 if(WIN32)
     file(GLOB RENDERERS CONFIGURE_DEPENDS ${SRC}/renderers/*.cpp)
@@ -76,7 +83,7 @@ if(MSVC)
     # Same code generation as the Visual Studio project: static runtime, /O2, fast floating
     # point, function-level linking, intrinsics, SDL checks, whole-program optimization.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    foreach(t dualsaver_portable rubik_solver_test DualScreenSaver)
+    foreach(t dualsaver_portable rubik_solver_test settings_store_test DualScreenSaver)
         if(TARGET ${t})
             set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
             target_compile_options(${t} PRIVATE /permissive- /sdl /Zc:inline /GS /FS
@@ -85,7 +92,7 @@ if(MSVC)
     endforeach()
     target_link_options(DualScreenSaver PRIVATE $<$<CONFIG:Release>:/LTCG:incremental /OPT:REF /OPT:ICF>)
 else()
-    foreach(t dualsaver_portable rubik_solver_test)
+    foreach(t dualsaver_portable rubik_solver_test settings_store_test)
         target_compile_options(${t} PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>)
     endforeach()
 endif()

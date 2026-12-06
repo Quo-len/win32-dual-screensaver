@@ -27,7 +27,6 @@ extern int g_ModePrimary;
 extern int g_ModeSecondary;
 extern int g_RandomMode;
 extern uint64_t g_RandomPool;
-extern const wchar_t* REG_PATH;
 extern const wchar_t* g_modeNames[];
 
 void LoadSettings();

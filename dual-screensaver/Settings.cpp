@@ -1,6 +1,7 @@
-#include "framework.h"
 #include "Settings.h"
 #include "ScreensaverRegistry.h"
+#include "utils/SettingsStore.h"
+#include <cstring>
 
 constexpr int DEFAULT_MODEPRIMARY = 11;
 constexpr int DEFAULT_MODESECONDARY = 1;
@@ -12,79 +13,58 @@ int g_ModeSecondary = DEFAULT_MODESECONDARY;
 int g_RandomMode = DEFAULT_RANDOMMODE;
 uint64_t g_RandomPool = DEFAULT_RANDOM_POOL;
 
-const WCHAR* REG_PATH = L"Software\\DualSaver";
+static void ReadInt(SettingsStore& store, const wchar_t* key, int& value) {
+    uint32_t raw = 0;
+    if (store.Read32(key, raw)) value = static_cast<int>(raw);
+}
 
 void LoadSettings()
 {
-	HKEY hKey;
-	if (RegOpenKeyExW(HKEY_CURRENT_USER, REG_PATH, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
-	{
-		DWORD size = sizeof(int);
-		RegQueryValueExW(hKey, L"ModePrimary", NULL, NULL, (LPBYTE)&g_ModePrimary, &size);
-		size = sizeof(int);
-		RegQueryValueExW(hKey, L"ModeSecondary", NULL, NULL, (LPBYTE)&g_ModeSecondary, &size);
-		size = sizeof(int);
-		RegQueryValueExW(hKey, L"RandomMode", NULL, NULL, (LPBYTE)&g_RandomMode, &size);
-		DWORD type = 0;
-		size = sizeof(uint64_t);
-		uint64_t val64 = 0;
-		if (RegQueryValueExW(hKey, L"RandomPool", NULL, &type, (LPBYTE)&val64, &size) == ERROR_SUCCESS) {
-			if (type == REG_DWORD) {
-				g_RandomPool = *(DWORD*)&val64;
-			} else {
-				g_RandomPool = val64;
-			}
-		} else {
-			g_RandomPool = DEFAULT_RANDOM_POOL;
-		}
+    const std::unique_ptr<SettingsStore> store = OpenSettingsStore(false);
+    if (!store) return;
 
-		// Dynamically load all per-screensaver settings from registry
-		for (const auto& def : ScreensaverRegistry::GetAll()) {
-			for (const auto& item : def.settings) {
-				if (item.type == SettingType::Int) {
-					DWORD itemSize = sizeof(int);
-					RegQueryValueExW(hKey, item.key, NULL, NULL, (LPBYTE)item.valPtr, &itemSize);
-				} else if (item.type == SettingType::Float) {
-					DWORD itemSize = sizeof(float);
-					RegQueryValueExW(hKey, item.key, NULL, NULL, (LPBYTE)item.valPtr, &itemSize);
-				} else if (item.type == SettingType::Bool) {
-					int b = 0;
-					DWORD itemSize = sizeof(int);
-					if (RegQueryValueExW(hKey, item.key, NULL, NULL, (LPBYTE)&b, &itemSize) == ERROR_SUCCESS) {
-						*(bool*)item.valPtr = (b != 0);
-					}
-				}
-			}
-		}
+    ReadInt(*store, L"ModePrimary", g_ModePrimary);
+    ReadInt(*store, L"ModeSecondary", g_ModeSecondary);
+    ReadInt(*store, L"RandomMode", g_RandomMode);
+    if (!store->Read64(L"RandomPool", g_RandomPool)) g_RandomPool = DEFAULT_RANDOM_POOL;
 
-		RegCloseKey(hKey);
-	}
+    // Per-screensaver settings; floats are stored as their bit pattern.
+    for (const auto& def : ScreensaverRegistry::GetAll()) {
+        for (const auto& item : def.settings) {
+            uint32_t raw = 0;
+            if (!store->Read32(item.key, raw)) continue;
+            if (item.type == SettingType::Int) {
+                *static_cast<int*>(item.valPtr) = static_cast<int>(raw);
+            } else if (item.type == SettingType::Float) {
+                std::memcpy(item.valPtr, &raw, sizeof(float));
+            } else if (item.type == SettingType::Bool) {
+                *static_cast<bool*>(item.valPtr) = raw != 0;
+            }
+        }
+    }
 }
 
 void SaveSettings()
 {
-	HKEY hKey;
-	if (RegCreateKeyExW(HKEY_CURRENT_USER, REG_PATH, 0, NULL, 0, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS)
-	{
-		RegSetValueExW(hKey, L"ModePrimary", 0, REG_DWORD, (const BYTE*)&g_ModePrimary, sizeof(int));
-		RegSetValueExW(hKey, L"ModeSecondary", 0, REG_DWORD, (const BYTE*)&g_ModeSecondary, sizeof(int));
-		RegSetValueExW(hKey, L"RandomMode", 0, REG_DWORD, (const BYTE*)&g_RandomMode, sizeof(int));
-		RegSetValueExW(hKey, L"RandomPool", 0, REG_QWORD, (const BYTE*)&g_RandomPool, sizeof(uint64_t));
+    const std::unique_ptr<SettingsStore> store = OpenSettingsStore(true);
+    if (!store) return;
 
-		// Dynamically save all per-screensaver settings to registry
-		for (const auto& def : ScreensaverRegistry::GetAll()) {
-			for (const auto& item : def.settings) {
-				if (item.type == SettingType::Int) {
-					RegSetValueExW(hKey, item.key, 0, REG_DWORD, (const BYTE*)item.valPtr, sizeof(int));
-				} else if (item.type == SettingType::Float) {
-					RegSetValueExW(hKey, item.key, 0, REG_DWORD, (const BYTE*)item.valPtr, sizeof(float));
-				} else if (item.type == SettingType::Bool) {
-					int b = *(bool*)item.valPtr ? 1 : 0;
-					RegSetValueExW(hKey, item.key, 0, REG_DWORD, (const BYTE*)&b, sizeof(int));
-				}
-			}
-		}
+    store->Write32(L"ModePrimary", static_cast<uint32_t>(g_ModePrimary));
+    store->Write32(L"ModeSecondary", static_cast<uint32_t>(g_ModeSecondary));
+    store->Write32(L"RandomMode", static_cast<uint32_t>(g_RandomMode));
+    store->Write64(L"RandomPool", g_RandomPool);
 
-		RegCloseKey(hKey);
-	}
+    for (const auto& def : ScreensaverRegistry::GetAll()) {
+        for (const auto& item : def.settings) {
+            uint32_t raw = 0;
+            if (item.type == SettingType::Int) {
+                raw = static_cast<uint32_t>(*static_cast<const int*>(item.valPtr));
+            } else if (item.type == SettingType::Float) {
+                std::memcpy(&raw, item.valPtr, sizeof(float));
+            } else if (item.type == SettingType::Bool) {
+                raw = *static_cast<const bool*>(item.valPtr) ? 1u : 0u;
+            }
+            store->Write32(item.key, raw);
+        }
+    }
 }

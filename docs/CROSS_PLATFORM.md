@@ -277,10 +277,15 @@ Done so far:
   utils. On Windows it force-includes `tests/no_windows.h`, which turns `<windows.h>` into
   nothing, so any Win32 use in portable code is a compile error.
 
+- Settings: `utils/SettingsStore.h`. `Settings.cpp` is portable and reads and writes raw 32/64-bit
+  values through it. Windows uses the registry (`utils/SettingsStoreWin32.cpp`, same key and
+  value layout, so existing settings keep working); `utils/SettingsStoreIni.cpp` is the file
+  store for Linux and macOS, covered by the `settings_store` CTest test.
+
 Still to do:
-1. Settings store interface + registry backend (Windows behavior unchanged).
-2. CMake asset embedding for non-Windows builds.
-3. `SysInfoLinux.cpp` and `SysInfoMac.cpp`.
+1. CMake asset embedding for non-Windows builds.
+2. `SysInfoLinux.cpp` and `SysInfoMac.cpp`.
+3. `OpenSettingsStore` for Linux and macOS (INI file under the paths in §4.4).
 
 ### Step 5: SDL3 host (runs on all three)
 1. `platform/sdl/HostSdl.cpp`: one window per monitor, fullscreen, 30 FPS pacing, input exits.
