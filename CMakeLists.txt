@@ -68,6 +68,49 @@ if(NOT WIN32)
     target_link_libraries(platform_services_test PRIVATE dualsaver_platform)
     add_test(NAME platform_services COMMAND platform_services_test
         ${SRC}/assets/bad_apple.bin ${SRC}/renderers/RenderASCIIQuarium.cpp)
+
+    # The app: SDL3 host plus every renderer. Uses an installed SDL3 when there is one,
+    # otherwise builds the pinned release from source.
+    option(DUALSAVER_SDL "Build the SDL3 app" ON)
+    if(DUALSAVER_SDL)
+        include(FetchContent)
+        find_package(SDL3 CONFIG QUIET)
+        if(NOT SDL3_FOUND)
+            set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+            set(SDL_STATIC ON CACHE BOOL "" FORCE)
+            set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+            foreach(unused AUDIO CAMERA JOYSTICK HAPTIC HIDAPI SENSOR POWER DIALOG)
+                set(SDL_${unused} OFF CACHE BOOL "" FORCE)
+            endforeach()
+            FetchContent_Declare(SDL3
+                GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+                GIT_TAG release-3.4.22
+                GIT_SHALLOW TRUE)
+            FetchContent_MakeAvailable(SDL3)
+        endif()
+        FetchContent_Declare(stb
+            GIT_REPOSITORY https://github.com/nothings/stb.git
+            GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
+        FetchContent_MakeAvailable(stb)
+
+        add_executable(dualsaver
+            ${SRC}/platform/sdl/HostSdl.cpp
+            ${CORE_RENDERERS} ${CORE_SETTINGS}
+            ${SRC}/ScreensaverRegistry.cpp
+            ${SRC}/Settings.cpp
+            ${SRC}/utils/FontPosix.cpp
+            ${SRC}/utils/GlyphAtlas.cpp
+            ${SRC}/utils/Perlin.cpp
+            ${SRC}/utils/PixelCanvas.cpp
+        )
+        target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets ${stb_SOURCE_DIR})
+        target_link_libraries(dualsaver PRIVATE dualsaver_platform SDL3::SDL3)
+        target_compile_options(dualsaver PRIVATE $<$<CONFIG:Release>:-O2 -ffast-math>)
+
+        # Every mode renders a few frames in a hidden window, without a display.
+        add_test(NAME sdl_smoke COMMAND dualsaver --smoke)
+        set_tests_properties(sdl_smoke PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_RENDER_DRIVER=software")
+    endif()
 endif()
 
 if(WIN32)
