@@ -56,7 +56,7 @@ REGISTER_SCREENSAVER(
     L"Display Name",                 // wchar_t* display name for UI
     "codename",                      // Primary ASCII code name
     { "alias1", "alias2" },          // std::vector<std::string> CLI aliases
-    WRAP_LEGACY(RenderFunctionName), // Render function callback
+    WRAP_FRAME(RenderFunctionName),  // Render function: void(const Frame&, ScreenData*)
     GetCustomSettings()              // std::vector<SettingItem> or {}
 );
 ```
@@ -73,19 +73,23 @@ To prevent state collisions across monitors:
   ```
 - `GetCustomState<T>(id)` automatically handles allocation, reset on mode switch, and per-monitor isolation.
 
-### 3.3 Two Common Rendering Paradigms
-1. **Virtual Framebuffer + `StretchDIBits` (Fast Pixel / 3D Simulations):**
-   - Allocate `std::vector<uint32_t> fb` in the custom state struct.
-   - Compute virtual width/height adapting to screen aspect ratio (e.g. `vH = 270`, `vW = 270 * width / height`).
+### 3.3 Drawing: Frame, PixelCanvas and GlyphAtlas
+Renderers are portable: they never touch GDI. They receive a `Frame` (`utils/Frame.h`): the
+back buffer as top-down `0xAARRGGBB` rows. The host clears it to black before every render
+unless the screensaver registers with `skipsClear`.
+
+1. **Virtual framebuffer (pixel / 3D simulations):**
+   - Allocate `std::vector<uint32_t> fb` in the custom state struct at a low virtual resolution
+     that follows the aspect ratio (e.g. `vH = 270`, `vW = 270 * width / height`).
    - Draw pixels into `s.fb` (`0xFF000000 | (R << 16) | (G << 8) | B`).
-   - Blit to screen with `StretchDIBits(memDC, 0, 0, width, height, 0, 0, vW, vH, s.fb.data(), &bmi, DIB_RGB_COLORS, SRCCOPY)`.
+   - Present with `PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), vW, vH)` (`PixelCanvas.h`).
    - Examples: `RenderMaze.cpp`, `RenderTetris.cpp`, `RenderAsteroids.cpp`, `RenderDungeon.cpp`.
 
-2. **GDI / Consolas Text Grid (ASCII Art & Text Simulations):**
-   - Select `data->hFont` into `memDC`.
-   - Query `GetTextMetrics(memDC, &tm)`.
-   - Calculate columns and rows (`width / tm.tmAveCharWidth`, `height / tm.tmHeight`).
-   - Render characters with `TextOutA` or `DrawTextA`.
+2. **Text grids (ASCII art & text simulations):**
+   - Describe fonts with `FontSpec` (`utils/Font.h`); the shared terminal font is `data->termFont`.
+   - Get cell sizes with `MeasureFont(spec)` (cached), build a `GlyphAtlas` once per font with
+     `atlas.Build(spec, L' ', 95)`, then draw with `atlas.Draw` / `atlas.DrawString` into a
+     `PixelCanvas` started with `canvas.Begin(frame, 0, 0, width, height)`.
    - Examples: `RenderMatrix.cpp`, `RenderASCIIQuarium.cpp`, `RenderMandelbrot.cpp`, `RenderFire.cpp`.
 
 ---
@@ -102,7 +106,8 @@ Create `dual-screensaver/renderers/Render<Name>.cpp`:
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
-#include "Settings.h"
+#include "PixelCanvas.h"
+#include "Clock.h"
 #include <vector>
 #include <cstdint>
 
@@ -114,7 +119,9 @@ struct MyScreensaverState {
     bool initialized = false;
 };
 
-void RenderMyScreensaver(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderMyScreensaver(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& s = data->GetCustomState<MyScreensaverState>(38); // Match screensaver ID
@@ -128,12 +135,12 @@ void RenderMyScreensaver(HDC memDC, ScreenData* data, int width, int height, con
         s.virtualW = vW;
         s.virtualH = vH;
         s.fb.assign(vW * vH, 0xFF000000); // 0xFFRRGGBB
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
     // Delta time calculation
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;
@@ -142,25 +149,7 @@ void RenderMyScreensaver(HDC memDC, ScreenData* data, int width, int height, con
     // TODO: Update simulation logic using dt
     // TODO: Render to s.fb
 
-    // Blit to screen
-    BITMAPINFO bmi = { 0 };
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = s.virtualW;
-    bmi.bmiHeader.biHeight = -s.virtualH; // Top-down DIB
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    SetStretchBltMode(memDC, COLORONCOLOR);
-    StretchDIBits(
-        memDC,
-        0, 0, width, height,
-        0, 0, s.virtualW, s.virtualH,
-        s.fb.data(),
-        &bmi,
-        DIB_RGB_COLORS,
-        SRCCOPY
-    );
+    PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 REGISTER_SCREENSAVER(
@@ -168,10 +157,13 @@ REGISTER_SCREENSAVER(
     L"My Screensaver",
     "mysaver",
     { "mysaver", "alias" },
-    WRAP_LEGACY(RenderMyScreensaver),
+    WRAP_FRAME(RenderMyScreensaver),
     {} // Or GetMySaverSettings()
 );
 ```
+
+Use `NowMs()` (`Clock.h`) for time and `Rand()` / `SeedRand()` (`Random.h`) for randomness, so the
+golden-frame test (`--golden tests\golden\windows.txt`) stays deterministic.
 
 ### Step 3: (Optional) Add Settings
 If your screensaver needs configurable options in the `/c` config dialog:
@@ -251,6 +243,6 @@ Check `benchmark_report.txt` to verify:
 ## 6. Code Style & Quality Guidelines
 
 - **Commit Messages:** Use conventional commit format (`feat:`, `fix:`, `docs:`, `refactor:`, `perf:`, `test:`, `chore:`) followed by a short imperative message. Never add scope in parentheses or brackets (e.g. `feat: add stone dungeon screensaver`, not `feat(dungeon): ...`).
-- **GDI Resource Management:** Win32 GDI handles are limited. Always delete created fonts, brushes, and pens (`DeleteObject`), restore previous DC objects after `SelectObject`, or prefer Direct3D/software framebuffers to avoid GDI handle creation.
+- **No GDI in renderers:** renderers draw only into the `Frame` (see 3.3) so they can run on Linux and macOS. GDI stays in the Windows host and in `utils/BackBuffer.*` / `utils/FontGdi.*`.
 - **Aspect Ratio Independence:** Never hardcode fixed pixel dimensions that assume 16:9 1080p. Always compute layout from runtime `width` and `height` to properly support 16:10, 4:3, 21:9 ultrawide, and multi-monitor virtual desktops.
 - **No Dead Code:** Do not commit unused includes, commented-out blocks, or debug prints.

@@ -1,11 +1,12 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
+#include "GlyphAtlas.h"
 #include "Settings.h"
 #include "../settings/DonutSettings.h"
 #include <math.h>
 #include <vector>
-#include <string>
 
 struct DonutState {
     float A = 0.0f;
@@ -18,10 +19,10 @@ struct DonutState {
     std::vector<float> z;
     std::vector<char> b;
 
-    // Cached text-block layout for the current grid and window size
-    int layoutW = -1, layoutH = -1, layoutRectW = -1, layoutRectH = -1;
-    int textHeight = 0;
-    int lineWidth = 0;
+    GlyphAtlas atlas;
+    FontSpec atlasFont;
+    CenteredTextBlock layout;
+    PixelCanvas canvas;
 };
 
 static void BuildSweepTable(float step, std::vector<float>& sins, std::vector<float>& coss) {
@@ -33,15 +34,15 @@ static void BuildSweepTable(float step, std::vector<float>& sins, std::vector<fl
     }
 }
 
-void RenderDonut(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderDonut(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<DonutState>(0);
 
-    SelectObject(memDC, data->hFont);
-    TEXTMETRICA tm;
-    GetTextMetricsA(memDC, &tm);
+    const FontMetrics fm = MeasureFont(data->termFont);
 
-    int W = width / tm.tmAveCharWidth;
-    int H = height / tm.tmHeight;
+    int W = width / fm.charWidth;
+    int H = height / fm.height;
     if (W <= 0) W = 1;
     if (H <= 0) H = 1;
 
@@ -86,42 +87,20 @@ void RenderDonut(HDC memDC, ScreenData* data, int width, int height, const RECT&
         }
     }
 
-    SetTextColor(memDC, RGB(0, 255, 0));
-    int rectW = rect.right - rect.left;
-    int rectH = rect.bottom - rect.top;
-    if (state.layoutW != W || state.layoutH != H || state.layoutRectW != rectW || state.layoutRectH != rectH) {
-        // Measure the full W x H text block once, exactly as the original DrawText layout did
-        std::string block;
-        block.reserve(W * H + H);
-        for (int row = 0; row < H; row++) {
-            block.append(W, ' ');
-            block += '\n';
-        }
-        RECT calcRect = rect;
-        DrawTextA(memDC, block.c_str(), -1, &calcRect, DT_CALCRECT | DT_CENTER);
-        state.textHeight = calcRect.bottom - calcRect.top;
-
-        SIZE lineSize = {};
-        GetTextExtentPoint32A(memDC, block.c_str(), W, &lineSize);
-        state.lineWidth = lineSize.cx;
-
-        state.layoutW = W;
-        state.layoutH = H;
-        state.layoutRectW = rectW;
-        state.layoutRectH = rectH;
+    if (state.atlasFont != data->termFont) {
+        state.atlas.Build(data->termFont, L' ', 95);
+        state.atlasFont = data->termFont;
     }
+    state.layout.Update(data->termFont, frame.Bounds(), W, H);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
-    // Draw only the non-blank span of each row; blank cells are background either way
-    int originX = (rect.left + rect.right - state.lineWidth) / 2;
-    int originY = (rect.bottom - state.textHeight) / 2;
+    // Blank cells are background either way
     for (int row = 0; row < H; row++) {
         const char* line = &b[row * W];
-        int first = 0;
-        while (first < W && line[first] == ' ') first++;
-        if (first == W) continue;
-        int last = W - 1;
-        while (line[last] == ' ') last--;
-        TextOutA(memDC, originX + first * tm.tmAveCharWidth, originY + row * tm.tmHeight, line + first, last - first + 1);
+        const int y = state.layout.y + row * fm.height;
+        for (int col = 0; col < W; col++) {
+            if (line[col] != ' ') state.atlas.Draw(state.canvas, state.layout.x + col * fm.charWidth, y, line[col] - ' ', 0x00FF00);
+        }
     }
 
     state.A += g_ASpeed;
@@ -133,6 +112,6 @@ REGISTER_SCREENSAVER(
     L"Donut",
     "donut",
     { "donut" },
-    WRAP_LEGACY(RenderDonut),
+    WRAP_FRAME(RenderDonut),
     GetDonutSettings()
 );

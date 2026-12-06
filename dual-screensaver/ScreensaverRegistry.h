@@ -34,14 +34,8 @@ struct RenderContext {
 // Render function pointer taking unified RenderContext
 typedef void (*RenderCtxFn)(const RenderContext& ctx);
 
-// Legacy render function signature for backward compatibility
-typedef void (*RenderLegacyFn)(HDC memDC, ScreenData* data, int width, int height, const RECT& rect);
-
-#define WRAP_LEGACY(fn) [](const RenderContext& ctx) { fn(ctx.hdc, ctx.data, ctx.width, ctx.height, ctx.rect); }
-
-// Portable render function: draws into the frame's pixels only, no GDI.
-typedef void (*RenderFrameFn)(const Frame& frame, ScreenData* data);
-
+// Adapts a portable `void fn(const Frame&, ScreenData*)` renderer, which draws into the
+// frame's pixels only (no GDI), to the registry's RenderContext signature.
 #define WRAP_FRAME(fn) [](const RenderContext& ctx) { fn(ctx.frame, ctx.data); }
 
 // Metadata & execution descriptor for a screensaver

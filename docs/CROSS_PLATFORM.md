@@ -238,10 +238,23 @@ frames unchanged (or changed only within the documented tolerance).
    draw text with GDI call `FrameFromDC(memDC)` at the point where they start writing pixels.
 4. Golden frames unchanged, benchmark 44/44 PASS with 0 GDI leaks.
 
-### Step 3: Replace GDI shapes and text in renderers (Windows only)
-1. Implement `Canvas` primitives (§4.2) and `GdiTextRenderer` (§4.3) wrapping today's `GlyphAtlas`.
-2. Port the 15 text/GDI renderers one at a time. After each: golden frames must match.
-3. Remove every `#include <windows.h>` from `renderers/`. CI enforces it with a grep check.
+### Step 3: Replace GDI shapes and text in renderers (Windows only) — done
+1. Fonts are described by `FontSpec` (`utils/Font.h`), which maps one to one onto `CreateFont`
+   in `utils/FontGdi.cpp`. `MeasureFont`, `MeasureText`, `MeasureTextBlock` and
+   `GlyphAtlas::Build(FontSpec)` are the only text functions with a GDI backend; drawing
+   (`GlyphAtlas::Draw/DrawString`) is portable. `ScreenData::termFont` is the shared terminal font.
+2. All 44 renderers use `WRAP_FRAME`; `WRAP_LEGACY` is gone. No renderer calls GDI.
+3. Atlas text matches GDI's except where GDI blends a whole string at once. Five golden hashes
+   changed on purpose:
+   - DVD (7) and Sorting Legacy (33): ±1 rounding on a few hundred edge pixels.
+   - Blank (4): ±1 rounding, plus a ClearType fringe on 61 underscore pixels where neighbouring
+     glyphs overlap (the atlas keeps the brighter value).
+   - Donut (0): the golden harness never set the DC background to black, so the old opaque
+     `TextOut` drew white cells. The new frame matches what the real host shows.
+   - Scrolling Source Code (40): it displays the renderer sources, which changed.
+4. Still to do in Step 4: `framework.h` and `ScreenData.h` still pull in `windows.h`
+   (`HFONT`, back-buffer handles), so renderers do not compile without it yet. The CI grep
+   check for `windows.h` in `renderers/` comes with that split.
 
 ### Step 4: Portable services
 1. Settings store interface + registry backend (Windows behavior unchanged).

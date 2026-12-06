@@ -56,6 +56,14 @@ FontMetrics MeasureFont(const FontSpec& spec) {
     return m;
 }
 
+void MeasureText(const FontSpec& spec, const std::string& text, int& w, int& h) {
+    FontDC f(spec);
+    RECT calc = { 0, 0, 0, 0 };
+    DrawTextA(f.dc, text.c_str(), -1, &calc, DT_CALCRECT | DT_LEFT | DT_NOPREFIX);
+    w = calc.right - calc.left;
+    h = calc.bottom - calc.top;
+}
+
 void MeasureTextBlock(const FontSpec& spec, int cols, int rows, int& w, int& h) {
     std::string block;
     block.reserve(static_cast<size_t>(cols + 1) * rows);
@@ -80,11 +88,16 @@ void GlyphAtlas::Build(const FontSpec& spec, wchar_t first, int count) {
     TEXTMETRICW tm;
     GetTextMetricsW(dc, &tm);
     int maxW = 0;
+    advances.assign(count, 0);
     for (int g = 0; g < count; ++g) {
         wchar_t ch = static_cast<wchar_t>(first + g);
         SIZE sz;
-        if (GetTextExtentPoint32W(dc, &ch, 1, &sz) && sz.cx > maxW) maxW = sz.cx;
+        if (GetTextExtentPoint32W(dc, &ch, 1, &sz)) {
+            advances[g] = sz.cx;
+            if (sz.cx > maxW) maxW = sz.cx;
+        }
     }
+    firstChar = first;
 
     pad = tm.tmHeight / 4 + 1;
     cellW = maxW + tm.tmOverhang + pad * 2;

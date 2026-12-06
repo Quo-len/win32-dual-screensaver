@@ -2,6 +2,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
+#include "GlyphAtlas.h"
 #include "../settings/BlankSettings.h"
 #include <stdio.h>
 #include <string.h>
@@ -101,8 +102,10 @@ struct BlankState {
     int scene = -1;
     ULONGLONG sceneStartSec = 0;
     ULONGLONG shownSecond = 0;
-    RECT artRect = { 0, 0, 0, 0 };
+    IRect artRect;
     bool drawn = false;
+    GlyphAtlas atlas;
+    FontSpec atlasFont;
 };
 
 static std::string BuildSceneText(const BlankScene& scene, int frame, const char* msg) {
@@ -123,7 +126,9 @@ static std::string BuildSceneText(const BlankScene& scene, int frame, const char
 } // namespace
 
 // The text changes once a second, so every other frame leaves the screen untouched.
-void RenderBlank(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderBlank(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& s = data->GetCustomState<BlankState>(4);
 
     const ULONGLONG elapsedSec = (NowMs() - data->startTime) / 1000;
@@ -149,18 +154,10 @@ void RenderBlank(HDC memDC, ScreenData* data, int width, int height, const RECT&
     sprintf_s(msg, "< Away from PC for %02d hours, %02d minutes, %02d seconds >", hours, minutes, seconds);
     const std::string text = BuildSceneText(SCENES[s.scene], static_cast<int>(elapsedSec & 1), msg);
 
-    SelectObject(memDC, data->hFont);
-    SetTextColor(memDC, RGB(200, 200, 200));
-    SetBkMode(memDC, TRANSPARENT);
+    int artWidth = 0, artHeight = 0;
+    MeasureText(data->termFont, text, artWidth, artHeight);
 
-    const UINT format = DT_LEFT | DT_NOPREFIX;
-    RECT calcRect = { 0, 0, 0, 0 };
-    DrawTextA(memDC, text.c_str(), -1, &calcRect, DT_CALCRECT | format);
-
-    const int artWidth = calcRect.right - calcRect.left;
-    const int artHeight = calcRect.bottom - calcRect.top;
-
-    RECT drawRect;
+    IRect drawRect;
     if (SCENES[s.scene].centered) {
         drawRect.left = (width - artWidth) / 2;
     } else {
@@ -173,21 +170,35 @@ void RenderBlank(HDC memDC, ScreenData* data, int width, int height, const RECT&
     drawRect.bottom = drawRect.top + artHeight;
 
     // Glyphs can overhang their cell by a pixel or two.
-    RECT artRect = drawRect;
-    InflateRect(&artRect, 2, 2);
-    IntersectRect(&artRect, &artRect, &rect);
+    const IRect artRect = IntersectRects({ drawRect.left - 2, drawRect.top - 2, drawRect.right + 2, drawRect.bottom + 2 }, frame.Bounds());
 
     if (full) {
-        ClearFrame(FrameFromDC(memDC), ToIRect(rect));
+        ClearFrame(frame, frame.Bounds());
     } else {
-        RECT changed;
-        UnionRect(&changed, &s.artRect, &artRect);
-        ClearFrame(FrameFromDC(memDC), ToIRect(changed));
+        const IRect changed = UnionRects(s.artRect, artRect);
+        ClearFrame(frame, changed);
         data->MarkClean();
         data->MarkDirty(changed);
     }
 
-    DrawTextA(memDC, text.c_str(), -1, &drawRect, format);
+    if (s.atlasFont != data->termFont) {
+        s.atlas.Build(data->termFont, L' ', 95);
+        s.atlasFont = data->termFont;
+    }
+    // Like DrawText, the text is clipped to its rectangle.
+    const IRect clip = IntersectRects(drawRect, frame.Bounds());
+    if (!clip.Empty()) {
+        PixelCanvas canvas;
+        canvas.Begin(frame, clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top);
+        const int lineHeight = MeasureFont(data->termFont).height;
+        int y = drawRect.top - clip.top;
+        for (size_t start = 0; start <= text.size(); y += lineHeight) {
+            size_t end = text.find('\n', start);
+            if (end == std::string::npos) end = text.size();
+            s.atlas.DrawString(canvas, drawRect.left - clip.left, y, std::string_view(text).substr(start, end - start), 0xC8C8C8);
+            start = end + 1;
+        }
+    }
 
     s.artRect = artRect;
     s.shownSecond = elapsedSec;
@@ -199,7 +210,7 @@ REGISTER_SCREENSAVER(
     L"Blank",
     "blank",
     { "blank", "none" },
-    WRAP_LEGACY(RenderBlank),
+    WRAP_FRAME(RenderBlank),
     GetBlankSettings(),
     true
 );

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 enum class FontQuality : uint8_t { Default, Antialiased, ClearType };
 enum class FontFamily : uint8_t { FixedModern, Swiss };
@@ -39,6 +40,9 @@ struct FontMetrics {
 
 // Metrics of the font, cached per thread.
 FontMetrics MeasureFont(const FontSpec& spec);
+
+// Width and height of `text` with lines split at '\n', measured the way GDI's DrawText lays it out.
+void MeasureText(const FontSpec& spec, const std::string& text, int& w, int& h);
 
 // Width and height of a cols x rows block of spaces, measured the way GDI's DrawText lays out
 // rows joined with '\n'.

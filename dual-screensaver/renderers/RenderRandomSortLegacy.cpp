@@ -1,6 +1,8 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
+#include "GlyphAtlas.h"
 #include "Settings.h"
 #include "../settings/SortSettings.h"
 #include <vector>
@@ -19,6 +21,8 @@ struct SortStateLegacy {
     int sortWait = 0;
     int sortRed1 = -1, sortRed2 = -1;
     char sortAlgoName[32] = { 0 };
+    GlyphAtlas atlas;
+    FontSpec atlasFont;
     int sortSubState = 0;
     std::vector<int> sortStack;
     std::vector<int> sortOutput;
@@ -30,7 +34,9 @@ struct SortStateLegacy {
     long long sortSwaps = 0;
 };
 
-void RenderRandomSortLegacy(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderRandomSortLegacy(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<SortStateLegacy>(33);
     int numItems = g_SortItemCount;
     if (numItems < 10) numItems = 10;
@@ -308,15 +314,14 @@ void RenderRandomSortLegacy(HDC memDC, ScreenData* data, int width, int height, 
     double barWidthDouble = (double)width / numItems;
     int maxBarHeight = height - 150;
 
-    HBRUSH defaultBrush = CreateSolidBrush(RGB(200, 200, 200));
-    HBRUSH redBrush = CreateSolidBrush(RGB(255, 50, 50));
-    HBRUSH greenBrush = CreateSolidBrush(RGB(50, 220, 50));
+    PixelCanvas canvas;
+    canvas.Begin(frame, 0, 0, width, height);
 
     for (int i = 0; i < numItems; i++) {
-        HBRUSH brush = defaultBrush;
-        if (state.sortState == 1 && (i == state.sortRed1 || i == state.sortRed2)) brush = redBrush;
-        else if (state.sortState == 2 && i <= state.sortSweepIdx) brush = greenBrush;
-        else if (state.sortState == 3) brush = greenBrush;
+        uint32_t color = 0xC8C8C8;
+        if (state.sortState == 1 && (i == state.sortRed1 || i == state.sortRed2)) color = 0xFF3232;
+        else if (state.sortState == 2 && i <= state.sortSweepIdx) color = 0x32DC32;
+        else if (state.sortState == 3) color = 0x32DC32;
 
         int barH = (state.sortArray[i] * maxBarHeight) / numItems;
 
@@ -327,17 +332,13 @@ void RenderRandomSortLegacy(HDC memDC, ScreenData* data, int width, int height, 
             right -= 1;
         }
 
-        RECT r = { left, height - barH, right, height };
-        FillRect(memDC, &r, brush);
+        canvas.FillRect(left, height - barH, right - left, barH, color);
     }
 
-    DeleteObject(defaultBrush);
-    DeleteObject(redBrush);
-    DeleteObject(greenBrush);
-
-    SelectObject(memDC, data->hFont);
-    SetBkMode(memDC, TRANSPARENT);
-    SetTextColor(memDC, RGB(150, 150, 150));
+    if (state.atlasFont != data->termFont) {
+        state.atlas.Build(data->termFont, L' ', 95);
+        state.atlasFont = data->termFont;
+    }
 
     char txt[128];
     sprintf_s(txt, "Algorithm: %s | Status: %s | Swaps: %lld | Comparisons: %lld",
@@ -346,9 +347,8 @@ void RenderRandomSortLegacy(HDC memDC, ScreenData* data, int width, int height, 
         state.sortSwaps,
         state.sortComparisons);
 
-    TEXTMETRIC tm;
-    GetTextMetrics(memDC, &tm);
-    TextOutA(memDC, (width - (int)strlen(txt) * tm.tmAveCharWidth) / 2, 30, txt, (int)strlen(txt));
+    const FontMetrics fm = MeasureFont(data->termFont);
+    state.atlas.DrawString(canvas, (width - (int)strlen(txt) * fm.charWidth) / 2, 30, txt, 0x969696);
 }
 
 } // namespace RandomSortLegacy
@@ -359,6 +359,6 @@ REGISTER_SCREENSAVER(
     L"Sorting Algorithms (Legacy)",
     "sort-legacy",
     { "sort-legacy", "legacy-sort", "sort-old" },
-    WRAP_LEGACY(RandomSortLegacy::RenderRandomSortLegacy),
+    WRAP_FRAME(RandomSortLegacy::RenderRandomSortLegacy),
     GetSortSettings()
 );

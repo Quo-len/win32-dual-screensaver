@@ -129,6 +129,16 @@ void GlyphAtlas::DrawBlendClipped(PixelCanvas& canvas, int x, int y, int index, 
     }
 }
 
+int GlyphAtlas::DrawString(PixelCanvas& canvas, int x, int y, std::string_view text, uint32_t rgb) const {
+    for (const char c : text) {
+        const int index = static_cast<unsigned char>(c) - firstChar;
+        if (index < 0 || index >= glyphCount) continue;
+        Draw(canvas, x, y, index, rgb);
+        x += advances[index];
+    }
+    return x;
+}
+
 void CenteredTextBlock::Update(const FontSpec& font, const IRect& rect, int newCols, int newRows) {
     int newRectW = rect.right - rect.left;
     int newRectH = rect.bottom - rect.top;

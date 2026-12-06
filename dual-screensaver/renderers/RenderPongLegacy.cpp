@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "../settings/PongSettings.h"
 
@@ -15,7 +16,9 @@ struct PongLegacyState {
     float padRightY = 0.0f;
 };
 
-void RenderPongLegacy(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderPongLegacy(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<PongLegacyState>(32);
 
     int padWidth = max(5, width / 70);
@@ -54,23 +57,17 @@ void RenderPongLegacy(HDC memDC, ScreenData* data, int width, int height, const 
     if (state.padRightY < 0.0f) state.padRightY = 0.0f;
     if (state.padRightY > height - padHeight) state.padRightY = (float)(height - padHeight);
 
-    HBRUSH hBrush = CreateSolidBrush(RGB(255, 255, 255));
-
-    RECT rectLeft = { 0, (int)state.padLeftY, padWidth, (int)state.padLeftY + padHeight };
-    FillRect(memDC, &rectLeft, hBrush);
-
-    RECT rectRight = { width - padWidth, (int)state.padRightY, width, (int)state.padRightY + padHeight };
-    FillRect(memDC, &rectRight, hBrush);
-
-    RECT rectBall = { (int)state.ballX, (int)state.ballY, (int)state.ballX + ballSize, (int)state.ballY + ballSize };
-    FillRect(memDC, &rectBall, hBrush);
+    PixelCanvas canvas;
+    canvas.Begin(frame, 0, 0, width, height);
+    canvas.FillRect(0, (int)state.padLeftY, padWidth, padHeight, 0xFFFFFF);
+    canvas.FillRect(width - padWidth, (int)state.padRightY, padWidth, padHeight, 0xFFFFFF);
+    canvas.FillRect((int)state.ballX, (int)state.ballY, ballSize, ballSize, 0xFFFFFF);
 
     for (int i = 0; i < height; i += padHeight) {
-        RECT dash = { width / 2 - padWidth / 4, i + padHeight / 4, width / 2 + padWidth / 4, i + padHeight * 3 / 4 };
-        FillRect(memDC, &dash, hBrush);
+        const int x0 = width / 2 - padWidth / 4;
+        const int y0 = i + padHeight / 4;
+        canvas.FillRect(x0, y0, width / 2 + padWidth / 4 - x0, i + padHeight * 3 / 4 - y0, 0xFFFFFF);
     }
-
-    DeleteObject(hBrush);
 }
 
 } // namespace PongLegacy
@@ -81,6 +78,6 @@ REGISTER_SCREENSAVER(
     L"Pong (Legacy)",
     "pong-legacy",
     { "pong-legacy", "legacy-pong", "pong1972", "pong-old" },
-    WRAP_LEGACY(PongLegacy::RenderPongLegacy),
+    WRAP_FRAME(PongLegacy::RenderPongLegacy),
     GetPongSettings()
 );

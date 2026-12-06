@@ -1,8 +1,9 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
+#include "GlyphAtlas.h"
 #include "../settings/DvdSettings.h"
-#include <string.h>
 #include <cmath> // Added for fabsf, cosf, sinf
 #include "Random.h"
 
@@ -12,28 +13,33 @@ struct DvdState {
     float dx = 3.0f;
     float dy = 2.5f;
     int colorIndex = 0;
+    GlyphAtlas atlas;
+    FontSpec atlasFont;
 };
 
-void RenderDVD(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderDVD(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<DvdState>(7);
     const char* logoText = "DVD";
 
     int dvdFontSize = max(50, height / 6);
-    HFONT hDvdFont = CreateFontA(dvdFontSize, 0, 0, 0, FW_HEAVY, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-        DEFAULT_PITCH | FF_SWISS, "Impact");
+    FontSpec font;
+    font.height = dvdFontSize;
+    font.weight = 900;
+    font.quality = FontQuality::Antialiased;
+    font.family = FontFamily::Swiss;
+    font.face = "Impact";
+    if (state.atlasFont != font) {
+        state.atlas.Build(font, L'D', 'V' - 'D' + 1);
+        state.atlasFont = font;
+    }
+    const FontMetrics fm = MeasureFont(font);
 
-    HFONT hOldFont = (HFONT)SelectObject(memDC, hDvdFont);
+    int tw = 0;
+    for (const char* c = logoText; *c; ++c) tw += state.atlas.Advance(*c - 'D');
 
-    TEXTMETRICA tm;
-    GetTextMetricsA(memDC, &tm);
-
-    SIZE textSize;
-    GetTextExtentPoint32A(memDC, logoText, (int)strlen(logoText), &textSize);
-
-    int tw = textSize.cx;
-
-    int visualHeight = tm.tmAscent - tm.tmInternalLeading;
+    int visualHeight = fm.ascent - fm.internalLeading;
 
     if (state.x == 0 && state.y == 0) {
         state.x = (float)(Rand() % max(1, width - tw));
@@ -79,18 +85,14 @@ void RenderDVD(HDC memDC, ScreenData* data, int width, int height, const RECT& r
         state.colorIndex = (state.colorIndex + 1) % 6;
     }
 
-    COLORREF colors[6] = {
-        RGB(255,50,50), RGB(50,255,50), RGB(100,100,255),
-        RGB(255,255,50), RGB(255,50,255), RGB(50,255,255)
+    static constexpr uint32_t COLORS[6] = {
+        0xFF3232, 0x32FF32, 0x6464FF,
+        0xFFFF32, 0xFF32FF, 0x32FFFF
     };
 
-    SetBkMode(memDC, TRANSPARENT);
-    SetTextColor(memDC, colors[state.colorIndex]);
-
-    TextOutA(memDC, (int)state.x, (int)state.y - tm.tmInternalLeading, logoText, (int)strlen(logoText));
-
-    SelectObject(memDC, hOldFont);
-    DeleteObject(hDvdFont);
+    PixelCanvas canvas;
+    canvas.Begin(frame, 0, 0, width, height);
+    state.atlas.DrawString(canvas, (int)state.x, (int)state.y - fm.internalLeading, logoText, COLORS[state.colorIndex]);
 }
 
 REGISTER_SCREENSAVER(
@@ -98,6 +100,6 @@ REGISTER_SCREENSAVER(
     L"Bouncing DVD Logo",
     "dvd",
     { "dvd" },
-    WRAP_LEGACY(RenderDVD),
+    WRAP_FRAME(RenderDVD),
     GetDvdSettings()
 );

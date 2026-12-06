@@ -1,6 +1,7 @@
 #pragma once
 #include "PixelCanvas.h"
 #include "Font.h"
+#include <string_view>
 #include <vector>
 #include <cstdint>
 
@@ -15,6 +16,13 @@ public:
     // over a black background. Overlapping glyphs keep the brighter value per channel.
     void Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const;
 
+    // Draws the characters of `text` left to right from (x, y) like TextOut over black, each
+    // moved on by its advance width. Characters outside the atlas are skipped. Returns the end x.
+    int DrawString(PixelCanvas& canvas, int x, int y, std::string_view text, uint32_t rgb) const;
+
+    // Advance width of glyph `index`.
+    int Advance(int index) const { return index >= 0 && index < glyphCount ? advances[index] : 0; }
+
     // Alpha-blends glyph `index` over arbitrary existing background pixels in `canvas`.
     void DrawBlend(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const;
 
@@ -28,7 +36,9 @@ private:
 
     std::vector<uint32_t> coverage;
     std::vector<Bounds> bounds;
+    std::vector<int> advances;
     int glyphCount = 0;
+    int firstChar = 0;
     int cellW = 0;
     int cellH = 0;
     int pad = 0;
