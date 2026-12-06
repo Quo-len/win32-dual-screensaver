@@ -1,5 +1,5 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
@@ -52,7 +52,7 @@ struct RubikState {
     float phaseLeft = 1.5f;
     float yaw = -0.6f;
     float clock = 0.0f;
-    ULONGLONG lastTick = 0;
+    uint64_t lastTick = 0;
 
     PixelCanvas canvas;
     GlyphAtlas atlas;
@@ -251,7 +251,7 @@ void RenderRubik(const Frame& frame, ScreenData* data) {
     if (width <= 0 || height <= 0) return;
     auto& s = data->GetCustomState<RubikState>(RUBIK_ID);
 
-    const ULONGLONG now = NowMs();
+    const uint64_t now = NowMs();
     const float dt = s.lastTick ? (std::min)(0.2f, (now - s.lastTick) / 1000.0f) : 0.0f;
     s.lastTick = now;
     s.clock += dt;

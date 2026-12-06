@@ -2,7 +2,7 @@
 #include "dual-screensaver.h"
 #include "ConfigUI.h"
 #include "Settings.h"
-#include "ScreenData.h"
+#include "HostScreen.h"
 #include "Benchmark.h"
 #include "utils/SystemMetrics.h"
 #include "utils/PixelCanvas.h"
@@ -67,7 +67,7 @@ static void ReconcileMonitorWindows()
 	const size_t shared = (std::min)(g_MonitorWindows.size(), monitors.size());
 	for (size_t i = 0; i < shared; ++i) {
 		HWND hwnd = g_MonitorWindows[i];
-		ScreenData* sd = (ScreenData*)GetWindowLongPtr(hwnd, GWLP_USERDATA);
+		HostScreen* sd = (HostScreen*)GetWindowLongPtr(hwnd, GWLP_USERDATA);
 		if (sd) sd->isPrimary = monitors[i].isPrimary;
 		const RECT& r = monitors[i].rect;
 		SetWindowPos(hwnd, HWND_TOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top,
@@ -354,7 +354,7 @@ BOOL CALLBACK MonitorEnumProc(HMONITOR hMonitor, HDC hdcMonitor, LPRECT lprcMoni
 }
 
 
-static void DrawDebugHUD(HDC hdc, ScreenData* data, int width, int height, int mode)
+static void DrawDebugHUD(HDC hdc, HostScreen* data, int width, int height, int mode)
 {
 	int boxW = 310;
 	int boxH = 158;
@@ -435,7 +435,7 @@ static void DrawDebugHUD(HDC hdc, ScreenData* data, int width, int height, int m
 
 struct FrameJob {
 	HWND hwnd = NULL;
-	ScreenData* data = nullptr;
+	HostScreen* data = nullptr;
 	const ScreensaverDef* def = nullptr;
 	int mode = 0;
 	RECT rect = { 0, 0, 0, 0 };
@@ -445,7 +445,7 @@ struct FrameJob {
 // Main thread: makes sure the window has a back buffer of the right size and fills in the job.
 static bool PrepareFrame(HWND hwnd, FrameJob& job)
 {
-	ScreenData* data = (ScreenData*)GetWindowLongPtr(hwnd, GWLP_USERDATA);
+	HostScreen* data = (HostScreen*)GetWindowLongPtr(hwnd, GWLP_USERDATA);
 	if (!data) return false;
 
 	RECT rect;
@@ -476,10 +476,10 @@ static bool PrepareFrame(HWND hwnd, FrameJob& job)
 	return true;
 }
 
-// Any thread: renders one frame into the window's back buffer. Touches only the job's ScreenData.
+// Any thread: renders one frame into the window's back buffer. Touches only the job's HostScreen.
 static void RenderFrame(const FrameJob& job)
 {
-	ScreenData* data = job.data;
+	HostScreen* data = job.data;
 	HDC memDC = data->backDC;
 	const int width = job.rect.right - job.rect.left;
 	const int height = job.rect.bottom - job.rect.top;
@@ -493,11 +493,9 @@ static void RenderFrame(const FrameJob& job)
 	SetBkColor(memDC, RGB(0, 0, 0));
 
 	RenderContext ctx;
-	ctx.hdc = memDC;
 	ctx.data = data;
 	ctx.width = width;
 	ctx.height = height;
-	ctx.rect = job.rect;
 	ctx.frame = frame;
 
 	if (data->cachedCharWidth > 0 && data->cachedCharHeight > 0) {
@@ -550,7 +548,7 @@ static void RenderFrame(const FrameJob& job)
 // Main thread: draws the HUD and asks Windows to repaint the parts of the window that changed.
 static void FinishFrame(const FrameJob& job)
 {
-	ScreenData* data = job.data;
+	HostScreen* data = job.data;
 	if (data->fullRedraw) data->dirtyAll = true;
 	data->fullRedraw = false;
 
@@ -565,7 +563,10 @@ static void FinishFrame(const FrameJob& job)
 	if (data->dirtyAll) {
 		InvalidateRect(job.hwnd, NULL, FALSE);
 	} else {
-		for (const RECT& r : data->dirtyRects) InvalidateRect(job.hwnd, &r, FALSE);
+		for (const IRect& d : data->dirtyRects) {
+			const RECT r = ToRECT(d);
+			InvalidateRect(job.hwnd, &r, FALSE);
+		}
 	}
 }
 
@@ -613,7 +614,7 @@ static void RenderFrames(const std::vector<HWND>& windows)
 }
 
 // Copies the invalid parts of the window from its back buffer.
-static void PresentWindow(HWND hWnd, ScreenData* data)
+static void PresentWindow(HWND hWnd, HostScreen* data)
 {
 	HRGN updateRgn = CreateRectRgn(0, 0, 0, 0);
 	const int rgnKind = updateRgn ? GetUpdateRgn(hWnd, updateRgn, FALSE) : ERROR;
@@ -650,14 +651,14 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 	static POINT initialMousePos;
 	static bool mouseInitialized = false;
 
-	ScreenData* data = (ScreenData*)GetWindowLongPtr(hWnd, GWLP_USERDATA);
+	HostScreen* data = (HostScreen*)GetWindowLongPtr(hWnd, GWLP_USERDATA);
 
 	switch (message)
 	{
 	case WM_NCCREATE:
 	{
 		CREATESTRUCT* cs = (CREATESTRUCT*)lParam;
-		ScreenData* newData = new ScreenData();
+		HostScreen* newData = new HostScreen();
 		newData->isPrimary = (bool)cs->lpCreateParams;
 		newData->isPreview = (cs->style & WS_CHILD) != 0;
 		SetWindowLongPtr(hWnd, GWLP_USERDATA, (LONG_PTR)newData);

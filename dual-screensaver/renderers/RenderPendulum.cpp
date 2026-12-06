@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -27,8 +26,8 @@ struct PendulumState {
     std::vector<Pendulum> pendulums;
     TrailBuffer trail;
     double simAccum = 0.0;
-    ULONGLONG lastTick = 0;
-    ULONGLONG startTick = 0;
+    uint64_t lastTick = 0;
+    uint64_t startTick = 0;
     int count = 0;
     int theme = -1;
     float spread = 0.0f;
@@ -190,9 +189,9 @@ void RenderPendulum(const Frame& frame, ScreenData* data) {
     const float cy = height * 0.36f;
 
     const bool resized = s.trail.Resize(width, height, fade);
-    const ULONGLONG now = NowMs();
+    const uint64_t now = NowMs();
     if (resized || s.pendulums.empty() || s.count != std::clamp(g_PendulumCount, 2, 60) || s.theme != g_PendulumTheme ||
-        s.spread != g_PendulumSpread || now - s.startTick >= static_cast<ULONGLONG>(std::clamp(g_PendulumRestart, 10, 300)) * 1000) {
+        s.spread != g_PendulumSpread || now - s.startTick >= static_cast<uint64_t>(std::clamp(g_PendulumRestart, 10, 300)) * 1000) {
         Restart(s, cx, cy, arm);
         s.lastTick = now;
     }

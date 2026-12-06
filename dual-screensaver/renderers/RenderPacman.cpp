@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -1330,10 +1329,10 @@ static void RenderPacmanBoard(PacmanState& s) {
     PacDrawText(s, s.virtualW - 54, 6, "2UP", PAC_COL_WHITE);
 
     char scoreBuf[16];
-    sprintf_s(scoreBuf, "%05d", s.score);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%05d", s.score);
     PacDrawText(s, 24, 15, scoreBuf, PAC_COL_WHITE);
 
-    sprintf_s(scoreBuf, "%05d", s.highScore);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%05d", s.highScore);
     PacDrawText(s, s.virtualW / 2 - 15, 15, scoreBuf, PAC_COL_WHITE);
 
     // 3. Pellets and Power Pellets
@@ -1401,7 +1400,7 @@ static void RenderPacmanBoard(PacmanState& s) {
     // 7. Score Popup (e.g. 200, 400, 800)
     if (s.popupTimer > 0) {
         char popBuf[16];
-        sprintf_s(popBuf, "%d", s.popupScore);
+        snprintf(popBuf, sizeof(popBuf), "%d", s.popupScore);
         PacDrawText(s, (int)s.popupX - 6, (int)s.popupY - 2, popBuf, PAC_COL_CYAN);
     }
 

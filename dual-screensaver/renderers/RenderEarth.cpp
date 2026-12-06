@@ -1,5 +1,6 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <algorithm>
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "Settings.h"
@@ -33,7 +34,7 @@ void RenderEarth(const Frame& frame, ScreenData* data) {
     std::vector<char>& b = state.b;
     b.assign(W * H, ' ');
 
-    float R_x = min(W / 2.0f, H * 1.0f) * 0.9f;
+    float R_x = (std::min)(W / 2.0f, H * 1.0f) * 0.9f;
     float R_y = R_x * 0.5f;
 
     const char* earth_map[34] = {

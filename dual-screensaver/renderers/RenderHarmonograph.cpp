@@ -12,8 +12,8 @@
 //  • Additive glow accumulates; buffer fades at 1 unit/frame
 //  • Re-randomises every 50 s with a fresh random parameter set
 
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include <math.h>
@@ -137,7 +137,7 @@ struct HarmonographState {
     double harmoT = 0.0;
     double harmoGlobalT = 0.0;
     double harmoColorT = 0.0;
-    DWORD harmoLastTick = 0;
+    uint32_t harmoLastTick = 0;
     bool harmoInitialized = false;
     TrailBuffer trail;
 };
@@ -187,7 +187,7 @@ void RenderHarmonograph(const Frame& frame, ScreenData* data) {
     // -------------------------------------------------------------------
     // Delta time
     // -------------------------------------------------------------------
-    DWORD  now  = NowMs32();
+    uint32_t  now  = NowMs32();
     double dtMs = (double)(int)(now - state.harmoLastTick);
     state.harmoLastTick = now;
     if (dtMs < 0.0)   dtMs = 0.0;

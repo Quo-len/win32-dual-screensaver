@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -1074,7 +1073,7 @@ static void RenderVectorFrame(AsteroidsState& s) {
     for (const auto& fs : s.floatingScores) {
         char sBuf[16];
         if (fs.score > 0) {
-            sprintf_s(sBuf, "+%d", fs.score);
+            snprintf(sBuf, sizeof(sBuf), "+%d", fs.score);
             DrawText(s, (int)fs.x - 8, (int)fs.y, sBuf, fs.color);
         } else if (fs.score == -1) {
             DrawText(s, (int)fs.x - 26, (int)fs.y, "SHIP LOST", fs.color);
@@ -1084,19 +1083,19 @@ static void RenderVectorFrame(AsteroidsState& s) {
     // 10. Authentic 1979 Vector Arcade HUD
     // Top Left: Live Score
     char scoreBuf[32];
-    sprintf_s(scoreBuf, "SCORE: %06d", s.score);
+    snprintf(scoreBuf, sizeof(scoreBuf), "SCORE: %06d", s.score);
     DrawText(s, 14, 6, scoreBuf, COL_VECTOR_CORE);
 
     // Top Center: High Score
     int midX = s.virtualW / 2;
     char highBuf[32];
-    sprintf_s(highBuf, "HIGH: %06d", s.highScore);
+    snprintf(highBuf, sizeof(highBuf), "HIGH: %06d", s.highScore);
     int hw = (int)strlen(highBuf) * 6;
     DrawText(s, midX - hw / 2, 6, highBuf, COL_GOLD);
 
     // Top Right: Wave Number & Health Icons (Only mini vector ship icons, no text counter)
     char waveBuf[32];
-    sprintf_s(waveBuf, "WAVE: %02d", s.wave);
+    snprintf(waveBuf, sizeof(waveBuf), "WAVE: %02d", s.wave);
     int ww = (int)strlen(waveBuf) * 6;
 
     int maxSlots = (std::max)(3, s.lives);

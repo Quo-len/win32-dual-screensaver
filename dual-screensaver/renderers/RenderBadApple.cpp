@@ -1,14 +1,15 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include "../settings/BadAppleSettings.h"
 #include "ColorTheme.h"
-#include "resource.h"
+#include "Assets.h"
 #include <cstring>
 #include <vector>
 #include <string>
+#include <filesystem>
 #include <fstream>
 #include <algorithm>
 #include "Clock.h"
@@ -16,7 +17,7 @@
 struct BadAppleState {
     bool loaded = false;
     bool loadAttempted = false;
-    DWORD startTime = 0;
+    uint32_t startTime = 0;
     int totalFrames = 0;
     int width = 0;
     int height = 0;
@@ -52,16 +53,6 @@ static const char ASCII_RAMP[16] = {
     ' ', ' ', '.', ':', '-', '=', '+', '*',
     'o', 'a', '#', '%', '&', '8', '$', '@'
 };
-
-static std::wstring GetModuleDir() {
-    wchar_t path[MAX_PATH] = { 0 };
-    GetModuleFileNameW(NULL, path, MAX_PATH);
-    wchar_t* lastSlash = wcsrchr(path, L'\\');
-    if (lastSlash) {
-        *lastSlash = L'\0';
-    }
-    return std::wstring(path);
-}
 
 static bool TryLoadBapData(const uint8_t* pData, size_t dataSize, BadAppleState& state) {
     if (dataSize < sizeof(BapHeader)) {
@@ -106,22 +97,7 @@ static bool TryLoadBapData(const uint8_t* pData, size_t dataSize, BadAppleState&
     return true;
 }
 
-static bool TryLoadFromResource(BadAppleState& state) {
-    HMODULE hMod = GetModuleHandle(NULL);
-    HRSRC hRes = FindResource(hMod, MAKEINTRESOURCE(IDR_BAD_APPLE_BIN), RT_RCDATA);
-    if (!hRes) return false;
-
-    HGLOBAL hMem = LoadResource(hMod, hRes);
-    if (!hMem) return false;
-
-    DWORD resSize = SizeofResource(hMod, hRes);
-    const void* pData = LockResource(hMem);
-    if (!pData || resSize == 0) return false;
-
-    return TryLoadBapData(reinterpret_cast<const uint8_t*>(pData), (size_t)resSize, state);
-}
-
-static bool TryLoadBapFile(const std::wstring& filePath, BadAppleState& state) {
+static bool TryLoadBapFile(const std::filesystem::path& filePath, BadAppleState& state) {
     std::ifstream file(filePath, std::ios::binary | std::ios::ate);
     if (!file.is_open()) {
         return false;
@@ -144,30 +120,30 @@ static void LoadBadAppleData(BadAppleState& state) {
     state.loadAttempted = true;
 
     // 1. Check if external bad_apple.bin exists right next to the executable (allows custom video overrides)
-    std::wstring modDir = GetModuleDir();
-    std::wstring directPath = modDir + L"\\bad_apple.bin";
-    if (TryLoadBapFile(directPath, state)) {
+    const std::filesystem::path modDir = ExecutableDir();
+    if (TryLoadBapFile(modDir / "bad_apple.bin", state)) {
         return;
     }
 
-    // 2. Load embedded resource directly inside .exe (fully self-contained screensaver)
-    if (TryLoadFromResource(state)) {
+    // 2. Load the copy built into the executable (fully self-contained screensaver)
+    const AssetView embedded = BadAppleAsset();
+    if (embedded.data && TryLoadBapData(embedded.data, embedded.size, state)) {
         return;
     }
 
     // 3. Fallback to developer script paths
-    std::vector<std::wstring> searchCandidates = {
-        modDir + L"\\assets\\bad_apple.bin",
-        modDir + L"\\..\\assets\\bad_apple.bin",
-        modDir + L"\\..\\..\\assets\\bad_apple.bin",
-        modDir + L"\\..\\bad_apple.bin",
-        modDir + L"\\..\\..\\bad_apple.bin",
-        modDir + L"\\..\\..\\scripts\\bad_apple.bin",
-        modDir + L"\\scripts\\bad_apple.bin",
-        L"assets\\bad_apple.bin",
-        L"bad_apple.bin",
-        L"scripts\\bad_apple.bin",
-        L"..\\scripts\\bad_apple.bin"
+    const std::filesystem::path searchCandidates[] = {
+        modDir / "assets" / "bad_apple.bin",
+        modDir / ".." / "assets" / "bad_apple.bin",
+        modDir / ".." / ".." / "assets" / "bad_apple.bin",
+        modDir / ".." / "bad_apple.bin",
+        modDir / ".." / ".." / "bad_apple.bin",
+        modDir / ".." / ".." / "scripts" / "bad_apple.bin",
+        modDir / "scripts" / "bad_apple.bin",
+        std::filesystem::path("assets") / "bad_apple.bin",
+        std::filesystem::path("bad_apple.bin"),
+        std::filesystem::path("scripts") / "bad_apple.bin",
+        std::filesystem::path("..") / "scripts" / "bad_apple.bin",
     };
 
     for (const auto& candidate : searchCandidates) {
@@ -221,11 +197,11 @@ void RenderBadApple(const Frame& frame, ScreenData* data) {
     if (cols <= 0 || rows <= 0 || state.totalFrames <= 0) return;
 
     // Advance frame based on elapsed time and framerate (seamless looping)
-    DWORD now = NowMs32();
+    uint32_t now = NowMs32();
     if (state.startTime == 0) {
         state.startTime = now;
     }
-    DWORD elapsed = now - state.startTime;
+    uint32_t elapsed = now - state.startTime;
     int frameIdx = (int)(((uint64_t)elapsed * (uint64_t)state.fps) / 1000ULL) % state.totalFrames;
 
     // Decode RLE frame

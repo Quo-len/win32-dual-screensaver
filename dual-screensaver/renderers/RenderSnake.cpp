@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -142,7 +141,7 @@ struct SnakeState {
     uint64_t timeAccumulator = 0;
 
     // Snake Body & AI
-    std::vector<POINT> body;
+    std::vector<IPoint> body;
     std::vector<int> cycle;
     std::vector<uint8_t> occupied;
 
@@ -150,7 +149,7 @@ struct SnakeState {
     std::vector<int> foodPulses;
 
     // Food State
-    POINT food = { 0, 0 };
+    IPoint food = { 0, 0 };
     int foodType = 0;  // 0: Red Apple, 1: Golden Apple, 2: Pac-Man Cherry
     int foodScore = 100;
     int bonusTimer = 0;
@@ -750,7 +749,7 @@ static void ResetSnakeGame(SnakeState& s, int cols, int rows) {
 
     // Initial snake body of length 4
     s.body.clear();
-    POINT cellsByCycle[4];
+    IPoint cellsByCycle[4];
     for (int y = 0; y < s.rows; ++y) {
         for (int x = 0; x < s.cols; ++x) {
             int c = s.cycle[y * s.cols + x];
@@ -773,9 +772,9 @@ static void ResetSnakeGame(SnakeState& s, int cols, int rows) {
 }
 
 // AI Decision: Hamiltonian path with safe shortcuts
-static POINT ChooseNextMove(const SnakeState& s) {
-    const POINT& head = s.body.front();
-    const POINT& tail = s.body.back();
+static IPoint ChooseNextMove(const SnakeState& s) {
+    const IPoint& head = s.body.front();
+    const IPoint& tail = s.body.back();
     int N = s.totalCells;
 
     auto cycleDist = [N](int fromIdx, int toIdx) {
@@ -793,7 +792,7 @@ static POINT ChooseNextMove(const SnakeState& s) {
     static const int DY[4] = { 0, 1, 0, -1 };
 
     struct Candidate {
-        POINT pt;
+        IPoint pt;
         int cycle;
         int distH;
         int distF;
@@ -893,7 +892,7 @@ static void UpdateSnake(SnakeState& s) {
     }
 
     // Step AI movement
-    POINT nextHead = ChooseNextMove(s);
+    IPoint nextHead = ChooseNextMove(s);
     if (nextHead.x != s.body.front().x || nextHead.y != s.body.front().y) {
         s.stuckFrames = 0;
         bool ateFood = (nextHead.x == s.food.x && nextHead.y == s.food.y);
@@ -931,7 +930,7 @@ static void UpdateSnake(SnakeState& s) {
 
             SpawnFood(s);
         } else {
-            POINT oldTail = s.body.back();
+            IPoint oldTail = s.body.back();
             s.occupied[oldTail.y * s.cols + oldTail.x] = 0;
             s.body.pop_back();
         }
@@ -988,7 +987,7 @@ static void RenderArcadeFrame(SnakeState& s) {
     bool isGoldShimmer = s.isWon;
 
     for (size_t i = 0; i < bodyLen; ++i) {
-        const POINT& curr = s.body[i];
+        const IPoint& curr = s.body[i];
         int px = s.playLeft + curr.x * 8;
         int py = s.playTop + curr.y * 8;
 
@@ -1023,7 +1022,7 @@ static void RenderArcadeFrame(SnakeState& s) {
 
         } else if (i == bodyLen - 1) {
             // Tail
-            const POINT& prev = s.body[i - 1];
+            const IPoint& prev = s.body[i - 1];
             int dx = prev.x - curr.x;
             int dy = prev.y - curr.y;
             int dir = 0;
@@ -1037,8 +1036,8 @@ static void RenderArcadeFrame(SnakeState& s) {
 
         } else {
             // Body Segment
-            const POINT& prev = s.body[i - 1];
-            const POINT& next = s.body[i + 1];
+            const IPoint& prev = s.body[i - 1];
+            const IPoint& next = s.body[i + 1];
             int dx1 = prev.x - curr.x;
             int dy1 = prev.y - curr.y;
             int dx2 = next.x - curr.x;
@@ -1072,7 +1071,7 @@ static void RenderArcadeFrame(SnakeState& s) {
     // 6. Render Floating Score Popups (+100, +300, +500)
     for (const auto& pop : s.popups) {
         char buf[16];
-        sprintf_s(buf, "+%d", pop.score);
+        snprintf(buf, sizeof(buf), "+%d", pop.score);
         DrawText(s, (int)pop.x, (int)pop.y, buf, pop.color);
     }
 
@@ -1080,18 +1079,18 @@ static void RenderArcadeFrame(SnakeState& s) {
     DrawText(s, s.playLeft, 4, "SCORE", COL_WHITE);
 
     char scoreBuf[16];
-    sprintf_s(scoreBuf, "%06d", s.score);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%06d", s.score);
     DrawText(s, s.playLeft, 13, scoreBuf, COL_WHITE);
 
     int midX = s.virtualW / 2;
     DrawText(s, midX - 27, 4, "HIGH SCORE", COL_CYAN);
     char highBuf[16];
-    sprintf_s(highBuf, "%06d", s.highScore);
+    snprintf(highBuf, sizeof(highBuf), "%06d", s.highScore);
     DrawText(s, midX - 18, 13, highBuf, COL_GOLD);
 
     DrawText(s, s.virtualW - s.playLeft - 36, 4, "LENGTH", COL_GRAY_LIGHT);
     char lenBuf[16];
-    sprintf_s(lenBuf, "%d/%d", (int)s.body.size(), s.totalCells);
+    snprintf(lenBuf, sizeof(lenBuf), "%d/%d", (int)s.body.size(), s.totalCells);
     int lenW = (int)strlen(lenBuf) * 6;
     DrawText(s, s.virtualW - s.playLeft - lenW, 13, lenBuf, COL_GREEN_LIME);
 
@@ -1104,7 +1103,7 @@ static void RenderArcadeFrame(SnakeState& s) {
 }
 
 // ============================================================================
-// MAIN SCREENSAVER ENTRY POINT
+// MAIN SCREENSAVER ENTRY IPoint
 // ============================================================================
 
 void RenderSnake(const Frame& frame, ScreenData* data) {

@@ -1,5 +1,6 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <algorithm>
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
@@ -23,7 +24,7 @@ void RenderDVD(const Frame& frame, ScreenData* data) {
     auto& state = data->GetCustomState<DvdState>(7);
     const char* logoText = "DVD";
 
-    int dvdFontSize = max(50, height / 6);
+    int dvdFontSize = (std::max)(50, height / 6);
     FontSpec font;
     font.height = dvdFontSize;
     font.weight = 900;
@@ -42,8 +43,8 @@ void RenderDVD(const Frame& frame, ScreenData* data) {
     int visualHeight = fm.ascent - fm.internalLeading;
 
     if (state.x == 0 && state.y == 0) {
-        state.x = (float)(Rand() % max(1, width - tw));
-        state.y = (float)(Rand() % max(1, height - visualHeight));
+        state.x = (float)(Rand() % (std::max)(1, width - tw));
+        state.y = (float)(Rand() % (std::max)(1, height - visualHeight));
         
         // Ensure angle is not perfectly horizontal or vertical 
         int angleDegree = 0;

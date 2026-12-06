@@ -1,8 +1,7 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "Settings.h"
-#include "Resource.h"
+#include "Assets.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include "ColorTheme.h"
@@ -22,7 +21,7 @@ namespace {
 constexpr int SOURCE_ID = 40;
 constexpr int GUTTER_COLS = 5;
 
-// Renderer sources embedded as RCDATA, in resource-id order from IDR_SOURCE_0.
+// Renderer sources built into the executable, in the order RendererSourceAsset numbers them.
 static const char* const SOURCE_NAMES[] = {
     "RenderASCIIQuarium.cpp", "RenderArkanoid.cpp", "RenderAsteroids.cpp", "RenderBadApple.cpp",
     "RenderBlank.cpp", "RenderBonsai.cpp", "RenderBriansBrain.cpp", "RenderClifford.cpp", "RenderClock.cpp",
@@ -74,7 +73,7 @@ static bool IsKeyword(const std::string& w) {
 static bool IsType(const std::string& w) {
     static const char* const TY[] = {
         "void", "bool", "char", "int", "float", "double", "long", "short", "unsigned", "size_t", "uint8_t",
-        "uint16_t", "uint32_t", "uint64_t", "int64_t", "HDC", "RECT", "DWORD", "ULONGLONG", "std", "vector", "string"
+        "uint16_t", "uint32_t", "uint64_t", "int64_t", "HDC", "RECT", "uint32_t", "uint64_t", "std", "vector", "string"
     };
     for (const char* t : TY) if (w == t) return true;
     return false;
@@ -137,17 +136,14 @@ static void ColorLine(const std::string& s, bool& inComment, const Palette& p, s
 
 // Embedded file as plain printable ASCII: no CRs, tabs as four spaces, anything else as '?'.
 static std::string LoadSource(int index) {
-    HMODULE mod = GetModuleHandle(NULL);
-    HRSRC res = FindResource(mod, MAKEINTRESOURCE(IDR_SOURCE_0 + index), RT_RCDATA);
-    if (!res) return {};
-    HGLOBAL mem = LoadResource(mod, res);
-    const char* bytes = mem ? static_cast<const char*>(LockResource(mem)) : nullptr;
-    const DWORD size = SizeofResource(mod, res);
+    const AssetView asset = RendererSourceAsset(index);
+    const char* bytes = reinterpret_cast<const char*>(asset.data);
+    const size_t size = asset.size;
     if (!bytes || size == 0) return {};
 
     std::string out;
     out.reserve(size);
-    for (DWORD i = 0; i < size; ++i) {
+    for (size_t i = 0; i < size; ++i) {
         const unsigned char c = static_cast<unsigned char>(bytes[i]);
         if (c == '\r') continue;
         if (c == '\t') out += "    ";
@@ -175,7 +171,7 @@ struct SourceState {
     double pauseLeft = 0.0;
     double typoLeft = 0.0;
     bool typoPending = false;
-    ULONGLONG lastTick = 0;
+    uint64_t lastTick = 0;
 
     GlyphAtlas atlas;
     int fontPx = 0;
@@ -283,7 +279,7 @@ static void DrawLine(SourceState& s, int row, const SourceLine& line, bool curre
     int col = 0;
     if (g_SourceLineNumbers) {
         char num[16];
-        const int n = sprintf_s(num, "%4d", line.number);
+        const int n = snprintf(num, sizeof(num), "%4d", line.number);
         DrawChars(s, 0, row, num, static_cast<size_t>(n), current ? pal.header : pal.gutter);
         col = GUTTER_COLS;
     }
@@ -333,7 +329,7 @@ void RenderSource(const Frame& frame, ScreenData* data) {
     }
 
     const Palette pal = MakePalette();
-    const ULONGLONG now = NowMs();
+    const uint64_t now = NowMs();
     const double dt = std::clamp(static_cast<double>(now - s.lastTick) / 1000.0, 0.0, 0.2);
     s.lastTick = now;
     Type(s, dt, pal);
@@ -353,7 +349,7 @@ void RenderSource(const Frame& frame, ScreenData* data) {
         s.canvas.FillRect(0, 0, width, s.charH, 0x1E1E28);
         if (s.fileIndex >= 0) {
             char tab[64];
-            const int n = sprintf_s(tab, " * %s ", SOURCE_NAMES[s.fileIndex]);
+            const int n = snprintf(tab, sizeof(tab), " * %s ", SOURCE_NAMES[s.fileIndex]);
             s.canvas.FillRect(0, 0, n * s.charW, s.charH, 0x2D2D3C);
             s.canvas.FillRect(0, s.charH - 2, n * s.charW, 2, pal.keyword);
             DrawChars(s, 0, 0, tab, static_cast<size_t>(n), pal.header);

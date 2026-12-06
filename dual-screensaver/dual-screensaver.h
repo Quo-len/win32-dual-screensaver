@@ -4,11 +4,10 @@
 #include <windows.h>
 
 struct ScreenData;
-using RenderFn = void(*)(HDC, ScreenData*, int, int, const RECT&);
 
 #include "ScreensaverRegistry.h"
 
-extern const WCHAR* g_modeNames[];
+extern const wchar_t* g_modeNames[];
 extern int g_numScreensavers;
 
 extern int g_TextSize;

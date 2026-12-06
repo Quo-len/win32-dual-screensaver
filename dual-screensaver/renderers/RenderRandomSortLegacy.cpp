@@ -1,5 +1,5 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <cstdio>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
@@ -56,15 +56,15 @@ void RenderRandomSortLegacy(const Frame& frame, ScreenData* data) {
         state.sortSubState = 0; state.sortStack.clear(); state.sortOutput.clear();
         state.sortComparisons = 0; state.sortSwaps = 0;
 
-        if (state.sortAlgo == 0) strcpy_s(state.sortAlgoName, "Bubble Sort");
-        else if (state.sortAlgo == 1) { strcpy_s(state.sortAlgoName, "Selection Sort"); state.sortJ = 1; }
-        else if (state.sortAlgo == 2) { strcpy_s(state.sortAlgoName, "Insertion Sort"); state.sortI = 1; state.sortJ = 1; }
-        else if (state.sortAlgo == 3) { strcpy_s(state.sortAlgoName, "Odd-Even Sort"); }
-        else if (state.sortAlgo == 4) { strcpy_s(state.sortAlgoName, "Shell Sort"); state.sortGap = numItems / 2; state.sortI = state.sortGap; state.sortJ = state.sortGap; }
-        else if (state.sortAlgo == 5) { strcpy_s(state.sortAlgoName, "Quick Sort"); state.sortStack.push_back(0); state.sortStack.push_back(numItems - 1); }
-        else if (state.sortAlgo == 6) { strcpy_s(state.sortAlgoName, "Merge Sort (In-Place)"); state.sortCurrSize = 1; state.sortLeftStart = 0; }
-        else if (state.sortAlgo == 7) { strcpy_s(state.sortAlgoName, "Heap Sort"); state.sortI = numItems / 2 - 1; }
-        else if (state.sortAlgo == 8) { strcpy_s(state.sortAlgoName, "Radix Sort (LSD)"); state.sortExp = 1; state.sortMin = numItems; }
+        if (state.sortAlgo == 0) snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Bubble Sort");
+        else if (state.sortAlgo == 1) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Selection Sort"); state.sortJ = 1; }
+        else if (state.sortAlgo == 2) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Insertion Sort"); state.sortI = 1; state.sortJ = 1; }
+        else if (state.sortAlgo == 3) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Odd-Even Sort"); }
+        else if (state.sortAlgo == 4) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Shell Sort"); state.sortGap = numItems / 2; state.sortI = state.sortGap; state.sortJ = state.sortGap; }
+        else if (state.sortAlgo == 5) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Quick Sort"); state.sortStack.push_back(0); state.sortStack.push_back(numItems - 1); }
+        else if (state.sortAlgo == 6) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Merge Sort (In-Place)"); state.sortCurrSize = 1; state.sortLeftStart = 0; }
+        else if (state.sortAlgo == 7) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Heap Sort"); state.sortI = numItems / 2 - 1; }
+        else if (state.sortAlgo == 8) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "Radix Sort (LSD)"); state.sortExp = 1; state.sortMin = numItems; }
     }
 
     int stepsPerFrame = (state.sortAlgo == 2 || state.sortAlgo == 6) ? 1 : 4;
@@ -341,7 +341,7 @@ void RenderRandomSortLegacy(const Frame& frame, ScreenData* data) {
     }
 
     char txt[128];
-    sprintf_s(txt, "Algorithm: %s | Status: %s | Swaps: %lld | Comparisons: %lld",
+    snprintf(txt, sizeof(txt), "Algorithm: %s | Status: %s | Swaps: %lld | Comparisons: %lld",
         state.sortAlgoName,
         (state.sortState >= 2) ? "SORTED!" : "Sorting...",
         state.sortSwaps,

@@ -257,9 +257,30 @@ frames unchanged (or changed only within the documented tolerance).
    check for `windows.h` in `renderers/` comes with that split.
 
 ### Step 4: Portable services
+Done so far:
+- `ScreenData.h` is portable. Window handles, the back buffer, Direct3D and HUD state moved to
+  `HostScreen` (`HostScreen.h`, derived from `ScreenData`), which only the hosts use.
+  `RenderContext` no longer carries an `HDC` or `RECT`.
+- Renderers and settings no longer include `framework.h`. Win32 types became standard ones
+  (`uint32_t`, `uint64_t`, `IPoint`), `min`/`max` macros became `std::min`/`std::max`,
+  `sprintf_s`/`strcpy_s` became `snprintf`, and palettes written with `RGB()` use
+  `ColorRef`/`RgbRef` from `utils/Color.h` (same `0x00BBGGRR` layout). `RgbRef` is a function, so
+  calls with several `Rand()` arguments draw them into locals first to keep MSVC's old
+  left-to-right order (see Bonsai's `RandomRef`).
+- Local time comes from `NowLocal()` in `utils/Clock.h`.
+- Resources: `utils/Assets.h` (`BadAppleAsset`, `RendererSourceAsset`, `ExecutableDir`). On
+  Windows `utils/AssetsWin32.cpp` still reads the RCDATA resources, so the Visual Studio build is
+  unchanged; other platforms will supply the same functions from CMake-generated arrays (§4.5).
+- System Monitor: `utils/SysInfo.h` (`SysSampler`, `SysReadings`) with the Windows code in
+  `utils/SysInfoWin32.cpp`. Linux and macOS backends follow §4.6.
+- CMake target `dualsaver_core_check` compiles every renderer, every setting and the portable
+  utils. On Windows it force-includes `tests/no_windows.h`, which turns `<windows.h>` into
+  nothing, so any Win32 use in portable code is a compile error.
+
+Still to do:
 1. Settings store interface + registry backend (Windows behavior unchanged).
-2. Resource embedding via CMake (§4.5); delete RCDATA entries.
-3. `SysSnapshot` interface; move today's Monitor code into `platform/win32/SysInfoWin32.cpp`.
+2. CMake asset embedding for non-Windows builds.
+3. `SysInfoLinux.cpp` and `SysInfoMac.cpp`.
 
 ### Step 5: SDL3 host (runs on all three)
 1. `platform/sdl/HostSdl.cpp`: one window per monitor, fullscreen, 30 FPS pacing, input exits.

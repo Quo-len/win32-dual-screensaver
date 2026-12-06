@@ -1,9 +1,9 @@
 #include "ScreensaverRegistry.h"
 #include <algorithm>
+#include <cctype>
 #include <cstring>
-#include <cwctype>
 
-const WCHAR* g_modeNames[64] = { nullptr };
+const wchar_t* g_modeNames[64] = { nullptr };
 int g_numScreensavers = 0;
 
 namespace ScreensaverRegistry {
@@ -50,19 +50,31 @@ const ScreensaverDef* GetById(int id) {
 
 const ScreensaverDef* FindByAlias(const wchar_t* alias) {
     if (!alias || !alias[0]) return nullptr;
+    // Aliases are ASCII, so anything else cannot match.
     char buffer[128];
-    int len = WideCharToMultiByte(CP_UTF8, 0, alias, -1, buffer, sizeof(buffer), NULL, NULL);
-    if (len <= 0) return nullptr;
+    size_t len = 0;
+    for (; alias[len]; ++len) {
+        if (len + 1 >= sizeof(buffer) || alias[len] > 0x7F) return nullptr;
+        buffer[len] = static_cast<char>(alias[len]);
+    }
+    buffer[len] = '\0';
     return FindByAlias(buffer);
+}
+
+static bool EqualsIgnoreCase(const char* a, const char* b) {
+    for (; *a && *b; ++a, ++b) {
+        if (std::tolower(static_cast<unsigned char>(*a)) != std::tolower(static_cast<unsigned char>(*b))) return false;
+    }
+    return *a == *b;
 }
 
 const ScreensaverDef* FindByAlias(const char* alias) {
     if (!alias || !alias[0]) return nullptr;
     const auto& list = GetAll();
     for (const auto& item : list) {
-        if (_stricmp(alias, item.codeName) == 0) return &item;
+        if (EqualsIgnoreCase(alias, item.codeName)) return &item;
         for (const auto& a : item.aliases) {
-            if (_stricmp(alias, a.c_str()) == 0) return &item;
+            if (EqualsIgnoreCase(alias, a.c_str())) return &item;
         }
     }
     return nullptr;
@@ -71,8 +83,6 @@ const ScreensaverDef* FindByAlias(const char* alias) {
 void Execute(int id, const RenderContext& ctx) {
     const auto* def = GetById(id);
     if (def && def->render) {
-        // Pixel renderers write the frame directly, so GDI drawing still queued must land first.
-        GdiFlush();
         def->render(ctx);
     }
 }

@@ -1,5 +1,5 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
@@ -77,7 +77,7 @@ struct MandelbrotState {
     double mandScale = 3.5;
     double mandPalOff = 0.0;
     int mandTargetIdx = 0;
-    DWORD mandLastTick = 0;
+    uint32_t mandLastTick = 0;
     GlyphAtlas atlas;
     FontSpec atlasFont;
     PixelCanvas canvas;
@@ -113,7 +113,7 @@ void RenderMandelbrot(const Frame& frame, ScreenData* data) {
     }
 
     // --- Frame-rate-independent timing ---
-    DWORD  now   = NowMs32();
+    uint32_t  now   = NowMs32();
     double dtMs  = (double)(int)(now - state.mandLastTick);
     state.mandLastTick = now;
     if (dtMs < 0.0)   dtMs = 0.0;

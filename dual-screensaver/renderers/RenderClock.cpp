@@ -1,6 +1,6 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "Clock.h"
 #include "PixelCanvas.h"
 #include "../settings/ClockSettings.h"
 #include "ColorTheme.h"
@@ -138,10 +138,9 @@ void RenderClock(const Frame& frame, ScreenData* data) {
         state.labelFontH = targetLabelH;
     }
 
-    SYSTEMTIME st;
-    GetLocalTime(&st);
+    const LocalTime st = NowLocal();
 
-    int hour = st.wHour;
+    int hour = st.hour;
     const char* ampm = nullptr;
     if (!use24Hour) {
         ampm = (hour >= 12) ? "PM" : "AM";
@@ -152,10 +151,10 @@ void RenderClock(const Frame& frame, ScreenData* data) {
     char newDigits[6];
     newDigits[0] = static_cast<char>('0' + (hour / 10));
     newDigits[1] = static_cast<char>('0' + (hour % 10));
-    newDigits[2] = static_cast<char>('0' + (st.wMinute / 10));
-    newDigits[3] = static_cast<char>('0' + (st.wMinute % 10));
-    newDigits[4] = static_cast<char>('0' + (st.wSecond / 10));
-    newDigits[5] = static_cast<char>('0' + (st.wSecond % 10));
+    newDigits[2] = static_cast<char>('0' + (st.minute / 10));
+    newDigits[3] = static_cast<char>('0' + (st.minute % 10));
+    newDigits[4] = static_cast<char>('0' + (st.second / 10));
+    newDigits[5] = static_cast<char>('0' + (st.second % 10));
 
     if (state.currentDigits[0] == '\0' || state.lastDigitCount != digitCount) {
         for (int i = 0; i < 6; ++i) {
@@ -215,8 +214,8 @@ void RenderClock(const Frame& frame, ScreenData* data) {
     layout.showDate = g_ClockShowDate;
     layout.showProgress = g_ClockShowProgress;
     layout.hasAmpm = ampm != nullptr;
-    layout.pm = st.wHour >= 12;
-    layout.day = st.wDay;
+    layout.pm = st.hour >= 12;
+    layout.day = st.day;
 
     const bool full = data->fullRedraw || !state.drawn || !(layout == state.layout);
     if (full) {
@@ -246,7 +245,7 @@ void RenderClock(const Frame& frame, ScreenData* data) {
     }
 
     // 2. Digit drums & breathing colons
-    const float secPhase = (st.wMilliseconds / 1000.0f) * 3.14159265f * 2.0f;
+    const float secPhase = (st.milliseconds / 1000.0f) * 3.14159265f * 2.0f;
     const float colonPulse = 0.55f + 0.45f * sinf(secPhase);
     const uint32_t colonCol = ScaleRgb(accentCol, static_cast<uint8_t>(colonPulse * 255.0f));
     const int pipSize = (std::max)(2, drumW / 9);
@@ -323,9 +322,9 @@ void RenderClock(const Frame& frame, ScreenData* data) {
             "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
         };
         char dateBuf[64];
-        const int dow = std::clamp(static_cast<int>(st.wDayOfWeek), 0, 6);
-        const int mon = std::clamp(static_cast<int>(st.wMonth) - 1, 0, 11);
-        sprintf_s(dateBuf, "%s, %s %d, %04d", DAYS[dow], MONTHS[mon], st.wDay, st.wYear);
+        const int dow = std::clamp(static_cast<int>(st.dayOfWeek), 0, 6);
+        const int mon = std::clamp(static_cast<int>(st.month) - 1, 0, 11);
+        snprintf(dateBuf, sizeof(dateBuf), "%s, %s %d, %04d", DAYS[dow], MONTHS[mon], st.day, st.year);
 
         const int dateW = static_cast<int>(std::strlen(dateBuf)) * state.labelCharW;
         const int dateX = (width - dateW) / 2;
@@ -338,7 +337,7 @@ void RenderClock(const Frame& frame, ScreenData* data) {
         const int barH = (std::max)(3, state.labelCharH / 4);
         const int barY = caseY + caseH + (std::max)(8, padY / 2);
         state.canvas.FillRect(caseX, barY, caseW, barH, 0x101622);
-        const float secFrac = (static_cast<float>(st.wSecond) + st.wMilliseconds / 1000.0f) / 60.0f;
+        const float secFrac = (static_cast<float>(st.second) + st.milliseconds / 1000.0f) / 60.0f;
         const int fillW = std::clamp(static_cast<int>(secFrac * caseW + 0.5f), 0, caseW);
         if (fillW > 0) {
             state.canvas.FillRect(caseX, barY, fillW, barH, dimAccentCol);

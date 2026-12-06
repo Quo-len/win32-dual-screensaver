@@ -1,5 +1,5 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
@@ -100,8 +100,8 @@ static int PickScene(int current) {
 
 struct BlankState {
     int scene = -1;
-    ULONGLONG sceneStartSec = 0;
-    ULONGLONG shownSecond = 0;
+    uint64_t sceneStartSec = 0;
+    uint64_t shownSecond = 0;
     IRect artRect;
     bool drawn = false;
     GlyphAtlas atlas;
@@ -131,7 +131,7 @@ void RenderBlank(const Frame& frame, ScreenData* data) {
     const int height = frame.height;
     auto& s = data->GetCustomState<BlankState>(4);
 
-    const ULONGLONG elapsedSec = (NowMs() - data->startTime) / 1000;
+    const uint64_t elapsedSec = (NowMs() - data->startTime) / 1000;
     const bool full = data->fullRedraw || !s.drawn;
     if (!full && elapsedSec == s.shownSecond) {
         data->MarkClean();
@@ -141,7 +141,7 @@ void RenderBlank(const Frame& frame, ScreenData* data) {
     if (s.scene < 0) {
         s.scene = PickScene(-1);
         s.sceneStartSec = elapsedSec;
-    } else if (g_BlankSceneMinutes > 0 && elapsedSec - s.sceneStartSec >= static_cast<ULONGLONG>(g_BlankSceneMinutes) * 60) {
+    } else if (g_BlankSceneMinutes > 0 && elapsedSec - s.sceneStartSec >= static_cast<uint64_t>(g_BlankSceneMinutes) * 60) {
         s.scene = PickScene(s.scene);
         s.sceneStartSec = elapsedSec;
     }
@@ -151,7 +151,7 @@ void RenderBlank(const Frame& frame, ScreenData* data) {
     const int hours = static_cast<int>(elapsedSec / 3600);
 
     char msg[128];
-    sprintf_s(msg, "< Away from PC for %02d hours, %02d minutes, %02d seconds >", hours, minutes, seconds);
+    snprintf(msg, sizeof(msg), "< Away from PC for %02d hours, %02d minutes, %02d seconds >", hours, minutes, seconds);
     const std::string text = BuildSceneText(SCENES[s.scene], static_cast<int>(elapsedSec & 1), msg);
 
     int artWidth = 0, artHeight = 0;

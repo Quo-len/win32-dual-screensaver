@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -980,7 +979,7 @@ static void RenderArcadeFrame(ArkanoidState& s) {
     // 9. Floating Score Popups
     for (const auto& fs : s.floatingScores) {
         char sBuf[16];
-        sprintf_s(sBuf, "+%d", fs.score);
+        snprintf(sBuf, sizeof(sBuf), "+%d", fs.score);
         DrawText(s, (int)fs.x - 10, (int)fs.y, sBuf, fs.color);
     }
 
@@ -990,32 +989,32 @@ static void RenderArcadeFrame(ArkanoidState& s) {
     // Top Left: Game Title & Round
     DrawText(s, playLeft + 2, 4, "ARKANOID NEON", COL_CYAN_NEON);
     char roundBuf[32];
-    sprintf_s(roundBuf, "ROUND: %02d", s.round);
+    snprintf(roundBuf, sizeof(roundBuf), "ROUND: %02d", s.round);
     DrawText(s, playLeft + 2, 13, roundBuf, COL_GRAY_LIGHT);
 
     // Top Center: Live Score & High Score
     int midX = s.virtualW / 2;
     char scoreBuf[32];
-    sprintf_s(scoreBuf, "SCORE: %06d", s.score);
+    snprintf(scoreBuf, sizeof(scoreBuf), "SCORE: %06d", s.score);
     int sw = (int)strlen(scoreBuf) * 6;
     DrawText(s, midX - sw / 2, 4, scoreBuf, COL_GOLD);
 
     char highBuf[32];
-    sprintf_s(highBuf, "HIGH: %06d", s.highScore);
+    snprintf(highBuf, sizeof(highBuf), "HIGH: %06d", s.highScore);
     int hw = (int)strlen(highBuf) * 6;
     DrawText(s, midX - hw / 2, 13, highBuf, COL_WHITE);
 
     // Top Right: Power-up Status & Lives
     char pwrBuf[32];
-    if (s.currentPower == POW_LASER) sprintf_s(pwrBuf, "POW: LASER");
-    else if (s.currentPower == POW_EXPAND) sprintf_s(pwrBuf, "POW: EXPAND");
-    else if (s.currentPower == POW_MULTI) sprintf_s(pwrBuf, "POW: MULTI");
-    else if (s.currentPower == POW_SLOW) sprintf_s(pwrBuf, "POW: SLOW");
-    else sprintf_s(pwrBuf, "STATUS: PLAY");
+    if (s.currentPower == POW_LASER) snprintf(pwrBuf, sizeof(pwrBuf), "POW: LASER");
+    else if (s.currentPower == POW_EXPAND) snprintf(pwrBuf, sizeof(pwrBuf), "POW: EXPAND");
+    else if (s.currentPower == POW_MULTI) snprintf(pwrBuf, sizeof(pwrBuf), "POW: MULTI");
+    else if (s.currentPower == POW_SLOW) snprintf(pwrBuf, sizeof(pwrBuf), "POW: SLOW");
+    else snprintf(pwrBuf, sizeof(pwrBuf), "STATUS: PLAY");
     DrawText(s, s.virtualW - playLeft - 84, 4, pwrBuf, (s.currentPower != POW_NONE) ? COL_GREEN_LIME : COL_GRAY_LIGHT);
 
     char livesBuf[32];
-    sprintf_s(livesBuf, "LIVES: %d", s.lives);
+    snprintf(livesBuf, sizeof(livesBuf), "LIVES: %d", s.lives);
     DrawText(s, s.virtualW - playLeft - 84, 13, livesBuf, (s.lives > 1) ? COL_GREEN_EMERALD : COL_CRIMSON);
 
     // Center Banners (Clear / Game Over)

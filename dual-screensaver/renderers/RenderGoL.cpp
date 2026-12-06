@@ -1,5 +1,5 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "Settings.h"
@@ -8,7 +8,7 @@
 #include "Clock.h"
 
 struct GolState {
-    DWORD lastUpdate = 0;
+    uint32_t lastUpdate = 0;
 };
 
 void RenderGoL(const Frame& frame, ScreenData* data) {
@@ -39,8 +39,8 @@ void RenderGoL(const Frame& frame, ScreenData* data) {
         }
     }
 
-    DWORD now = (DWORD)NowMs();
-    if (now - state.lastUpdate >= (DWORD)g_GolSpeed) {
+    uint32_t now = (uint32_t)NowMs();
+    if (now - state.lastUpdate >= (uint32_t)g_GolSpeed) {
         unsigned char* grid = data->grid.data();
         unsigned char* next = data->nextGrid.data();
         int stride = data->stride;

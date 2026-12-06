@@ -1,5 +1,5 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <algorithm>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "Settings.h"
@@ -21,8 +21,8 @@ void RenderPongLegacy(const Frame& frame, ScreenData* data) {
     const int height = frame.height;
     auto& state = data->GetCustomState<PongLegacyState>(32);
 
-    int padWidth = max(5, width / 70);
-    int padHeight = max(20, height / 6);
+    int padWidth = (std::max)(5, width / 70);
+    int padHeight = (std::max)(20, height / 6);
     int ballSize = padWidth;
 
     float speedX = g_PongSpeed;

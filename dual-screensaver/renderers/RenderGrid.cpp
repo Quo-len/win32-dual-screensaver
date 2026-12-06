@@ -1,5 +1,5 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "Settings.h"
@@ -20,7 +20,7 @@ struct GridState {
     int activeRow = 0;
     int activeCol = 0;
     bool isRowActive = true;
-    DWORD lastHexUpdate = 0;
+    uint32_t lastHexUpdate = 0;
     int hexLastWidth = 0;
     int cWidth = 0;
     int cHeight = 0;
@@ -74,10 +74,10 @@ void RenderGrid(const Frame& frame, ScreenData* data) {
         state.activeRow = Rand() % targetRows;
         state.activeCol = Rand() % targetCols;
         state.isRowActive = true;
-        state.lastHexUpdate = (DWORD)NowMs();
+        state.lastHexUpdate = (uint32_t)NowMs();
     }
 
-    DWORD now = (DWORD)NowMs();
+    uint32_t now = (uint32_t)NowMs();
     if (now - state.lastHexUpdate > 800) {
         if (state.isRowActive) {
             state.activeCol = Rand() % state.hexCols;

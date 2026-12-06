@@ -1,7 +1,7 @@
 #include "ConfigUI.h"
 #include "Settings.h"
 #include "ScreensaverRegistry.h"
-#include "ScreenData.h"
+#include "HostScreen.h"
 #include "utils/BackBuffer.h"
 #include "Resource.h"
 #include <windowsx.h>
@@ -328,7 +328,7 @@ struct ConfigState {
     int backW = 0, backH = 0;
 
     // Live preview of the selected screensaver
-    ScreenData* preview = nullptr;
+    HostScreen* preview = nullptr;
     int previewMode = -1;
     HDC pvDC = nullptr;
     HBITMAP pvBmp = nullptr;
@@ -466,7 +466,7 @@ void DestroyPreviewData(ConfigState& st) {
 
 void RestartPreview(ConfigState& st) {
     DestroyPreviewData(st);
-    st.preview = new ScreenData();
+    st.preview = new HostScreen();
     st.preview->isPrimary = true;
     st.preview->isPreview = true;
     st.preview->termFont = TerminalFont(st.S(10));
@@ -505,11 +505,9 @@ void RenderPreviewFrame(ConfigState& st) {
     st.pvLast = now;
 
     RenderContext ctx;
-    ctx.hdc = st.pvDC;
     ctx.data = st.preview;
     ctx.width = w;
     ctx.height = h;
-    ctx.rect = rc;
     ctx.frame = FrameFromDC(st.pvDC);
     TEXTMETRICW tm;
     HGDIOBJ oldFont = SelectObject(st.pvDC, st.preview->hFont);

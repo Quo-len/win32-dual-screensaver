@@ -1,5 +1,4 @@
 #pragma once
-#include <windows.h>
 #include <vector>
 #include <string>
 #include <cstdint>
@@ -10,13 +9,11 @@ struct ScreenData;
 
 // Unified render context passed to screensavers
 struct RenderContext {
-    HDC hdc = NULL;
     ScreenData* data = nullptr;
     int width = 0;
     int height = 0;
-    RECT rect = { 0, 0, 0, 0 };
 
-    // The back buffer's pixels, the same surface `hdc` draws into.
+    // The pixels to draw into.
     Frame frame;
 
     // Pre-calculated terminal font metrics (Consolas)

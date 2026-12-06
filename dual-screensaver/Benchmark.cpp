@@ -1,8 +1,9 @@
 #include "Benchmark.h"
-#include "ScreenData.h"
+#include "HostScreen.h"
 #include "dual-screensaver.h"
 #include "utils/SystemMetrics.h"
 #include "utils/BackBuffer.h"
+#include "utils/PixelCanvas.h"
 
 #include <iostream>
 #include <fstream>
@@ -141,7 +142,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		if (s_abortVisual) break;
 		DWORD gdiInitial = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
 
-		ScreenData* data = new ScreenData();
+		HostScreen* data = new HostScreen();
 		data->isPrimary = true;
 		data->isPreview = false;
 		data->termFont = TerminalFont(g_TextSize);
@@ -149,11 +150,9 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		data->startTime = NowMs();
 
 		RenderContext ctx;
-		ctx.hdc = memDC;
 		ctx.data = data;
 		ctx.width = width;
 		ctx.height = height;
-		ctx.rect = rect;
 		ctx.frame = FrameFromDC(memDC);
 		if (data->hFont) {
 			TEXTMETRIC tm;
@@ -179,7 +178,8 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 			if (s_abortVisual) break;
 			ctx.frameIndex = w;
 			ctx.totalTime = w * 0.033;
-			if (clearsFrame) FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			GdiFlush();
+			if (clearsFrame) ClearFrame(ctx.frame, ctx.frame.Bounds());
 			data->BeginFrameDamage();
 			ScreensaverRegistry::Execute(mode, ctx);
 			data->fullRedraw = false;
@@ -216,7 +216,8 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 			ctx.totalTime = (warmupFrames + f) * 0.033;
 
 			// Same frame the window loop hands to renderers; not part of the timing.
-			if (clearsFrame) FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			GdiFlush();
+			if (clearsFrame) ClearFrame(ctx.frame, ctx.frame.Bounds());
 			data->BeginFrameDamage();
 			GdiFlush();
 
@@ -280,7 +281,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		DWORD curGdi = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
 		if (curGdi > peakGdiHandles) peakGdiHandles = curGdi;
 
-		// 3. Cleanup ScreenData
+		// 3. Cleanup HostScreen
 		if (data->hFont) DeleteObject(data->hFont);
 		delete data;
 
@@ -477,18 +478,16 @@ int RunGolden(const std::wstring& file, bool update)
 
 		SetTestClock(true, GOLDEN_CLOCK_START);
 		SeedRand(1);
-		ScreenData* data = new ScreenData();
+		HostScreen* data = new HostScreen();
 		data->isPrimary = true;
 		data->termFont = TerminalFont(g_TextSize);
 		data->hFont = CreateGdiFont(data->termFont);
 		data->startTime = NowMs();
 
 		RenderContext ctx;
-		ctx.hdc = memDC;
 		ctx.data = data;
 		ctx.width = GOLDEN_W;
 		ctx.height = GOLDEN_H;
-		ctx.rect = rect;
 		ctx.frame = FrameFromDC(memDC);
 		if (data->hFont) {
 			TEXTMETRIC tm;
@@ -503,14 +502,15 @@ int RunGolden(const std::wstring& file, bool update)
 		}
 		ctx.deltaTime = 0.033f;
 
-		FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+		ClearFrame(ctx.frame, ctx.frame.Bounds());
 		std::string hashes;
 		const int lastFrame = GOLDEN_FRAMES[std::size(GOLDEN_FRAMES) - 1];
 		for (int f = 1; f <= lastFrame; ++f) {
 			SetTestClock(true, GOLDEN_CLOCK_START + static_cast<uint64_t>(f) * 33);
 			ctx.frameIndex = f - 1;
 			ctx.totalTime = (f - 1) * 0.033;
-			if (!def->skipsClear) FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			GdiFlush();
+			if (!def->skipsClear) ClearFrame(ctx.frame, ctx.frame.Bounds());
 			data->BeginFrameDamage();
 			ScreensaverRegistry::Execute(mode, ctx);
 			data->fullRedraw = false;

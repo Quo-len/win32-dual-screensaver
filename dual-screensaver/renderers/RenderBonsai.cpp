@@ -1,5 +1,6 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include "Color.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "settings/BonsaiSettings.h"
@@ -14,32 +15,32 @@
 #include "Clock.h"
 
 // --- Color Constants & Palettes ---
-static const COLORREF COL_BOX        = RGB(200, 200, 200);
-static const COLORREF COL_SOIL       = RGB(0, 200, 0);
-static const COLORREF COL_TREE_BASE  = RGB(255, 255, 0);
+static const ColorRef COL_BOX        = RgbRef(200, 200, 200);
+static const ColorRef COL_SOIL       = RgbRef(0, 200, 0);
+static const ColorRef COL_TREE_BASE  = RgbRef(255, 255, 0);
 
 // Rich vibrant green moss/soil palette for pot surface
-static const COLORREF PAL_SOIL[] = {
-    RGB(0, 180, 0),     // Vibrant grass green
-    RGB(0, 220, 50),    // Bright fresh moss
-    RGB(30, 240, 60),   // Vivid lime/spring highlight
-    RGB(0, 150, 0),     // Deep moss green
-    RGB(40, 210, 70),   // Lush foliage green
-    RGB(0, 245, 120)    // Bright terminal spring green
+static const ColorRef PAL_SOIL[] = {
+    RgbRef(0, 180, 0),     // Vibrant grass green
+    RgbRef(0, 220, 50),    // Bright fresh moss
+    RgbRef(30, 240, 60),   // Vivid lime/spring highlight
+    RgbRef(0, 150, 0),     // Deep moss green
+    RgbRef(40, 210, 70),   // Lush foliage green
+    RgbRef(0, 245, 120)    // Bright terminal spring green
 };
 
 // Foliage Theme Palettes (Classic Spring, Sakura, Autumn, Ginkgo)
-static const COLORREF PAL_SPRING[] = {
-    RGB(0, 160, 0), RGB(0, 210, 0), RGB(30, 240, 50), RGB(0, 120, 0)
+static const ColorRef PAL_SPRING[] = {
+    RgbRef(0, 160, 0), RgbRef(0, 210, 0), RgbRef(30, 240, 50), RgbRef(0, 120, 0)
 };
-static const COLORREF PAL_SAKURA[] = {
-    RGB(255, 182, 193), RGB(255, 135, 180), RGB(255, 220, 235), RGB(255, 105, 160)
+static const ColorRef PAL_SAKURA[] = {
+    RgbRef(255, 182, 193), RgbRef(255, 135, 180), RgbRef(255, 220, 235), RgbRef(255, 105, 160)
 };
-static const COLORREF PAL_AUTUMN[] = {
-    RGB(230, 60, 30), RGB(255, 130, 20), RGB(245, 190, 40), RGB(190, 40, 25)
+static const ColorRef PAL_AUTUMN[] = {
+    RgbRef(230, 60, 30), RgbRef(255, 130, 20), RgbRef(245, 190, 40), RgbRef(190, 40, 25)
 };
-static const COLORREF PAL_GINKGO[] = {
-    RGB(255, 215, 0), RGB(240, 175, 20), RGB(255, 240, 120), RGB(215, 150, 15)
+static const ColorRef PAL_GINKGO[] = {
+    RgbRef(255, 215, 0), RgbRef(240, 175, 20), RgbRef(255, 240, 120), RgbRef(215, 150, 15)
 };
 
 static const char BRANCH_CHARS[] = "~;:=";
@@ -57,41 +58,49 @@ static float RandUniform(float minVal, float maxVal) {
     return minVal + ((float)Rand() / (float)DS_RAND_MAX) * (maxVal - minVal);
 }
 
-static COLORREF GetBarkColor(int theme) {
+// Random color with each channel in [base, base + range), drawn red first, then green, then blue.
+static ColorRef RandomRef(int rBase, int rRange, int gBase, int gRange, int bBase, int bRange) {
+    const int r = rBase + Rand() % rRange;
+    const int g = gBase + Rand() % gRange;
+    const int b = bRange > 0 ? bBase + Rand() % bRange : bBase;
+    return RgbRef(r, g, b);
+}
+
+static ColorRef GetBarkColor(int theme) {
     switch (theme) {
         case 1: // Sakura
-            return RGB(160 + Rand() % 50, 110 + Rand() % 50, 60 + Rand() % 40);
+            return RandomRef(160, 50, 110, 50, 60, 40);
         case 2: // Autumn
-            return RGB(170 + Rand() % 50, 100 + Rand() % 50, 30 + Rand() % 40);
+            return RandomRef(170, 50, 100, 50, 30, 40);
         case 3: // Ginkgo
-            return RGB(160 + Rand() % 40, 130 + Rand() % 40, 70 + Rand() % 40);
+            return RandomRef(160, 40, 130, 40, 70, 40);
         case 0: // Classic Spring Green (matching Python BRANCH_COLOUR range: 200..255, 150..255, 0)
         default:
-            return RGB(200 + Rand() % 56, 150 + Rand() % 106, 0);
+            return RandomRef(200, 56, 150, 106, 0, 0);
     }
 }
 
-static COLORREF GetLeafColor(int theme) {
+static ColorRef GetLeafColor(int theme) {
     switch (theme) {
         case 1: return PAL_SAKURA[Rand() % 4];
         case 2: return PAL_AUTUMN[Rand() % 4];
         case 3: return PAL_GINKGO[Rand() % 4];
         case 0: // Classic Green matching Python: (0, randint(75, 255), 0)
         default:
-            return RGB(0, 75 + Rand() % 181, 0);
+            return RgbRef(0, 75 + Rand() % 181, 0);
     }
 }
 
 struct BonsaiCell {
     char ch = ' ';
-    COLORREF color = 0;
+    ColorRef color = 0;
 };
 
 struct BonsaiDrawCell {
     int x;
     int y;
     char ch;
-    COLORREF color;
+    ColorRef color;
 };
 
 struct BonsaiPetal {
@@ -99,7 +108,7 @@ struct BonsaiPetal {
     float vx, vy;
     float phase;
     char ch;
-    COLORREF color;
+    ColorRef color;
 };
 
 struct BonsaiOptions {
@@ -113,18 +122,18 @@ struct BonsaiOptions {
 
 struct BonsaiState {
     bool initialized = false;
-    DWORD lastTick = 0;
+    uint32_t lastTick = 0;
     int widthInChars = 0;
     int heightInChars = 0;
     int state = 0; // 0: growing, 1: mature/petals, 2: renew
-    DWORD stateStartTime = 0;
+    uint32_t stateStartTime = 0;
     int treeType = 0;
     int theme = 0;
     std::vector<BonsaiCell> grid;
     std::vector<BonsaiDrawCell> drawQueue;
     size_t drawIndex = 0;
     std::vector<BonsaiPetal> petals;
-    std::vector<POINT> leaves;
+    std::vector<IPoint> leaves;
     GlyphAtlas atlas;
     FontSpec atlasFont;
     PixelCanvas canvas;
@@ -137,9 +146,9 @@ struct GeneratorContext {
     int rows = 25;
     std::vector<std::vector<int>> branch_nums;
     std::vector<BonsaiDrawCell> queue;
-    std::vector<POINT> leaves;
+    std::vector<IPoint> leaves;
 
-    void RecordCell(int x, int y, char ch, COLORREF col) {
+    void RecordCell(int x, int y, char ch, ColorRef col) {
         if (x >= 0 && x < cols && y >= 0 && y < rows) {
             BonsaiDrawCell dc;
             dc.x = x;
@@ -234,7 +243,7 @@ struct GeneratorContext {
 
                     if (col >= 0 && col < cols) {
                         char ch = ((Rand() % 100) < 30) ? BRANCH_CHARS[Rand() % 4] : line_char;
-                        COLORREF colr = GetBarkColor(options.theme);
+                        ColorRef colr = GetBarkColor(options.theme);
                         RecordCell(col, r, ch, colr);
                     }
                 }
@@ -266,7 +275,7 @@ struct GeneratorContext {
 
                     if (r >= 0 && r < rows) {
                         char ch = ((Rand() % 100) < 30) ? BRANCH_CHARS[Rand() % 4] : line_char;
-                        COLORREF colr = GetBarkColor(options.theme);
+                        ColorRef colr = GetBarkColor(options.theme);
                         RecordCell(col, r, ch, colr);
                     }
                 }
@@ -298,10 +307,10 @@ struct GeneratorContext {
                 // Ensure foliage stays within screen grid
                 if (sc_x >= 0 && sc_x < cols && sc_y >= 0 && sc_y < rows - 4) {
                     char ch = LEAF_CHARS[Rand() % 4];
-                    COLORREF col = GetLeafColor(options.theme);
+                    ColorRef col = GetLeafColor(options.theme);
                     RecordCell(sc_x, sc_y, ch, col);
 
-                    POINT pt = { sc_x, sc_y };
+                    IPoint pt = { sc_x, sc_y };
                     leaves.push_back(pt);
                 }
 
@@ -507,7 +516,7 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
     if (isPrimary) s_primaryBonsaiTheme = s.theme;
     else s_secondaryBonsaiTheme = s.theme;
 
-    auto putGridCell = [&](int x, int y, char c, COLORREF col) {
+    auto putGridCell = [&](int x, int y, char c, ColorRef col) {
         if (x >= 0 && x < cols && y >= 0 && y < rows) {
             s.grid[y * cols + x].ch = c;
             s.grid[y * cols + x].color = col;
@@ -538,19 +547,19 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
     for (int x = left_col + 1; x < root_inx2 - 3; ++x) {
         char ch = SOIL_TEXTURE[Rand() % (sizeof(SOIL_TEXTURE) - 1)];
         if ((Rand() % 100) < 5) ch = '*';
-        COLORREF col = PAL_SOIL[Rand() % (sizeof(PAL_SOIL) / sizeof(PAL_SOIL[0]))];
+        ColorRef col = PAL_SOIL[Rand() % (sizeof(PAL_SOIL) / sizeof(PAL_SOIL[0]))];
         putGridCell(x, root_inx1, ch, col);
     }
     for (int x = root_inx2 + 4; x < right_col; ++x) {
         char ch = SOIL_TEXTURE[Rand() % (sizeof(SOIL_TEXTURE) - 1)];
         if ((Rand() % 100) < 5) ch = '*';
-        COLORREF col = PAL_SOIL[Rand() % (sizeof(PAL_SOIL) / sizeof(PAL_SOIL[0]))];
+        ColorRef col = PAL_SOIL[Rand() % (sizeof(PAL_SOIL) / sizeof(PAL_SOIL[0]))];
         putGridCell(x, root_inx1, ch, col);
     }
 
     // Trunk base anchor: "./~~~\." matching cbonsai wood color
     static const char BASE_ANCHOR[] = "./~~~\\.";
-    COLORREF barkCol = GetBarkColor(s.theme);
+    ColorRef barkCol = GetBarkColor(s.theme);
     for (int k = 0; k < 7; ++k) {
         putGridCell(root_inx2 - 3 + k, root_inx1, BASE_ANCHOR[k], barkCol);
     }
@@ -650,7 +659,7 @@ void RenderBonsai(const Frame& frame, ScreenData* data) {
         StartNewBonsai(s, cols, rows, isPrimary);
     }
 
-    DWORD now = NowMs32();
+    uint32_t now = NowMs32();
     float dt = (now - s.lastTick) / 1000.0f;
     if (dt <= 0.0f || dt > 0.1f) dt = 0.033f;
     s.lastTick = now;
@@ -675,7 +684,7 @@ void RenderBonsai(const Frame& frame, ScreenData* data) {
         }
     } else if (s.state == 1) {
         // Mature serene phase: foliage rustle & drifting petals
-        DWORD elapsed = now - s.stateStartTime;
+        uint32_t elapsed = now - s.stateStartTime;
 
         // Subtle foliage shimmer / breeze
         if (!s.leaves.empty() && (Rand() % 3 == 0)) {
@@ -712,7 +721,7 @@ void RenderBonsai(const Frame& frame, ScreenData* data) {
         }
     } else if (s.state == 2) {
         // Renewal: transition pause, then sprout a new tree
-        DWORD elapsed = now - s.stateStartTime;
+        uint32_t elapsed = now - s.stateStartTime;
         if (elapsed > 1500) {
             StartNewBonsai(s, cols, rows, isPrimary);
         }
@@ -741,7 +750,7 @@ void RenderBonsai(const Frame& frame, ScreenData* data) {
         s.atlasFont = data->termFont;
     }
 
-    auto toRgb = [](COLORREF c) -> uint32_t {
+    auto toRgb = [](ColorRef c) -> uint32_t {
         return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
     };
 

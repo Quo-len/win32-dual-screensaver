@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -1119,7 +1118,7 @@ static void RenderArcadeFrame(InvadersState& s) {
         DrawUFO(s, (int)s.ufoX, (int)s.ufoY);
     } else if (s.ufoScoreTimer > 0) {
         char ufoBuf[8];
-        sprintf_s(ufoBuf, "%d", s.ufoScoreDisplay);
+        snprintf(ufoBuf, sizeof(ufoBuf), "%d", s.ufoScoreDisplay);
         DrawText(s, (int)s.ufoScoreX, (int)s.ufoY, ufoBuf, COL_GOLD);
     }
 
@@ -1191,7 +1190,7 @@ static void RenderArcadeFrame(InvadersState& s) {
     // 11. Floating Score Popups (+10, +20, +30, +100, +300)
     for (const auto& pop : s.popups) {
         char buf[16];
-        sprintf_s(buf, "+%d", pop.score);
+        snprintf(buf, sizeof(buf), "+%d", pop.score);
         DrawText(s, (int)pop.x, (int)pop.y, buf, pop.color);
     }
 
@@ -1199,18 +1198,18 @@ static void RenderArcadeFrame(InvadersState& s) {
     int playLeft = 14;
     DrawText(s, playLeft, 4, "SCORE", COL_WHITE);
     char scoreBuf[16];
-    sprintf_s(scoreBuf, "%06d", s.score);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%06d", s.score);
     DrawText(s, playLeft, 13, scoreBuf, COL_WHITE);
 
     int midX = s.virtualW / 2;
     DrawText(s, midX - 27, 4, "HIGH SCORE", COL_CYAN_NEON);
     char highBuf[16];
-    sprintf_s(highBuf, "%06d", s.highScore);
+    snprintf(highBuf, sizeof(highBuf), "%06d", s.highScore);
     DrawText(s, midX - 18, 13, highBuf, COL_GOLD);
 
     DrawText(s, s.virtualW - playLeft - 30, 4, "FLEET", COL_GRAY_LIGHT);
     char fleetBuf[16];
-    sprintf_s(fleetBuf, "%02d/55", s.aliveCount);
+    snprintf(fleetBuf, sizeof(fleetBuf), "%02d/55", s.aliveCount);
     int fleetW = (int)strlen(fleetBuf) * 6;
     DrawText(s, s.virtualW - playLeft - fleetW, 13, fleetBuf, COL_GREEN_LIME);
 
@@ -1224,7 +1223,7 @@ static void RenderArcadeFrame(InvadersState& s) {
 
     // Round / Wave indicator in center
     char roundBuf[16];
-    sprintf_s(roundBuf, "WAVE %02d", s.wave);
+    snprintf(roundBuf, sizeof(roundBuf), "WAVE %02d", s.wave);
     DrawText(s, midX - 21, 244, roundBuf, COL_WHITE);
 
     // Defense Sector tag on right

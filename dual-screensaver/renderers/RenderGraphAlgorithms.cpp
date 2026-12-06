@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -87,7 +86,7 @@ struct Frame {
 };
 
 struct Graph {
-    std::vector<POINT> points;
+    std::vector<IPoint> points;
     std::vector<Edge> edges;
     std::vector<std::vector<Link>> links;
     int start = 0;
@@ -432,7 +431,7 @@ static Graph MakeGraph(const GraphState& s, std::mt19937& rng) {
 
     auto connect = [&](int a, int b) {
         int id = static_cast<int>(g.edges.size());
-        POINT p = g.points[a], q = g.points[b];
+        IPoint p = g.points[a], q = g.points[b];
         g.edges.push_back({ a, b, std::hypot(double(p.x - q.x), double(p.y - q.y)) });
         g.links[a].push_back({ b, id });
         g.links[b].push_back({ a, id });
@@ -529,7 +528,7 @@ static void Search(const Graph& g, Algorithm algo, Frame& f, Frames& frames) {
                 distance[v] = next;
                 parent[v] = id;
                 f.edges[id] = f.nodes[v] = Frontier;
-                POINT p = g.points[v], goal = g.points[g.goal];
+                IPoint p = g.points[v], goal = g.points[g.goal];
                 double estimate = (algo == AStar) ? std::hypot(double(p.x - goal.x), double(p.y - goal.y)) : 0.0;
                 queue.emplace(next + estimate, v);
             }
@@ -682,8 +681,8 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
 
     // 1. A* heuristic sightline from active tip to goal
     if (algo == AStar && !finished && f.tip >= 0 && f.tip != s.graph.goal) {
-        POINT tp = s.graph.points[f.tip];
-        POINT gp = s.graph.points[s.graph.goal];
+        IPoint tp = s.graph.points[f.tip];
+        IPoint gp = s.graph.points[s.graph.goal];
         DrawDashedLine(s, tp.x, tp.y, gp.x, gp.y, 0xFF554A1C, 4, 5);
     }
 
@@ -700,8 +699,8 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
             if (edgePass != pass) continue;
 
             const auto& e = s.graph.edges[i];
-            POINT a = s.graph.points[e.a];
-            POINT b = s.graph.points[e.b];
+            IPoint a = s.graph.points[e.a];
+            IPoint b = s.graph.points[e.b];
 
             if (m == Idle) {
                 DrawLine(s, a.x, a.y, b.x, b.y, COL_IDLE_EDGE);
@@ -728,8 +727,8 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
     // 3. Active edge tracer pulse beam
     if (!finished && f.edge >= 0) {
         const Edge& edge = s.graph.edges[f.edge];
-        POINT from = s.graph.points[edge.a];
-        POINT to   = s.graph.points[edge.b];
+        IPoint from = s.graph.points[edge.a];
+        IPoint to   = s.graph.points[edge.b];
         if (edge.a == f.tip) std::swap(from, to);
 
         double t = (std::min)(1.0, (std::max)(0.0, (playhead - static_cast<double>(index)) * 1.4));
@@ -758,7 +757,7 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
     const double pulsePhase = std::fmod(animTime * 1.4, 1.0); // 0..1 smooth cycle
     const int pulseStep = static_cast<int>(pulsePhase * 4.0);  // 0, 1, 2, 3
     for (int i = 0; i < static_cast<int>(s.graph.points.size()); ++i) {
-        const POINT p = s.graph.points[i];
+        const IPoint p = s.graph.points[i];
         const bool isEndpoint = (algo != Kruskal) && (i == s.graph.start || i == s.graph.goal);
         const bool isTip = (!finished && i == f.tip);
         const Mark m = f.nodes[i];
@@ -835,14 +834,14 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
         char topMid[40];
         char botMid[40];
         if (algo == Kruskal) {
-            sprintf_s(topMid, "TREES: %d", totalNodes - taken);
-            sprintf_s(botMid, "MST COST: %d", f.metric);
+            snprintf(topMid, sizeof(topMid), "TREES: %d", totalNodes - taken);
+            snprintf(botMid, sizeof(botMid), "MST COST: %d", f.metric);
         } else {
-            sprintf_s(topMid, "VISITED: %d/%d", discovered, totalNodes);
-            if (algo == BFS) sprintf_s(botMid, "DEPTH: %d", f.metric);
-            else if (algo == DFS) sprintf_s(botMid, "BACKTRACKS: %d", f.backtracks);
-            else if (algo == TwoWay) sprintf_s(botMid, "WAVE STEPS: %d", f.metric);
-            else sprintf_s(botMid, "COST: %d", f.metric);
+            snprintf(topMid, sizeof(topMid), "VISITED: %d/%d", discovered, totalNodes);
+            if (algo == BFS) snprintf(botMid, sizeof(botMid), "DEPTH: %d", f.metric);
+            else if (algo == DFS) snprintf(botMid, sizeof(botMid), "BACKTRACKS: %d", f.backtracks);
+            else if (algo == TwoWay) snprintf(botMid, sizeof(botMid), "WAVE STEPS: %d", f.metric);
+            else snprintf(botMid, sizeof(botMid), "COST: %d", f.metric);
         }
         const int tw = static_cast<int>(std::strlen(topMid)) * 6;
         const int bw = static_cast<int>(std::strlen(botMid)) * 6;
@@ -852,15 +851,15 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
 
     // Top Right: Step Counter & Current Status
     char stepBuf[32];
-    sprintf_s(stepBuf, "STEP: %zu/%zu", index + 1, s.frames.size());
+    snprintf(stepBuf, sizeof(stepBuf), "STEP: %zu/%zu", index + 1, s.frames.size());
     const int stepW = static_cast<int>(std::strlen(stepBuf)) * 6;
     DrawText(s, s.virtualW - playLeft - stepW, 4, stepBuf, COL_GREEN_LIME);
 
     char statusBuf[32];
     if (finished) {
-        sprintf_s(statusBuf, "%s", (algo == Kruskal) ? "STATUS: MST READY" : "STATUS: COMPLETE");
+        snprintf(statusBuf, sizeof(statusBuf), "%s", (algo == Kruskal) ? "STATUS: MST READY" : "STATUS: COMPLETE");
     } else {
-        sprintf_s(statusBuf, "STATUS: %s", f.action);
+        snprintf(statusBuf, sizeof(statusBuf), "STATUS: %s", f.action);
     }
     const int statW = static_cast<int>(std::strlen(statusBuf)) * 6;
     uint32_t statCol = finished ? COL_GREEN_EMERALD :
@@ -870,7 +869,7 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
 }
 
 // ============================================================================
-// MAIN SCREENSAVER ENTRY POINT
+// MAIN SCREENSAVER ENTRY IPoint
 // ============================================================================
 void RenderGraph(const RenderContext& ctx) {
     if (ctx.width < 1 || ctx.height < 1) return;
@@ -924,7 +923,7 @@ void RenderGraph(const RenderContext& ctx) {
     if (index != s.lastFrameIdx) {
         s.lastFrameIdx = index;
         if (!finished && f.tip >= 0 && f.tip < static_cast<int>(s.graph.points.size())) {
-            POINT p = s.graph.points[f.tip];
+            IPoint p = s.graph.points[f.tip];
             uint32_t spCol = COL_CYAN_CORE;
             if (f.edge >= 0) {
                 Mark em = f.edges[f.edge];
@@ -940,8 +939,8 @@ void RenderGraph(const RenderContext& ctx) {
         }
         if (finished && !s.celebrated) {
             s.celebrated = true;
-            POINT center = (algo == Kruskal)
-                ? POINT{ s.virtualW / 2, BASE_ARCADE_H / 2 }
+            IPoint center = (algo == Kruskal)
+                ? IPoint{ s.virtualW / 2, BASE_ARCADE_H / 2 }
                 : s.graph.points[s.graph.goal];
             SpawnSparks(s, static_cast<float>(center.x), static_cast<float>(center.y), COL_GOLD, 24, 2.8f);
         }

@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -670,25 +669,25 @@ static void RenderArcadeFrame(PongState& s) {
     // Player 1 Header & 2x Score
     DrawText(s, playLeft + 12, 4, "PLAYER 1", COL_CYAN_NEON);
     char p1Buf[8];
-    sprintf_s(p1Buf, "%02d", s.scoreP1);
+    snprintf(p1Buf, sizeof(p1Buf), "%02d", s.scoreP1);
     DrawText(s, playLeft + 18, 12, p1Buf, COL_WHITE, 1);
 
     // Center Rally Counter
     int midX = s.virtualW / 2;
     char rallyBuf[16];
-    sprintf_s(rallyBuf, "RALLY %d", s.currentRally);
+    snprintf(rallyBuf, sizeof(rallyBuf), "RALLY %d", s.currentRally);
     int rw = (int)strlen(rallyBuf) * 6;
     DrawText(s, midX - rw / 2, 4, rallyBuf, COL_GOLD);
 
     char bestBuf[16];
-    sprintf_s(bestBuf, "BEST %d", s.maxRally);
+    snprintf(bestBuf, sizeof(bestBuf), "BEST %d", s.maxRally);
     int bw = (int)strlen(bestBuf) * 6;
     DrawText(s, midX - bw / 2, 13, bestBuf, COL_GRAY_LIGHT);
 
     // Player 2 Header & 2x Score
     DrawText(s, s.virtualW - playLeft - 56, 4, "PLAYER 2", COL_CRIMSON);
     char p2Buf[8];
-    sprintf_s(p2Buf, "%02d", s.scoreP2);
+    snprintf(p2Buf, sizeof(p2Buf), "%02d", s.scoreP2);
     DrawText(s, s.virtualW - playLeft - 38, 12, p2Buf, COL_WHITE, 1);
 
     // 9. Match Win Banner

@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -762,7 +761,7 @@ static void UpdateTetrisGame(TetrisState& s) {
             // Spawn floating text
             int boardX = (s.virtualW - BOARD_COLS * BLOCK_SIZE) / 2;
             FloatingPopup p;
-            strcpy_s(p.text, label);
+            snprintf(p.text, sizeof(p.text), "%s", label);
             p.x = (float)(boardX + 16);
             p.y = (float)(24 + s.linesToClear[0] * BLOCK_SIZE);
             p.timer = 40;
@@ -914,7 +913,7 @@ static void RenderTetrisFrame(TetrisState& s) {
 
         // Piece count in red (scale 2: 14px tall, bold & highly visible from afar)
         char countBuf[16];
-        sprintf_s(countBuf, "%03d", s.pieceCounts[pType]);
+        snprintf(countBuf, sizeof(countBuf), "%03d", s.pieceCounts[pType]);
         TetDrawText(s, panelLeftX + 54, rowY + 5, countBuf, TET_COL_TEXT_RED, 2);
     }
 
@@ -963,19 +962,19 @@ static void RenderTetrisFrame(TetrisState& s) {
 
     TetDrawText(s, panelRightX + 10, boardY + 87, "SCORE", TET_COL_TEXT_LABEL);
     char scoreBuf[16];
-    sprintf_s(scoreBuf, "%06d", s.score);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%06d", s.score);
     TetDrawText(s, panelRightX + 10, boardY + 96, scoreBuf, 0xFFFFFFFF, 2);
 
     TetDrawText(s, panelRightX + 10, boardY + 115, "LINES", TET_COL_TEXT_LABEL);
-    sprintf_s(scoreBuf, "%04d", s.linesCleared);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%04d", s.linesCleared);
     TetDrawText(s, panelRightX + 10, boardY + 124, scoreBuf, 0xFF00E5FF, 2);
 
     TetDrawText(s, panelRightX + 66, boardY + 115, "LEVEL", TET_COL_TEXT_LABEL);
-    sprintf_s(scoreBuf, "%02d", s.level);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%02d", s.level);
     TetDrawText(s, panelRightX + 66, boardY + 124, scoreBuf, 0xFFFFEA00, 2);
 
     TetDrawText(s, panelRightX + 10, boardY + 143, "TOP", TET_COL_TEXT_LABEL);
-    sprintf_s(scoreBuf, "%06d", s.highScore);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%06d", s.highScore);
     TetDrawText(s, panelRightX + 34, boardY + 143, scoreBuf, 0xFFFFD700);
 
     // C. Line Clears Card (Height 79, matching bottom of board and statistics table)
@@ -995,7 +994,7 @@ static void RenderTetrisFrame(TetrisState& s) {
         TetDrawText(s, panelRightX + 17, cy, clears[c].label, clears[c].col);
 
         char cBuf[16];
-        sprintf_s(cBuf, "%03d", clears[c].count);
+        snprintf(cBuf, sizeof(cBuf), "%03d", clears[c].count);
         TetDrawText(s, panelRightX + panelRightW - 26, cy, cBuf, 0xFFFFFFFF);
     }
 

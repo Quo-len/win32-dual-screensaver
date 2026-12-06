@@ -1,5 +1,6 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include "Color.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
@@ -70,12 +71,12 @@ void RenderPipes(const Frame& frame, ScreenData* data) {
     int rows = height / ch;
     if (cols <= 0 || rows <= 0) return;
 
-    // data->cols/rows hold cell-space dims; pixels[] repurposed as COLORREF per cell
+    // data->cols/rows hold cell-space dims; pixels[] repurposed as ColorRef per cell
     if (data->cols != cols || data->rows != rows || data->grid.empty()) {
         data->cols = cols;
         data->rows = rows;
         data->grid.assign(cols * rows, 0);         // char type
-        data->pixels.assign(cols * rows, 0);       // color (as COLORREF)
+        data->pixels.assign(cols * rows, 0);       // color (as ColorRef)
         state.pipeHeads.clear();
         state.pipeDirs.clear();
         state.pipeColors.clear();

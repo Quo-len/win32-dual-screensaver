@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -818,10 +817,10 @@ static void RenderArcadeFrame(InvadersState& s) {
 
     // Score Values
     char scoreBuf[16];
-    sprintf_s(scoreBuf, "%04d", s.score);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%04d", s.score);
     DrawText(s, 28, 22, scoreBuf, COL_WHITE);
 
-    sprintf_s(scoreBuf, "%04d", s.highScore);
+    snprintf(scoreBuf, sizeof(scoreBuf), "%04d", s.highScore);
     DrawText(s, s.virtualW / 2 - 12, 22, scoreBuf, COL_WHITE);
 
     // 3. Mystery UFO (Red) or Bonus Score
@@ -838,7 +837,7 @@ static void RenderArcadeFrame(InvadersState& s) {
         }
     } else if (s.ufoScoreTimer > 0) {
         char ufoBuf[8];
-        sprintf_s(ufoBuf, "%d", s.ufoScoreDisplay);
+        snprintf(ufoBuf, sizeof(ufoBuf), "%d", s.ufoScoreDisplay);
         DrawText(s, (int)s.ufoScoreX, (int)s.ufoY, ufoBuf, COL_RED);
     }
 
@@ -973,7 +972,7 @@ static void RenderArcadeFrame(InvadersState& s) {
 
     // 10. Bottom Status Bar: Lives & Credit (Below Ground Line)
     char livesBuf[8];
-    sprintf_s(livesBuf, "%d", s.lives);
+    snprintf(livesBuf, sizeof(livesBuf), "%d", s.lives);
     DrawText(s, 16, 242, livesBuf, COL_WHITE);
 
     // Mini Cannon Icons for Remaining Lives
@@ -992,7 +991,7 @@ static void RenderArcadeFrame(InvadersState& s) {
 
     // Credit Counter / Round Indicator (Right edge of widescreen)
     char creditBuf[16];
-    sprintf_s(creditBuf, "CREDIT %02d", s.wave);
+    snprintf(creditBuf, sizeof(creditBuf), "CREDIT %02d", s.wave);
     DrawText(s, s.virtualW - 74, 242, creditBuf, COL_WHITE);
 
     // 11. Game Over Banner (Centered)

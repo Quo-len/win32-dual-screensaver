@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -35,7 +34,7 @@ struct CliffordState {
     float x[ORBITS] = {};
     float y[ORBITS] = {};
     TrailBuffer trail;
-    ULONGLONG lastTick = 0;
+    uint64_t lastTick = 0;
     bool initialized = false;
 };
 
@@ -223,7 +222,7 @@ void RenderClifford(const Frame& frame, ScreenData* data) {
     }
     uint32_t* px = state.trail.Pixels();
 
-    const ULONGLONG now = NowMs();
+    const uint64_t now = NowMs();
     const float dtSec = std::clamp(static_cast<float>(now - state.lastTick) / 1000.0f, 0.0f, 0.2f);
     state.lastTick = now;
 

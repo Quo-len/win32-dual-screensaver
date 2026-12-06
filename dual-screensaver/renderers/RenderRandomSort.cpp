@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
@@ -334,15 +333,15 @@ static void StepSortingSimulation(SortState& state) {
         state.sortComparisons = 0; state.sortSwaps = 0;
         state.sparkles.clear();
 
-        if (state.sortAlgo == 0) strcpy_s(state.sortAlgoName, "BUBBLE SORT");
-        else if (state.sortAlgo == 1) { strcpy_s(state.sortAlgoName, "SELECTION SORT"); state.sortJ = 1; }
-        else if (state.sortAlgo == 2) { strcpy_s(state.sortAlgoName, "INSERTION SORT"); state.sortI = 1; state.sortJ = 1; }
-        else if (state.sortAlgo == 3) { strcpy_s(state.sortAlgoName, "ODD-EVEN SORT"); }
-        else if (state.sortAlgo == 4) { strcpy_s(state.sortAlgoName, "SHELL SORT"); state.sortGap = numItems / 2; state.sortI = state.sortGap; state.sortJ = state.sortGap; }
-        else if (state.sortAlgo == 5) { strcpy_s(state.sortAlgoName, "QUICK SORT"); state.sortStack.push_back(0); state.sortStack.push_back(numItems - 1); }
-        else if (state.sortAlgo == 6) { strcpy_s(state.sortAlgoName, "MERGE SORT (IN-PLACE)"); state.sortCurrSize = 1; state.sortLeftStart = 0; }
-        else if (state.sortAlgo == 7) { strcpy_s(state.sortAlgoName, "HEAP SORT"); state.sortI = numItems / 2 - 1; }
-        else if (state.sortAlgo == 8) { strcpy_s(state.sortAlgoName, "RADIX SORT (LSD)"); state.sortExp = 1; state.sortMin = numItems; }
+        if (state.sortAlgo == 0) snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "BUBBLE SORT");
+        else if (state.sortAlgo == 1) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "SELECTION SORT"); state.sortJ = 1; }
+        else if (state.sortAlgo == 2) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "INSERTION SORT"); state.sortI = 1; state.sortJ = 1; }
+        else if (state.sortAlgo == 3) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "ODD-EVEN SORT"); }
+        else if (state.sortAlgo == 4) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "SHELL SORT"); state.sortGap = numItems / 2; state.sortI = state.sortGap; state.sortJ = state.sortGap; }
+        else if (state.sortAlgo == 5) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "QUICK SORT"); state.sortStack.push_back(0); state.sortStack.push_back(numItems - 1); }
+        else if (state.sortAlgo == 6) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "MERGE SORT (IN-PLACE)"); state.sortCurrSize = 1; state.sortLeftStart = 0; }
+        else if (state.sortAlgo == 7) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "HEAP SORT"); state.sortI = numItems / 2 - 1; }
+        else if (state.sortAlgo == 8) { snprintf(state.sortAlgoName, sizeof(state.sortAlgoName), "%s", "RADIX SORT (LSD)"); state.sortExp = 1; state.sortMin = numItems; }
     }
 
     // Dynamic steps per frame according to item count
@@ -694,18 +693,18 @@ static void RenderArcadeFrame(SortState& s) {
     // Top Center: Operation Counters
     int midX = s.virtualW / 2;
     char swapBuf[32];
-    sprintf_s(swapBuf, "SWAPS: %lld", s.sortSwaps);
+    snprintf(swapBuf, sizeof(swapBuf), "SWAPS: %lld", s.sortSwaps);
     int sw = (int)strlen(swapBuf) * 6;
     DrawText(s, midX - sw / 2, 4, swapBuf, COL_GOLD);
 
     char compBuf[32];
-    sprintf_s(compBuf, "COMPS: %lld", s.sortComparisons);
+    snprintf(compBuf, sizeof(compBuf), "COMPS: %lld", s.sortComparisons);
     int cw = (int)strlen(compBuf) * 6;
     DrawText(s, midX - cw / 2, 13, compBuf, COL_WHITE);
 
     // Top Right: Array Size & Current Status
     char arrBuf[32];
-    sprintf_s(arrBuf, "ARRAY: %d ITEMS", numItems);
+    snprintf(arrBuf, sizeof(arrBuf), "ARRAY: %d ITEMS", numItems);
     DrawText(s, s.virtualW - playLeft - 94, 4, arrBuf, COL_GREEN_LIME);
     if (s.sortState == 1) {
         DrawText(s, s.virtualW - playLeft - 94, 13, "STATUS: SORTING", COL_WHITE);

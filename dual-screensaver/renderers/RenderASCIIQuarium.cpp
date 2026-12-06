@@ -1,5 +1,6 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include "Color.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
@@ -13,57 +14,57 @@
 #include "Clock.h"
 
 // Colors
-static const COLORREF COL_WATER_BG = RGB(5, 12, 30);
-static const COLORREF COL_WAVE     = RGB(70, 190, 255);
-static const COLORREF COL_WAVE_TOP = RGB(190, 235, 255);
-static const COLORREF COL_SAND1    = RGB(185, 155, 95);
-static const COLORREF COL_SAND2    = RGB(140, 115, 65);
-static const COLORREF COL_BUBBLE   = RGB(180, 235, 255);
-static const COLORREF COL_DUCK        = RGB(255, 220, 50);
-static const COLORREF COL_BEAK        = RGB(255, 130, 0);
-static const COLORREF COL_CRAB        = RGB(245, 80, 60);
-static const COLORREF COL_CRAB_EYE    = RGB(255, 255, 255);
-static const COLORREF COL_SHIP_SAIL   = RGB(255, 255, 255);
-static const COLORREF COL_SHIP_WOOD   = RGB(230, 205, 45); // Asciiquarium yellow wood
-static const COLORREF COL_SHIP_DARK   = RGB(180, 155, 35);
-static const COLORREF COL_SHIP_CANNON = RGB(35, 35, 35);
-static const COLORREF COL_WHALE_BODY  = RGB(90, 115, 245); // Ocean blue-indigo
-static const COLORREF COL_WHALE_EYE   = RGB(255, 255, 255);
-static const COLORREF COL_WHALE_SPOUT = RGB(85, 235, 255); // Cyan spout
-static const COLORREF COL_CASTLE_WALL = RGB(225, 230, 240); // White/silver stone walls & battlements
-static const COLORREF COL_CASTLE_ROOF = RGB(240, 195, 55);  // Sand/gold spire roof & arched doorway
-static const COLORREF COL_CASTLE_FLAG = RGB(255, 70, 70);   // Red pennant flag
+static const ColorRef COL_WATER_BG = RgbRef(5, 12, 30);
+static const ColorRef COL_WAVE     = RgbRef(70, 190, 255);
+static const ColorRef COL_WAVE_TOP = RgbRef(190, 235, 255);
+static const ColorRef COL_SAND1    = RgbRef(185, 155, 95);
+static const ColorRef COL_SAND2    = RgbRef(140, 115, 65);
+static const ColorRef COL_BUBBLE   = RgbRef(180, 235, 255);
+static const ColorRef COL_DUCK        = RgbRef(255, 220, 50);
+static const ColorRef COL_BEAK        = RgbRef(255, 130, 0);
+static const ColorRef COL_CRAB        = RgbRef(245, 80, 60);
+static const ColorRef COL_CRAB_EYE    = RgbRef(255, 255, 255);
+static const ColorRef COL_SHIP_SAIL   = RgbRef(255, 255, 255);
+static const ColorRef COL_SHIP_WOOD   = RgbRef(230, 205, 45); // Asciiquarium yellow wood
+static const ColorRef COL_SHIP_DARK   = RgbRef(180, 155, 35);
+static const ColorRef COL_SHIP_CANNON = RgbRef(35, 35, 35);
+static const ColorRef COL_WHALE_BODY  = RgbRef(90, 115, 245); // Ocean blue-indigo
+static const ColorRef COL_WHALE_EYE   = RgbRef(255, 255, 255);
+static const ColorRef COL_WHALE_SPOUT = RgbRef(85, 235, 255); // Cyan spout
+static const ColorRef COL_CASTLE_WALL = RgbRef(225, 230, 240); // White/silver stone walls & battlements
+static const ColorRef COL_CASTLE_ROOF = RgbRef(240, 195, 55);  // Sand/gold spire roof & arched doorway
+static const ColorRef COL_CASTLE_FLAG = RgbRef(255, 70, 70);   // Red pennant flag
 
-static const COLORREF FISH_COLORS[] = {
-    RGB(255, 140, 30),  // Goldfish orange
-    RGB(255, 70, 130),  // Neon pink
-    RGB(40, 220, 240),  // Electric cyan
-    RGB(255, 235, 50),  // Yellow tang
-    RGB(160, 90, 255),  // Lavender
-    RGB(70, 240, 120),  // Sea green
-    RGB(255, 90, 60),   // Coral red
-    RGB(220, 225, 235)  // Silver
+static const ColorRef FISH_COLORS[] = {
+    RgbRef(255, 140, 30),  // Goldfish orange
+    RgbRef(255, 70, 130),  // Neon pink
+    RgbRef(40, 220, 240),  // Electric cyan
+    RgbRef(255, 235, 50),  // Yellow tang
+    RgbRef(160, 90, 255),  // Lavender
+    RgbRef(70, 240, 120),  // Sea green
+    RgbRef(255, 90, 60),   // Coral red
+    RgbRef(220, 225, 235)  // Silver
 };
 static const int NUM_FISH_COLORS = sizeof(FISH_COLORS) / sizeof(FISH_COLORS[0]);
 
-static const COLORREF JELLY_COLORS[] = {
-    RGB(255, 160, 220), // Translucent pink
-    RGB(170, 220, 255), // Cyan
-    RGB(215, 180, 255), // Lavender
-    RGB(160, 255, 230)  // Bioluminescent mint
+static const ColorRef JELLY_COLORS[] = {
+    RgbRef(255, 160, 220), // Translucent pink
+    RgbRef(170, 220, 255), // Cyan
+    RgbRef(215, 180, 255), // Lavender
+    RgbRef(160, 255, 230)  // Bioluminescent mint
 };
 static const int NUM_JELLY_COLORS = sizeof(JELLY_COLORS) / sizeof(JELLY_COLORS[0]);
 
 struct Cell {
     char ch = ' ';
-    COLORREF color = 0;
+    ColorRef color = 0;
 };
 
 struct AquaFish {
     float x, y;
     float vx;
     int type;
-    COLORREF color;
+    ColorRef color;
     int animFrame;
 };
 
@@ -79,7 +80,7 @@ struct AquaSeaweed {
     int x;
     int height;
     float phase;
-    COLORREF color;
+    ColorRef color;
 };
 
 struct AquaJellyfish {
@@ -87,7 +88,7 @@ struct AquaJellyfish {
     float baseX;
     float vy;
     float pulsePhase;
-    COLORREF color;
+    ColorRef color;
     int state;        // 0 = swimming up, 1 = descending
     float topLimit;   // target row near surface before turning back down
     float swayOffset;
@@ -110,7 +111,7 @@ struct AquaSurfaceEntity {
 
 struct AquaState {
     bool initialized = false;
-    DWORD lastTick = 0;
+    uint32_t lastTick = 0;
     int widthInChars = 0;
     int heightInChars = 0;
     std::vector<AquaFish> fish;
@@ -154,7 +155,7 @@ static void InitAquarium(AquaState& s, int cols, int rows) {
         sw.x = Rand() % (cols - 4) + 2;
         sw.height = Rand() % (std::max)(4, rows / 3) + (rows / 5);
         sw.phase = (float)(Rand() % 628) / 100.0f;
-        sw.color = (Rand() % 2 == 0) ? RGB(40, 190, 80) : RGB(25, 150, 65);
+        sw.color = (Rand() % 2 == 0) ? RgbRef(40, 190, 80) : RgbRef(25, 150, 65);
         s.seaweed.push_back(sw);
     }
 
@@ -255,7 +256,7 @@ void RenderASCIIQuarium(const Frame& frame, ScreenData* data) {
         }
     }
 
-    DWORD now = NowMs32();
+    uint32_t now = NowMs32();
     float dt = (now - s.lastTick) / 1000.0f;
     if (dt <= 0.0f || dt > 0.1f) dt = 0.033f;
     s.lastTick = now;
@@ -264,7 +265,7 @@ void RenderASCIIQuarium(const Frame& frame, ScreenData* data) {
     s.grid.assign(static_cast<size_t>(cols) * rows, Cell{});
     auto& grid = s.grid;
 
-    auto putChar = [&](int x, int y, char c, COLORREF col) {
+    auto putChar = [&](int x, int y, char c, ColorRef col) {
         if (x >= 0 && x < cols && y >= 0 && y < rows) {
             if (c != ' ') {
                 grid[y * cols + x].ch = c;
@@ -273,7 +274,7 @@ void RenderASCIIQuarium(const Frame& frame, ScreenData* data) {
         }
     };
 
-    auto putStr = [&](int x, int y, const char* str, COLORREF col) {
+    auto putStr = [&](int x, int y, const char* str, ColorRef col) {
         int len = (int)strlen(str);
         for (int i = 0; i < len; ++i) {
             putChar(x + i, y, str[i], col);
@@ -295,7 +296,7 @@ void RenderASCIIQuarium(const Frame& frame, ScreenData* data) {
     float wavePhase = timeVal * 1.5f;
     for (int x = 0; x < cols; ++x) {
         float wave = sinf(wavePhase + x * 0.35f);
-        COLORREF wCol = (wave > 0.4f) ? COL_WAVE_TOP : COL_WAVE;
+        ColorRef wCol = (wave > 0.4f) ? COL_WAVE_TOP : COL_WAVE;
         putChar(x, waveRow, '~', wCol);
     }
 
@@ -597,7 +598,7 @@ void RenderASCIIQuarium(const Frame& frame, ScreenData* data) {
                 char ch = CASTLE_SHAPE[r][c];
                 if (ch != ' ') {
                     char m = CASTLE_MASK[r][c];
-                    COLORREF col = COL_CASTLE_WALL;
+                    ColorRef col = COL_CASTLE_WALL;
                     if (m == 'R') col = COL_CASTLE_FLAG;
                     else if (m == 'y') col = COL_CASTLE_ROOF;
                     putChar(castleX + c, cy, ch, col);

@@ -14,6 +14,23 @@ add_library(dualsaver_portable STATIC
 )
 target_include_directories(dualsaver_portable PUBLIC ${SRC}/utils)
 
+# Everything renderers compile against must build without <windows.h>. This object library
+# is never linked; it only proves that, on every OS (on Windows, windows.h is stubbed out).
+file(GLOB CORE_RENDERERS CONFIGURE_DEPENDS ${SRC}/renderers/*.cpp)
+file(GLOB CORE_SETTINGS  CONFIGURE_DEPENDS ${SRC}/settings/*.cpp)
+add_library(dualsaver_core_check OBJECT
+    ${CORE_RENDERERS} ${CORE_SETTINGS}
+    ${SRC}/ScreensaverRegistry.cpp
+    ${SRC}/utils/GlyphAtlas.cpp
+    ${SRC}/utils/Perlin.cpp
+    ${SRC}/utils/PixelCanvas.cpp
+    ${SRC}/utils/RubikCube.cpp
+)
+target_include_directories(dualsaver_core_check PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets)
+if(MSVC)
+    target_compile_options(dualsaver_core_check PRIVATE /FI${CMAKE_SOURCE_DIR}/tests/no_windows.h /permissive-)
+endif()
+
 enable_testing()
 
 add_executable(rubik_solver_test tests/rubik_solver_test.cpp)

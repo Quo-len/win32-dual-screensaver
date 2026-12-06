@@ -2,6 +2,11 @@
 #include <cstddef>
 #include <cstdint>
 
+struct IPoint {
+    int x = 0;
+    int y = 0;
+};
+
 // Integer rectangle, right and bottom exclusive.
 struct IRect {
     int left = 0;

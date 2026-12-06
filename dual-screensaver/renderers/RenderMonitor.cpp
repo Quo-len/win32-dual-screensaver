@@ -1,4 +1,3 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "Settings.h"
@@ -6,66 +5,25 @@
 #include "GlyphAtlas.h"
 #include "ColorTheme.h"
 #include "../settings/MonitorSettings.h"
-#include <winternl.h>
-#include <pdh.h>
-#include <pdhmsg.h>
-#include <dxgi.h>
+#include "SysInfo.h"
 #include <algorithm>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <string>
-#include <unordered_map>
 #include <vector>
 #include "Clock.h"
 
-#pragma comment(lib, "pdh.lib")
 
 namespace {
 
 constexpr int MONITOR_ID = 41;
 
-typedef NTSTATUS(NTAPI* NtQuerySystemInformationFn)(SYSTEM_INFORMATION_CLASS, PVOID, ULONG, PULONG);
-
-static NtQuerySystemInformationFn GetNtQuery() {
-    static NtQuerySystemInformationFn fn = reinterpret_cast<NtQuerySystemInformationFn>(
-        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation"));
-    return fn;
-}
-
-struct ProcessRow {
-    std::string name;
-    unsigned long pid = 0;
-    double cpu = 0.0;
-    double memMB = 0.0;
-};
-
-struct Readings {
-    std::vector<double> cores;  // 0..1
-    double total = 0.0;
-    double memUsedGB = 0.0, memTotalGB = 0.0;
-    bool gpuValid = false;
-    double gpuLoad = 0.0;       // 0..1
-    double vramUsedGB = 0.0, vramTotalGB = 0.0;
-    std::vector<ProcessRow> processes;
-};
-
 struct MonitorState {
-    // Sampling
-    std::vector<SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION> prevCpu;
-    std::unordered_map<ULONG_PTR, ULONGLONG> prevProcTime;
-    ULONGLONG prevSampleQpc = 0;
-    std::vector<unsigned char> procBuffer;
-    PDH_HQUERY pdhQuery = NULL;
-    PDH_HCOUNTER gpuLoadCounter = NULL;
-    PDH_HCOUNTER gpuMemCounter = NULL;
-    bool pdhTried = false;
-    char gpuName[128] = "GPU";
-    double vramTotalGB = 0.0;
-
-    Readings readings;
+    SysSampler sampler;
+    SysReadings readings;
     std::vector<float> history;
-    ULONGLONG lastSampleTick = 0;
+    uint64_t lastSampleTick = 0;
     bool hasReadings = false;
 
     // Drawing
@@ -76,164 +34,11 @@ struct MonitorState {
     PixelCanvas canvas;
     bool drawn = false;
     int drawnW = 0, drawnH = 0;
-
-    ~MonitorState() {
-        if (pdhQuery) PdhCloseQuery(pdhQuery);
-    }
 };
 
-static ULONGLONG QpcNow100ns() {
-    LARGE_INTEGER f, c;
-    QueryPerformanceFrequency(&f);
-    QueryPerformanceCounter(&c);
-    return static_cast<ULONGLONG>(c.QuadPart / static_cast<double>(f.QuadPart) * 1e7);
-}
-
-static void InitGpu(MonitorState& s) {
-    s.pdhTried = true;
-    IDXGIFactory1* factory = nullptr;
-    if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
-        IDXGIAdapter1* adapter = nullptr;
-        if (factory->EnumAdapters1(0, &adapter) == S_OK) {
-            DXGI_ADAPTER_DESC1 desc = {};
-            if (SUCCEEDED(adapter->GetDesc1(&desc))) {
-                WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, s.gpuName, sizeof(s.gpuName), NULL, NULL);
-                s.vramTotalGB = desc.DedicatedVideoMemory / (1024.0 * 1024.0 * 1024.0);
-            }
-            adapter->Release();
-        }
-        factory->Release();
-    }
-    if (PdhOpenQueryW(NULL, 0, &s.pdhQuery) != ERROR_SUCCESS) {
-        s.pdhQuery = NULL;
-        return;
-    }
-    if (PdhAddEnglishCounterW(s.pdhQuery, L"\\GPU Engine(*engtype_3D)\\Utilization Percentage", 0, &s.gpuLoadCounter) != ERROR_SUCCESS) {
-        s.gpuLoadCounter = NULL;
-    }
-    if (PdhAddEnglishCounterW(s.pdhQuery, L"\\GPU Adapter Memory(*)\\Dedicated Usage", 0, &s.gpuMemCounter) != ERROR_SUCCESS) {
-        s.gpuMemCounter = NULL;
-    }
-    PdhCollectQueryData(s.pdhQuery);
-}
-
-// Sum of every instance of a wildcard counter.
-static bool SumCounter(PDH_HCOUNTER counter, double& sum) {
-    DWORD bytes = 0, count = 0;
-    if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &bytes, &count, NULL) != PDH_MORE_DATA) return false;
-    std::vector<unsigned char> buf(bytes);
-    auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buf.data());
-    if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS) return false;
-    sum = 0.0;
-    for (DWORD i = 0; i < count; ++i) {
-        if (items[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA || items[i].FmtValue.CStatus == PDH_CSTATUS_NEW_DATA) {
-            sum += items[i].FmtValue.doubleValue;
-        }
-    }
-    return true;
-}
-
 static void Sample(MonitorState& s) {
-    Readings r;
-    NtQuerySystemInformationFn query = GetNtQuery();
-    const ULONGLONG nowQpc = QpcNow100ns();
-    const double elapsed100ns = s.prevSampleQpc ? static_cast<double>(nowQpc - s.prevSampleQpc) : 0.0;
-
-    // Per-core CPU
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    const int cores = (std::max)(1, static_cast<int>(si.dwNumberOfProcessors));
-    std::vector<SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION> cpu(cores);
-    if (query && query(SystemProcessorPerformanceInformation, cpu.data(), static_cast<ULONG>(cpu.size() * sizeof(cpu[0])), NULL) >= 0) {
-        if (s.prevCpu.size() == cpu.size()) {
-            double sum = 0.0;
-            for (int i = 0; i < cores; ++i) {
-                const double idle = static_cast<double>(cpu[i].IdleTime.QuadPart - s.prevCpu[i].IdleTime.QuadPart);
-                const double busy = static_cast<double>((cpu[i].KernelTime.QuadPart - s.prevCpu[i].KernelTime.QuadPart) +
-                                                        (cpu[i].UserTime.QuadPart - s.prevCpu[i].UserTime.QuadPart));
-                const double use = busy > 0.0 ? std::clamp(1.0 - idle / busy, 0.0, 1.0) : 0.0;
-                r.cores.push_back(use);
-                sum += use;
-            }
-            r.total = sum / cores;
-        } else {
-            r.cores.assign(cores, 0.0);
-        }
-        s.prevCpu = cpu;
-    }
-
-    // Memory
-    MEMORYSTATUSEX ms = { sizeof(ms) };
-    if (GlobalMemoryStatusEx(&ms)) {
-        r.memTotalGB = ms.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
-        r.memUsedGB = (ms.ullTotalPhys - ms.ullAvailPhys) / (1024.0 * 1024.0 * 1024.0);
-    }
-
-    // GPU
-    if (g_MonitorShowGpu) {
-        if (!s.pdhTried) InitGpu(s);
-        if (s.pdhQuery && PdhCollectQueryData(s.pdhQuery) == ERROR_SUCCESS) {
-            double load = 0.0, mem = 0.0;
-            if (s.gpuLoadCounter && SumCounter(s.gpuLoadCounter, load)) {
-                r.gpuValid = true;
-                r.gpuLoad = std::clamp(load / 100.0, 0.0, 1.0);
-            }
-            if (s.gpuMemCounter && SumCounter(s.gpuMemCounter, mem)) {
-                r.vramUsedGB = mem / (1024.0 * 1024.0 * 1024.0);
-            }
-        }
-        r.vramTotalGB = s.vramTotalGB;
-    }
-
-    // Processes, all in one call
-    if (g_MonitorShowProcesses && query) {
-        ULONG needed = 0;
-        if (s.procBuffer.empty()) s.procBuffer.resize(512 * 1024);
-        NTSTATUS st;
-        while ((st = query(SystemProcessInformation, s.procBuffer.data(), static_cast<ULONG>(s.procBuffer.size()), &needed)) == static_cast<NTSTATUS>(0xC0000004L)) {
-            s.procBuffer.resize((std::max)(static_cast<size_t>(needed) + 64 * 1024, s.procBuffer.size() * 2));
-        }
-        if (st >= 0) {
-            std::unordered_map<ULONG_PTR, ULONGLONG> seen;
-            size_t offset = 0;
-            for (;;) {
-                const auto* p = reinterpret_cast<const SYSTEM_PROCESS_INFORMATION*>(s.procBuffer.data() + offset);
-                const ULONG_PTR pid = reinterpret_cast<ULONG_PTR>(p->UniqueProcessId);
-                // UserTime and KernelTime sit at bytes 32 and 40 of the reserved block.
-                LARGE_INTEGER user, kernel;
-                memcpy(&user, p->Reserved1 + 32, sizeof(user));
-                memcpy(&kernel, p->Reserved1 + 40, sizeof(kernel));
-                const ULONGLONG time = static_cast<ULONGLONG>(user.QuadPart + kernel.QuadPart);
-                seen[pid] = time;
-                if (pid != 0) {
-                    ProcessRow row;
-                    row.pid = static_cast<unsigned long>(pid);
-                    for (USHORT i = 0; p->ImageName.Buffer && i < p->ImageName.Length / sizeof(WCHAR); ++i) {
-                        const WCHAR c = p->ImageName.Buffer[i];
-                        row.name += (c >= 32 && c < 127) ? static_cast<char>(c) : '?';
-                    }
-                    if (row.name.empty()) row.name = "System";
-                    auto prev = s.prevProcTime.find(pid);
-                    if (prev != s.prevProcTime.end() && elapsed100ns > 0.0 && time >= prev->second) {
-                        row.cpu = static_cast<double>(time - prev->second) / (elapsed100ns * cores) * 100.0;
-                    }
-                    row.memMB = p->WorkingSetSize / (1024.0 * 1024.0);
-                    r.processes.push_back(row);
-                }
-                if (p->NextEntryOffset == 0) break;
-                offset += p->NextEntryOffset;
-            }
-            s.prevProcTime.swap(seen);
-            std::sort(r.processes.begin(), r.processes.end(), [](const ProcessRow& a, const ProcessRow& b) {
-                return a.cpu != b.cpu ? a.cpu > b.cpu : a.memMB > b.memMB;
-            });
-            if (r.processes.size() > 15) r.processes.resize(15);
-        }
-    }
-
-    s.prevSampleQpc = nowQpc;
-    s.readings = r;
-    s.history.push_back(static_cast<float>(r.total));
+    s.readings = s.sampler.Sample(g_MonitorShowGpu, g_MonitorShowProcesses);
+    s.history.push_back(static_cast<float>(s.readings.total));
     const size_t maxSamples = static_cast<size_t>((std::max)(2, std::clamp(g_MonitorHistory, 30, 300) * 1000 / std::clamp(g_MonitorRefresh, 250, 2000)));
     while (s.history.size() > maxSamples) s.history.erase(s.history.begin());
     s.hasReadings = true;
@@ -293,7 +98,7 @@ static void Meter(MonitorState& s, const Colors& c, int col, int row, int width,
 
 static void Draw(MonitorState& s, int width, int height) {
     const Colors c = MakeColors();
-    const Readings& r = s.readings;
+    const SysReadings& r = s.readings;
     const int cols = width / s.charW;
     const int rows = height / s.charH;
     const int margin = 2;
@@ -301,12 +106,11 @@ static void Draw(MonitorState& s, int width, int height) {
     int row = 1;
 
     // Title line with uptime and clock
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    const ULONGLONG up = NowMs() / 1000;
+    const LocalTime st = NowLocal();
+    const uint64_t up = NowMs() / 1000;
     Text(s, margin, row, "DUALSAVER SYSTEM MONITOR", c.title);
     const std::string right = Format("up %llud %02llu:%02llu:%02llu   %02d:%02d:%02d", up / 86400, (up / 3600) % 24, (up / 60) % 60, up % 60,
-        st.wHour, st.wMinute, st.wSecond);
+        st.hour, st.minute, st.second);
     Text(s, cols - margin - static_cast<int>(right.size()), row, right, c.text);
     row += 2;
 
@@ -329,7 +133,7 @@ static void Draw(MonitorState& s, int width, int height) {
         if (r.vramTotalGB > 0.0) {
             Meter(s, c, margin, row++, usable, "VRAM  ", r.vramUsedGB / r.vramTotalGB, Format("%5.1f / %.1f GB", r.vramUsedGB, r.vramTotalGB));
         }
-        Text(s, margin + 6, row++, s.gpuName, c.dim);
+        Text(s, margin + 6, row++, s.sampler.GpuName(), c.dim);
     }
     if (g_MonitorShowMemory || (g_MonitorShowGpu && r.gpuValid)) ++row;
 
@@ -367,7 +171,7 @@ static void Draw(MonitorState& s, int width, int height) {
         ++row;
         const int count = (std::min)(static_cast<int>(r.processes.size()), std::clamp(g_MonitorTopProcesses, 3, 15));
         for (int i = 0; i < count && row < rows; ++i, ++row) {
-            const ProcessRow& p = r.processes[i];
+            const SysProcess& p = r.processes[i];
             std::string name = p.name.substr(0, static_cast<size_t>(nameW));
             Text(s, margin, row, Format("%7lu  %-*s %6.1f%% %7.0f MB", p.pid, nameW, name.c_str(), p.cpu, p.memMB),
                 p.cpu >= 10.0 ? c.mid : c.text);
@@ -396,13 +200,13 @@ void RenderMonitor(const Frame& frame, ScreenData* data) {
     }
 
     // Readings change only once per refresh; between refreshes the screen is left untouched.
-    const ULONGLONG now = NowMs();
-    const bool refresh = !s.hasReadings || now - s.lastSampleTick >= static_cast<ULONGLONG>(std::clamp(g_MonitorRefresh, 250, 2000));
+    const uint64_t now = NowMs();
+    const bool refresh = !s.hasReadings || now - s.lastSampleTick >= static_cast<uint64_t>(std::clamp(g_MonitorRefresh, 250, 2000));
     if (refresh) {
         const bool first = !s.hasReadings;
         Sample(s);
         // Usage needs two samples; take the second one a quarter second after the first.
-        s.lastSampleTick = first ? now - static_cast<ULONGLONG>(std::clamp(g_MonitorRefresh, 250, 2000)) + 250 : now;
+        s.lastSampleTick = first ? now - static_cast<uint64_t>(std::clamp(g_MonitorRefresh, 250, 2000)) + 250 : now;
     }
 
     s.canvas.Begin(frame, 0, 0, width, height);

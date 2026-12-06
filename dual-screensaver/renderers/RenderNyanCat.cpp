@@ -6,8 +6,9 @@
 // - "You have nyaned for X seconds!" timer
 // - High-performance span-batched GDI rendering with Consolas font
 
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include "Color.h"
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
@@ -31,8 +32,8 @@ struct NyanStar {
 
 struct NyanState {
     bool initialized = false;
-    DWORD lastTick = 0;
-    DWORD startTime = 0;
+    uint32_t lastTick = 0;
+    uint32_t startTime = 0;
     int frameIndex = 0;
     int fontSize = 0;
     int widthInChars = 0;
@@ -46,46 +47,46 @@ struct NyanState {
 };
 
 // Space & Cat Palette
-static const COLORREF COL_SPACE_BG    = RGB(0,   38,  80);   // Deep space navy (#002650)
-static const COLORREF COL_STAR_WHITE  = RGB(255, 255, 255);
-static const COLORREF COL_BORDER_BLCK = RGB(0,   0,   0);
-static const COLORREF COL_CRUST_BG    = RGB(255, 205, 150);  // Golden pastry crust
-static const COLORREF COL_CRUST_FG    = RGB(190, 130,  60);
-static const COLORREF COL_FROST_BG    = RGB(255, 169, 255);  // Pink frosting
-static const COLORREF COL_FROST_FG    = RGB(255, 225, 255);
-static const COLORREF COL_SPRINKLE_BG = RGB(255, 60,  140);  // Vivid sprinkle
-static const COLORREF COL_SPRINKLE_FG = RGB(255, 255, 255);
+static const ColorRef COL_SPACE_BG    = RgbRef(0,   38,  80);   // Deep space navy (#002650)
+static const ColorRef COL_STAR_WHITE  = RgbRef(255, 255, 255);
+static const ColorRef COL_BORDER_BLCK = RgbRef(0,   0,   0);
+static const ColorRef COL_CRUST_BG    = RgbRef(255, 205, 150);  // Golden pastry crust
+static const ColorRef COL_CRUST_FG    = RgbRef(190, 130,  60);
+static const ColorRef COL_FROST_BG    = RgbRef(255, 169, 255);  // Pink frosting
+static const ColorRef COL_FROST_FG    = RgbRef(255, 225, 255);
+static const ColorRef COL_SPRINKLE_BG = RgbRef(255, 60,  140);  // Vivid sprinkle
+static const ColorRef COL_SPRINKLE_FG = RgbRef(255, 255, 255);
 
 // Rainbow Bands (Red, Orange, Yellow, Green, Cyan, Purple)
-static const COLORREF COL_RAIN_RED_BG = RGB(255, 25,  0);
-static const COLORREF COL_RAIN_RED_FG = RGB(255, 150, 140);
+static const ColorRef COL_RAIN_RED_BG = RgbRef(255, 25,  0);
+static const ColorRef COL_RAIN_RED_FG = RgbRef(255, 150, 140);
 
-static const COLORREF COL_RAIN_ORG_BG = RGB(255, 154, 0);
-static const COLORREF COL_RAIN_ORG_FG = RGB(255, 215, 140);
+static const ColorRef COL_RAIN_ORG_BG = RgbRef(255, 154, 0);
+static const ColorRef COL_RAIN_ORG_FG = RgbRef(255, 215, 140);
 
-static const COLORREF COL_RAIN_YEL_BG = RGB(255, 240, 0);
-static const COLORREF COL_RAIN_YEL_FG = RGB(255, 255, 180);
+static const ColorRef COL_RAIN_YEL_BG = RgbRef(255, 240, 0);
+static const ColorRef COL_RAIN_YEL_FG = RgbRef(255, 255, 180);
 
-static const COLORREF COL_RAIN_GRN_BG = RGB(40,  220, 0);
-static const COLORREF COL_RAIN_GRN_FG = RGB(160, 255, 150);
+static const ColorRef COL_RAIN_GRN_BG = RgbRef(40,  220, 0);
+static const ColorRef COL_RAIN_GRN_FG = RgbRef(160, 255, 150);
 
-static const COLORREF COL_RAIN_CYA_BG = RGB(0,   144, 255);
-static const COLORREF COL_RAIN_CYA_FG = RGB(170, 230, 255);
+static const ColorRef COL_RAIN_CYA_BG = RgbRef(0,   144, 255);
+static const ColorRef COL_RAIN_CYA_FG = RgbRef(170, 230, 255);
 
-static const COLORREF COL_RAIN_VIO_BG = RGB(104, 68,  255);
-static const COLORREF COL_RAIN_VIO_FG = RGB(215, 190, 255);
+static const ColorRef COL_RAIN_VIO_BG = RgbRef(104, 68,  255);
+static const ColorRef COL_RAIN_VIO_FG = RgbRef(215, 190, 255);
 
 // Cat Anatomy
-static const COLORREF COL_CAT_GRAY_BG = RGB(153, 153, 153);
-static const COLORREF COL_CAT_GRAY_FG = RGB(220, 220, 220);
-static const COLORREF COL_CHEEK_BG    = RGB(255, 163, 152);
-static const COLORREF COL_CHEEK_FG    = RGB(255, 235, 240);
+static const ColorRef COL_CAT_GRAY_BG = RgbRef(153, 153, 153);
+static const ColorRef COL_CAT_GRAY_FG = RgbRef(220, 220, 220);
+static const ColorRef COL_CHEEK_BG    = RgbRef(255, 163, 152);
+static const ColorRef COL_CHEEK_FG    = RgbRef(255, 235, 240);
 
 struct CellStyle {
     char c1;
     char c2;
-    COLORREF fg;
-    COLORREF bg;
+    ColorRef fg;
+    ColorRef bg;
 };
 
 // Fast lookup for ASCII glyphs and colors from Nyan Cat frame codes
@@ -187,7 +188,7 @@ void RenderNyanCat(const Frame& frame, ScreenData* data) {
         InitNyanCat(s, numCells, rows);
     }
 
-    DWORD now = NowMs32();
+    uint32_t now = NowMs32();
 
     // 3. Advance Animation Frame (~11.5 FPS, authentic Nyan Cat timing)
     if (now - s.lastTick >= 85) {
@@ -214,8 +215,8 @@ void RenderNyanCat(const Frame& frame, ScreenData* data) {
     struct ScreenCell {
         char c1 = ' ';
         char c2 = ' ';
-        COLORREF fg = COL_SPACE_BG;
-        COLORREF bg = COL_SPACE_BG;
+        ColorRef fg = COL_SPACE_BG;
+        ColorRef bg = COL_SPACE_BG;
         bool isOpaque = false;
     };
 
@@ -227,7 +228,7 @@ void RenderNyanCat(const Frame& frame, ScreenData* data) {
         int sy = (int)roundf(star.y);
         int twinkle = (star.phase / 6) % 4;
 
-        auto putStarCell = [&](int cx, int cy, char ch1, char ch2, COLORREF col) {
+        auto putStarCell = [&](int cx, int cy, char ch1, char ch2, ColorRef col) {
             if (cx >= 0 && cx < numCells && cy >= 0 && cy < rows) {
                 ScreenCell& cell = grid[cy * numCells + cx];
                 if (!cell.isOpaque) {
@@ -326,9 +327,9 @@ void RenderNyanCat(const Frame& frame, ScreenData* data) {
 
     // 9. Authentic Bottom Counter: "You have nyaned for X seconds!"
     if (!data->isPreview) {
-        DWORD nyanSeconds = (now - s.startTime) / 1000;
+        uint32_t nyanSeconds = (now - s.startTime) / 1000;
         char counterBuf[64];
-        int counterLen = sprintf_s(counterBuf, "You have nyaned for %lu seconds!", (unsigned long)nyanSeconds);
+        int counterLen = snprintf(counterBuf, sizeof(counterBuf), "You have nyaned for %lu seconds!", (unsigned long)nyanSeconds);
 
         int counterRow = (std::min)(rows - 2, (max_row - min_row) - 1);
         if (counterRow < rows && counterRow >= 0) {
@@ -354,7 +355,7 @@ void RenderNyanCat(const Frame& frame, ScreenData* data) {
     }
 
     // 10. GlyphAtlas + PixelCanvas Rendering
-    auto toRgb = [](COLORREF c) -> uint32_t {
+    auto toRgb = [](ColorRef c) -> uint32_t {
         return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
     };
 

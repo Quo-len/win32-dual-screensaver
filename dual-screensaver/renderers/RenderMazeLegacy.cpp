@@ -1,5 +1,6 @@
-#include "framework.h"
 #include "ScreensaverRegistry.h"
+#include <algorithm>
+#include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "Settings.h"
@@ -26,7 +27,7 @@ struct MazeStateLegacy {
     std::vector<MazeCell> grid;
     std::vector<int> stack;
     std::vector<int> solveStack;
-    DWORD lastUpdate = 0;
+    uint32_t lastUpdate = 0;
     int waitTimer = 0;
 };
 
@@ -37,7 +38,7 @@ void RenderMazeLegacy(const Frame& frame, ScreenData* data) {
 
     auto& state = data->GetCustomState<MazeStateLegacy>(34);
 
-    int cellSize = max(10, g_TextSize);
+    int cellSize = (std::max)(10, g_TextSize);
     int padding = 40;
     int mCols = (width - padding * 2) / cellSize;
     int mRows = (height - padding * 2) / cellSize;
@@ -71,12 +72,12 @@ void RenderMazeLegacy(const Frame& frame, ScreenData* data) {
 
         state.stack.push_back(state.start);
         state.grid[state.start].visited = true;
-        state.lastUpdate = (DWORD)NowMs();
+        state.lastUpdate = (uint32_t)NowMs();
         state.waitTimer = 0;
     }
 
-    DWORD now = (DWORD)NowMs();
-    int stepsPerFrame = max(1, (int)(state.state == 1 ? g_MazeBuildSpeed : g_MazeSolveSpeed));
+    uint32_t now = (uint32_t)NowMs();
+    int stepsPerFrame = (std::max)(1, (int)(state.state == 1 ? g_MazeBuildSpeed : g_MazeSolveSpeed));
 
     // 2. Original Maze Generation Logic (Unchanged)
     if (now - state.lastUpdate > 16) {
@@ -162,10 +163,10 @@ void RenderMazeLegacy(const Frame& frame, ScreenData* data) {
     // 3. Fast Pixel Writing Helper
     uint32_t* pxArr = data->pixels.data();
     auto FillRectPx = [&](int rx, int ry, int rw, int rh, uint32_t color) {
-        int startX = max(0, rx);
-        int startY = max(0, ry);
-        int endX = min(width, rx + rw);
-        int endY = min(height, ry + rh);
+        int startX = (std::max)(0, rx);
+        int startY = (std::max)(0, ry);
+        int endX = (std::min)(width, rx + rw);
+        int endY = (std::min)(height, ry + rh);
         if (startX >= endX || startY >= endY) return;
 
         for (int y = startY; y < endY; ++y) {
