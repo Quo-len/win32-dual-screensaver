@@ -28,6 +28,10 @@ cmake-build:
 cmake-test: cmake-build
     $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -prerelease -property installationPath; cmd /c "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>nul && ctest --preset windows-release"
 
+# Build the portable code and run its tests on Linux (needs Docker running)
+linux-test:
+    docker run --rm -v "${PWD}:/src:ro" ubuntu:24.04 bash -c "apt-get update -qq >/dev/null && apt-get install -y -qq g++ cmake ninja-build >/dev/null 2>&1 && cmake -S /src -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp/b && ctest --test-dir /tmp/b --output-on-failure"
+
 # Build Debug (x64)
 debug:
     @Write-Host "==> Building Debug (x64)..." -ForegroundColor Cyan
