@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -222,23 +223,25 @@ std::string XmlEscape(const std::string& text) {
 }
 
 // The module description XScreenSaver reads from its config directory.
-void WriteXScreenSaverConfig(std::FILE* out) {
-    std::fprintf(out, "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n\n"
-                "<screensaver name=\"dualsaver\" _label=\"DualSaver\">\n"
-                "  <command arg=\"--xscreensaver\"/>\n\n"
-                "  <select id=\"mode\">\n"
-                "    <option id=\"saved\" _label=\"Saved settings (dualsaver --config)\"/>\n"
-                "    <option id=\"random\" _label=\"Random\" arg-set=\"--random\"/>\n");
+std::string XScreenSaverConfig() {
+    std::string xml =
+        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n\n"
+        "<screensaver name=\"dualsaver\" _label=\"DualSaver\">\n"
+        "  <command arg=\"--xscreensaver\"/>\n\n"
+        "  <select id=\"mode\">\n"
+        "    <option id=\"saved\" _label=\"Saved settings (dualsaver --config)\"/>\n"
+        "    <option id=\"random\" _label=\"Random\" arg-set=\"--random\"/>\n";
     for (const ScreensaverDef& def : ScreensaverRegistry::GetAll()) {
-        std::fprintf(out, "    <option id=\"%s\" _label=\"%s\" arg-set=\"%s\"/>\n", def.codeName,
-                    XmlEscape(Narrow(def.name)).c_str(), def.codeName);
+        xml += std::string("    <option id=\"") + def.codeName + "\" _label=\"" + XmlEscape(Narrow(def.name)) +
+               "\" arg-set=\"" + def.codeName + "\"/>\n";
     }
-    std::fprintf(out, "  </select>\n\n"
-                "  <_description>\n"
-                "44 screensavers in one: simulations, fractals, retro games and ASCII art.\n"
-                "Settings for each saver are changed with \"dualsaver --config\".\n"
-                "  </_description>\n"
-                "</screensaver>\n");
+    xml += "  </select>\n\n"
+           "  <_description>\n"
+           "44 screensavers in one: simulations, fractals, retro games and ASCII art.\n"
+           "Settings for each saver are changed with \"dualsaver --config\".\n"
+           "  </_description>\n"
+           "</screensaver>\n";
+    return xml;
 }
 
 void InitScreenData(Screen& s, bool primary) {
@@ -475,11 +478,14 @@ int main(int argc, char** argv) {
     LoadSettings();
 
     if (opt.xscreensaverConfig) {
-        std::FILE* out = opt.xscreensaverConfigFile ? std::fopen(opt.xscreensaverConfigFile, "w") : stdout;
-        if (!out) return 1;
-        WriteXScreenSaverConfig(out);
-        if (out != stdout) std::fclose(out);
-        return 0;
+        const std::string xml = XScreenSaverConfig();
+        if (!opt.xscreensaverConfigFile) {
+            std::fputs(xml.c_str(), stdout);
+            return 0;
+        }
+        std::ofstream out(opt.xscreensaverConfigFile, std::ios::trunc);
+        out << xml;
+        return out ? 0 : 1;
     }
     if (opt.golden) return RunGolden(opt.golden, opt.update);
     if (opt.benchmark) return opt.benchmark4k ? RunBenchmark(3840, 2160, 25, 75) : RunBenchmark(1920, 1080, 25, 75);

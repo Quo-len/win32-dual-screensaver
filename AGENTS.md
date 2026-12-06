@@ -1,248 +1,247 @@
-# AGENTS.md — Developer & AI Agent Guide for DualSaver
+# AGENTS.md — Guide for AI Agents and Developers Working on DualSaver
 
-This document provides complete instructions for developers and AI agents working on **DualSaver** (`win32-dual-screensaver`). It details the repository architecture, build system, coding conventions, and a step-by-step guide on how and where to write code to add or modify screensavers.
-
----
-
-## 1. Repository & Tech Stack Overview
-
-- **Language:** C++20 (`stdcpp20`)
-- **Platform:** Windows x64 (Win32 API, GDI / GDI+, optional Direct3D 11 interop)
-- **IDE / Build:** Visual Studio 2022+ (`dual-screensaver.slnx` / `dual-screensaver.vcxproj`, platform toolset `v145` or `v143`)
-- **Task Runner:** [`just`](https://github.com/casey/just) via PowerShell (`justfile`)
-- **Key Targets:**
-  - `dual-screensaver/x64/Release/DualScreenSaver.exe`
-  - `dual-screensaver/x64/Release/DualScreenSaver.scr` (automatically copied via post-build event)
+DualSaver is a multi-monitor screensaver with 44 modes. It ships as a Win32 app today and is
+being ported to Linux and macOS (plan and progress: `docs/CROSS_PLATFORM.md`). This file says
+where code goes, which rules it must follow, and how to prove a change works.
 
 ---
 
-## 2. Directory Layout
+## 1. Hard Rules
+
+Break any of these and the change is wrong, even if it builds.
+
+1. **Renderers are portable.** Nothing under `renderers/`, `settings/` or the portable `utils/`
+   files may include `<windows.h>` or call Win32, GDI, GDI+ or D3D. The CMake target
+   `dualsaver_core_check` enforces this: on Windows it force-includes `tests/no_windows.h`,
+   which empties `<windows.h>`, and on Linux/macOS it simply has no Windows headers.
+2. **Windows output must stay pixel-identical.** The golden test hashes frames for every mode.
+   Change hashes only for an intended visual change, and say so in the commit.
+3. **Randomness and time go through the project helpers:** `Rand()` / `SeedRand()`
+   (`utils/Random.h`), `NowMs()` and `NowLocal()` (`utils/Clock.h`). Never `rand()`,
+   `std::random_device`, `GetTickCount` or `time()`; they break golden determinism.
+4. **Never put two `Rand()` calls in one function call's arguments**, e.g.
+   `Make(Rand() % 4, Rand() % 4)`. Argument evaluation order is unspecified (MSVC goes
+   right to left, GCC/Clang may differ), so frames change by compiler. Draw into named
+   locals first, or use a helper that draws in a fixed order (like `RandomRef` in
+   `RenderBonsai.cpp`).
+5. **No mutable global state in renderers.** Keep per-monitor state in a struct fetched with
+   `data->GetCustomState<T>(ID)` (see §3.2).
+6. **Aspect-ratio independence.** Compute layout from the runtime `width` / `height`; never
+   assume 1920x1080 or 16:9.
+7. **Performance:** benchmark avg frame time < 10 ms at 1080p, 0 GDI leaks, RAM typically < 25 MB.
+8. **No dead code:** no unused includes, commented-out blocks or debug prints.
+9. **Never commit `temp/`** (local previews) or build output (`x64/`, `build/`, `golden_diff/`,
+   `benchmark_report.txt`).
+
+---
+
+## 2. Repository Layout
 
 ```text
-dual-screensaver/
-├── assets/                  # Embedded headers, binary assets & icons
-├── renderers/               # Screensaver render implementations (Render*.cpp)
-├── settings/                # Screensaver settings definitions (*Settings.h/cpp)
-├── utils/                   # Shared utilities (Perlin noise, SystemMetrics, etc.)
-├── dual-screensaver.cpp     # Win32 entry point, message loops, monitor dispatcher
-├── dual-screensaver.h       # Global headers, prototypes, extern declarations
-├── ScreensaverRegistry.h    # Auto-registration macro, registry structures
-├── ScreensaverRegistry.cpp  # Registry lookup, alias resolution & mode array
-├── ScreenData.h             # Per-monitor runtime state & isolated custom state cache
-├── Settings.h / .cpp        # Registry persistence (HKCU\Software\DualScreenSaver)
-├── ConfigUI.h / .cpp        # Win32 screensaver settings dialog UI
-├── Benchmark.h / .cpp       # Headless benchmark harness & GDI leak detector
-├── dual-screensaver.rc      # Win32 resource script (dialogs, icons)
-├── dual-screensaver.vcxproj # MSBuild project with wildcard compilation
-└── x64/                     # Build output (Release/Debug)
-justfile                     # Project automation commands (build, bench, run)
-README.md                    # User documentation & screensaver table
-AGENTS.md                    # This reference guide
+dual-screensaver/                 # app sources
+├── renderers/Render*.cpp         # one file per screensaver (portable)
+├── settings/*Settings.h/.cpp     # per-saver settings tables (portable)
+├── utils/                        # shared code, see §3.4 for which files are portable
+├── assets/                       # embedded data (bad_apple.bin, headers, icons)
+├── dual-screensaver.cpp          # Win32 host: windows per monitor, message loop
+├── platform/sdl/HostSdl.cpp      # SDL3 host: the Linux/macOS app `dualsaver`
+├── HostScreen.h                  # Win32-only per-monitor state (HostScreen : ScreenData)
+├── ScreenData.h                  # portable per-monitor state + custom state cache
+├── ScreensaverRegistry.h/.cpp    # REGISTER_SCREENSAVER, aliases, dispatch (portable)
+├── Settings.h/.cpp               # loads/saves all settings through SettingsStore (portable)
+├── ConfigUI.h/.cpp               # Win32 settings dialog
+├── Benchmark.h/.cpp              # headless benchmark and golden-frame harness (Win32)
+├── dual-screensaver.rc           # Win32 resources (UTF-16 LE!): dialogs, icons, RCDATA
+└── dual-screensaver.vcxproj      # MSBuild project, wildcard includes
+cmake/EmbedAssets.cmake           # non-Windows asset embedding (.incbin)
+tests/                            # CTest tests, golden hashes, no_windows.h
+docs/CROSS_PLATFORM.md            # porting plan; update it when a step changes
+.github/workflows/build.yml       # Windows app build, benchmark, release artifacts
+.github/workflows/portable.yml    # CMake build + CTest on Windows, Linux, macOS
+CMakeLists.txt, CMakePresets.json # CMake build (Windows app + portable targets + tests)
+justfile                          # task runner (PowerShell)
 ```
 
-> **Note on MSBuild Wildcards:**
-> `dual-screensaver.vcxproj` uses `<ClCompile Include="renderers\*.cpp" />` and `<ClCompile Include="settings\*.cpp" />`. Any new `.cpp` added to `renderers/` or `settings/` is **automatically compiled and linked without editing the vcxproj file**.
+The vcxproj compiles `renderers\*.cpp`, `settings\*.cpp` and `utils\*.cpp` by wildcard, so new
+files there need no project edit. It excludes `utils\*Posix.cpp`, `*Linux.cpp` and `*Mac.cpp`;
+the Windows CMake build filters the same names.
 
 ---
 
-## 3. Core Architectural Concepts
+## 3. Architecture
 
-### 3.1 Self-Registration Pattern (`ScreensaverRegistry.h`)
-Screensavers do not need to be manually registered in `main()` or `dual-screensaver.cpp`. They self-register at static initialization time using the `REGISTER_SCREENSAVER` macro:
+### 3.1 Registration
+Savers register themselves at static-init time; nothing else needs editing to dispatch them:
 
 ```cpp
 REGISTER_SCREENSAVER(
-    id,                              // Unique integer ID (0 to 63)
-    L"Display Name",                 // wchar_t* display name for UI
-    "codename",                      // Primary ASCII code name
-    { "alias1", "alias2" },          // std::vector<std::string> CLI aliases
-    WRAP_FRAME(RenderFunctionName),  // Render function: void(const Frame&, ScreenData*)
-    GetCustomSettings()              // std::vector<SettingItem> or {}
+    44,                              // unique ID, 0..63
+    L"Display Name",                 // shown in the config UI
+    "codename",                      // primary CLI name
+    { "alias1", "alias2" },          // extra CLI aliases
+    WRAP_FRAME(RenderMySaver),       // void RenderMySaver(const Frame&, ScreenData*)
+    GetMySaverSettings()             // std::vector<SettingItem>, or {}
 );
 ```
 
-### 3.2 State Isolation (`ScreenData.h`)
-The application supports multi-monitor setups where different screensavers can run on different screens independently, or the same screensaver can run on multiple monitors simultaneously.
+### 3.2 Per-monitor state
+The same saver can run on several monitors at once. Keep all state in a struct:
 
-To prevent state collisions across monitors:
-- **Never use mutable global state** for screensaver logic.
-- Store all simulation/render variables inside a custom state struct.
-- Access state through `ScreenData`:
-  ```cpp
-  auto& s = data->GetCustomState<MyStateStruct>(SCREENSAVER_ID);
-  ```
-- `GetCustomState<T>(id)` automatically handles allocation, reset on mode switch, and per-monitor isolation.
+```cpp
+auto& s = data->GetCustomState<MySaverState>(44);  // same ID as the registration
+```
 
-### 3.3 Drawing: Frame, PixelCanvas and GlyphAtlas
-Renderers are portable: they never touch GDI. They receive a `Frame` (`utils/Frame.h`): the
-back buffer as top-down `0xAARRGGBB` rows. The host clears it to black before every render
-unless the screensaver registers with `skipsClear`.
+It is created on first use, reset on mode switch and separate per monitor.
+`ScreenData` is portable (flags, `startTime`, grids, `termFont`, damage rects, `frameCounter`).
+Win32 handles live only in `HostScreen` (`HostScreen.h`) and are never visible to renderers.
 
-1. **Virtual framebuffer (pixel / 3D simulations):**
-   - Allocate `std::vector<uint32_t> fb` in the custom state struct at a low virtual resolution
-     that follows the aspect ratio (e.g. `vH = 270`, `vW = 270 * width / height`).
-   - Draw pixels into `s.fb` (`0xFF000000 | (R << 16) | (G << 8) | B`).
-   - Present with `PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), vW, vH)` (`PixelCanvas.h`).
-   - Examples: `RenderMaze.cpp`, `RenderTetris.cpp`, `RenderAsteroids.cpp`, `RenderDungeon.cpp`.
+### 3.3 Drawing
+A renderer receives a `Frame` (`utils/Frame.h`): top-down `0xAARRGGBB` pixels with
+`width`, `height` and `stride`. The host clears it to black before each call unless the saver
+registers with `skipsClear`. Two patterns cover every saver:
 
-2. **Text grids (ASCII art & text simulations):**
-   - Describe fonts with `FontSpec` (`utils/Font.h`); the shared terminal font is `data->termFont`.
-   - Get cell sizes with `MeasureFont(spec)` (cached), build a `GlyphAtlas` once per font with
-     `atlas.Build(spec, L' ', 95)`, then draw with `atlas.Draw` / `atlas.DrawString` into a
-     `PixelCanvas` started with `canvas.Begin(frame, 0, 0, width, height)`.
-   - Examples: `RenderMatrix.cpp`, `RenderASCIIQuarium.cpp`, `RenderMandelbrot.cpp`, `RenderFire.cpp`.
+1. **Pixel buffers** (simulations, 3D, retro games): keep `std::vector<uint32_t> fb` at a low
+   virtual resolution that follows the aspect ratio (`vH = 270; vW = 270 * width / height`),
+   draw into it, then `PresentScaledPixels(frame, 0, 0, width, height, fb.data(), vW, vH)`
+   (`utils/PixelCanvas.h`). Examples: `RenderMaze.cpp`, `RenderTetris.cpp`, `RenderSand.cpp`.
+2. **Text grids** (ASCII art): describe the font with `FontSpec` (`utils/Font.h`; the shared
+   terminal font is `data->termFont`), get cell size with `MeasureFont(spec)`, build a
+   `GlyphAtlas` once with `atlas.Build(spec, L' ', 95)`, and draw with `atlas.Draw` /
+   `atlas.DrawString` into a `PixelCanvas` opened with `canvas.Begin(frame, 0, 0, width, height)`.
+   Examples: `RenderMatrix.cpp`, `RenderASCIIQuarium.cpp`, `RenderFire.cpp`.
+
+Colors in settings and themes use the COLORREF layout `0x00BBGGRR`; convert with the helpers in
+`utils/Color.h` (`RgbRef`, `RefR/G/B`), never the Win32 `RGB()` macro.
+
+### 3.4 Platform services
+Portable code calls an interface header; each OS provides its own `.cpp`:
+
+| Interface | Purpose | Windows | Linux / macOS |
+|---|---|---|---|
+| `utils/Assets.h` | built-in data, exe folder | `AssetsWin32.cpp` (RCDATA) | `AssetsPosix.cpp` + generated `AssetsEmbedded.cpp` |
+| `utils/SettingsStore.h` | key/value settings | `SettingsStoreWin32.cpp` (HKCU registry) | `SettingsStorePosix.cpp` → `SettingsStoreIni.cpp` |
+| `utils/SysInfo.h` | CPU, memory, GPU, processes | `SysInfoWin32.cpp` | `SysInfoLinux.cpp`, `SysInfoMac.cpp` |
+| `utils/Font.h` | font metrics, atlas build | `FontGdi.cpp` (GDI) | `FontPosix.cpp` (stb_truetype, system font) |
+
+Win32-only helpers: `utils/BackBuffer.*`, `utils/FontGdi.*`, `utils/SystemMetrics.*`.
+When adding a new OS dependency, add an interface header plus one backend per OS, and name
+backends `*Win32.cpp`, `*Posix.cpp`, `*Linux.cpp` or `*Mac.cpp` so the build filters work.
 
 ---
 
-## 4. Step-by-Step: Adding a New Screensaver
+## 4. Adding a Screensaver
 
-### Step 1: Check Available ID
-Check existing screensavers in `dual-screensaver/renderers/` or search for `REGISTER_SCREENSAVER`. IDs are 0-indexed and must be `< 64`. Pick the next sequential unused ID (e.g. `38`).
+1. **Pick an ID:** search `REGISTER_SCREENSAVER` and take the next unused one (< 64).
+2. **Write `dual-screensaver/renderers/Render<Name>.cpp`:**
 
-### Step 2: Implement the Renderer
-Create `dual-screensaver/renderers/Render<Name>.cpp`:
-
-```cpp
-#include "framework.h"
-#include "ScreensaverRegistry.h"
-#include "ScreenData.h"
-#include "PixelCanvas.h"
-#include "Clock.h"
-#include <vector>
-#include <cstdint>
-
-struct MyScreensaverState {
-    int virtualW = 0;
-    int virtualH = 0;
-    std::vector<uint32_t> fb;
-    uint64_t lastTick = 0;
-    bool initialized = false;
-};
-
-void RenderMyScreensaver(const Frame& frame, ScreenData* data) {
-    const int width = frame.width;
-    const int height = frame.height;
-    if (width <= 0 || height <= 0) return;
-
-    auto& s = data->GetCustomState<MyScreensaverState>(38); // Match screensaver ID
-
-    // Aspect-ratio aware virtual resolution
-    int vH = 270;
-    int vW = static_cast<int>(270.0f * static_cast<float>(width) / static_cast<float>(height));
-    if (vW % 2 != 0) vW++;
-
-    if (!s.initialized || s.virtualW != vW || s.virtualH != vH) {
-        s.virtualW = vW;
-        s.virtualH = vH;
-        s.fb.assign(vW * vH, 0xFF000000); // 0xFFRRGGBB
-        s.lastTick = NowMs();
-        s.initialized = true;
-    }
-
-    // Delta time calculation
-    uint64_t now = NowMs();
-    uint64_t elapsed = now - s.lastTick;
-    if (elapsed > 200) elapsed = 200;
-    s.lastTick = now;
-    float dt = elapsed > 0 ? (elapsed / 1000.0f) : 0.016f;
-
-    // TODO: Update simulation logic using dt
-    // TODO: Render to s.fb
-
-    PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
-}
-
-REGISTER_SCREENSAVER(
-    38,
-    L"My Screensaver",
-    "mysaver",
-    { "mysaver", "alias" },
-    WRAP_FRAME(RenderMyScreensaver),
-    {} // Or GetMySaverSettings()
-);
-```
-
-Use `NowMs()` (`Clock.h`) for time and `Rand()` / `SeedRand()` (`Random.h`) for randomness, so the
-golden-frame test (`--golden tests\golden\windows.txt`) stays deterministic.
-
-### Step 3: (Optional) Add Settings
-If your screensaver needs configurable options in the `/c` config dialog:
-1. Create `dual-screensaver/settings/<Name>Settings.h`:
    ```cpp
-   #pragma once
-   #include "SettingItem.h"
+   #include "ScreensaverRegistry.h"
+   #include "ScreenData.h"
+   #include "PixelCanvas.h"
+   #include "Clock.h"
+   #include "Random.h"
+   #include <cstdint>
+   #include <vector>
 
-   extern float g_MySaverSpeed;
-   std::vector<SettingItem> GetMySaverSettings();
-   ```
-2. Create `dual-screensaver/settings/<Name>Settings.cpp`:
-   ```cpp
-   #include "MySaverSettings.h"
-   constexpr float DEFAULT_SPEED = 1.0f;
-   float g_MySaverSpeed = DEFAULT_SPEED;
+   struct MySaverState {
+       int vW = 0, vH = 0;
+       std::vector<uint32_t> fb;
+       uint64_t lastTick = 0;
+   };
 
-   std::vector<SettingItem> GetMySaverSettings() {
-       return {
-           { L"MySaverSpeed", L"Speed:", SettingType::Float, &g_MySaverSpeed, DEFAULT_SPEED, 0.5, 5.0, 1 }
-       };
+   void RenderMySaver(const Frame& frame, ScreenData* data) {
+       if (frame.width <= 0 || frame.height <= 0) return;
+       auto& s = data->GetCustomState<MySaverState>(44);
+
+       const int vH = 270;
+       const int vW = (270 * frame.width / frame.height + 1) & ~1;
+       if (s.vW != vW || s.vH != vH) {
+           s.vW = vW;
+           s.vH = vH;
+           s.fb.assign(static_cast<size_t>(vW) * vH, 0xFF000000);
+           s.lastTick = NowMs();
+       }
+
+       const uint64_t now = NowMs();
+       const float dt = static_cast<float>(std::min<uint64_t>(now - s.lastTick, 200)) / 1000.0f;
+       s.lastTick = now;
+
+       // update the simulation with dt, draw into s.fb
+
+       PresentScaledPixels(frame, 0, 0, frame.width, frame.height, s.fb.data(), s.vW, s.vH);
    }
-   ```
-3. Pass `GetMySaverSettings()` in `REGISTER_SCREENSAVER`.
 
-### Step 4: Update Documentation & Task Runner
-1. In `justfile`: Add the new alias to the `modes:` command list.
-2. In `README.md`: Add a row with ID, bold name, and description in the screensaver table.
+   REGISTER_SCREENSAVER(44, L"My Saver", "mysaver", { "alias" }, WRAP_FRAME(RenderMySaver), {});
+   ```
+
+3. **Settings (optional):** add `settings/<Name>Settings.h/.cpp` returning a
+   `std::vector<SettingItem>`, e.g.
+   `{ L"MySaverSpeed", L"Speed:", SettingType::Float, &g_MySaverSpeed, DEFAULT_SPEED, 0.5, 5.0, 1 }`,
+   and pass `GetMySaverSettings()` to the registration. The key is the stored value name on every OS.
+4. **Source saver:** the Source saver displays the renderer sources. To include the new file:
+   - append its name to the list in `renderers/RenderSource.cpp` (index = position);
+   - add `IDR_SOURCE_<n>` to `Resource.h` and a matching `RCDATA` line to
+     `dual-screensaver.rc`. **The .rc file is UTF-16 LE with CRLF**; keep that encoding.
+   - Non-Windows builds read the list from `RenderSource.cpp` automatically.
+   This changes the Source saver's golden hash (mode 40); update it.
+5. **Docs:** add the alias to `modes:` in `justfile` and a row to the table in `README.md`.
+6. **Golden:** run `just golden-update` to add hashes for the new mode, then `just golden`.
 
 ---
 
-## 5. Build, Test & Benchmark Commands
+## 5. Build and Test
 
-### Build Commands
-Using `just`:
-```powershell
-just build     # Release x64 build
-just debug     # Debug x64 build
-just clean     # Clean build artifacts
-```
+| Task | Command |
+|---|---|
+| Windows Release build (MSBuild) | `just build` |
+| CMake build / CMake build + CTest on Windows | `just cmake-build` / `just cmake-test` |
+| Golden-frame check / accept intended changes | `just golden` / `just golden-update` |
+| Linux app build + tests in Docker | `just linux-test` |
+| Linux/macOS: run one mode in a window | `dualsaver <alias> --window` |
+| Linux/macOS: render every mode, save PNGs | `dualsaver --smoke --shots DIR` |
+| Benchmark 1080p / 4K | `DualScreenSaver.exe --benchmark` / `--benchmark 4k` |
+| Run one mode in a window | `DualScreenSaver.exe <alias>` |
 
-Using PowerShell / MSBuild directly:
+MSBuild directly:
+
 ```powershell
 $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -prerelease -latest -products * -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
-& $msbuild dual-screensaver.slnx /p:Configuration=Release /p:Platform=x64 /v:minimal /nologo
+& $msbuild dual-screensaver.slnx /p:Configuration=Release /p:Platform=x64 /v:minimal /nologo > msb.log
 ```
 
-### Running the Screensaver
-```powershell
-# Run a specific mode directly
-.\dual-screensaver\x64\Release\DualScreenSaver.exe <alias>
+Redirect MSBuild output to a file. Piping it into `Select-Object -First N` can hang the build
+and leave `cl.exe` holding file locks.
 
-# Run in fullscreen screensaver mode
-.\dual-screensaver\x64\Release\DualScreenSaver.exe /s
+CMake presets: `windows-release`, `windows-debug`, `linux-release`, `macos-release`. On Windows,
+run CMake from a `vcvars64.bat` environment, as the `just cmake-*` recipes do.
 
-# Open settings configuration dialog
-.\dual-screensaver\x64\Release\DualScreenSaver.exe /c
-```
+CTest tests:
+- `rubik_solver`: the Rubik saver's solver returns a solved cube for many scrambles.
+- `settings_store`: INI settings round trip.
+- `platform_services` (Linux/macOS): assets, settings path, system readings.
+- `sdl_smoke` (Linux/macOS): every mode renders 8 frames in a hidden SDL window.
+- `golden_frames` (Windows): renders 1280x720, 90 frames per mode, compares hashes of frames
+  1, 30 and 90 with `tests/golden/windows.txt`; mismatching frames are dumped to `golden_diff/`.
 
-### Verification & Performance Benchmarking
-Always run the headless benchmark after adding or modifying a renderer:
-```powershell
-# Run 1080p headless benchmark suite across all screensavers
-.\dual-screensaver\x64\Release\DualScreenSaver.exe --benchmark
+### Verifying a change
+Run these before calling anything done:
 
-# Run 4K benchmark
-.\dual-screensaver\x64\Release\DualScreenSaver.exe --benchmark 4k
-```
-Check `benchmark_report.txt` to verify:
-- **GDI Leaks:** Must be `0` (any leak fails the test).
-- **Avg Frame Time:** Target `< 10 ms` (> 100 FPS).
-- **RAM Usage:** Reasonable (typically < 25 MB).
-- **Status:** Must be `PASS`.
+1. Windows build succeeds without new warnings.
+2. `just golden` passes, or the hash changes are intended and explained.
+3. `--benchmark`: every mode `PASS`, 0 GDI leaks; check `benchmark_report.txt`.
+4. If portable code changed: `just cmake-test`, plus `just linux-test` when Docker is available.
+
+Don't take over the user's screens to test (no `/s` fullscreen runs) unless asked; use the
+headless benchmark and golden checks.
 
 ---
 
-## 6. Code Style & Quality Guidelines
+## 6. Commits
 
-- **Commit Messages:** Use conventional commit format (`feat:`, `fix:`, `docs:`, `refactor:`, `perf:`, `test:`, `chore:`) followed by a short imperative message. Never add scope in parentheses or brackets (e.g. `feat: add stone dungeon screensaver`, not `feat(dungeon): ...`).
-- **No GDI in renderers:** renderers draw only into the `Frame` (see 3.3) so they can run on Linux and macOS. GDI stays in the Windows host and in `utils/BackBuffer.*` / `utils/FontGdi.*`.
-- **Aspect Ratio Independence:** Never hardcode fixed pixel dimensions that assume 16:9 1080p. Always compute layout from runtime `width` and `height` to properly support 16:10, 4:3, 21:9 ultrawide, and multi-monitor virtual desktops.
-- **No Dead Code:** Do not commit unused includes, commented-out blocks, or debug prints.
+- Conventional commits, no scope: `feat: add falling sand screensaver`, not `feat(sand): ...`.
+  Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `ci`, `chore`.
+- Short imperative subject, lower case.
+- Commit straight to `main`, one verified step per commit.
+- Don't add AI co-author trailers.
+- Don't push unless asked.
+- Text files are stored with LF in git, except `dual-screensaver.rc` (UTF-16 LE, CRLF).
