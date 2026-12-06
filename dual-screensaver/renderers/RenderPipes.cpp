@@ -3,6 +3,7 @@
 #include "ScreenData.h"
 #include "GlyphAtlas.h"
 #include <algorithm>
+#include "Random.h"
 
 // Box-drawing chars: 0=empty 1=═ 2=║ 3=╔ 4=╗ 5=╚ 6=╝ 7=╬
 static const wchar_t PIPE_CHARS[] = {
@@ -47,9 +48,9 @@ struct PipesState {
 
 static void spawnPipe(PipesState& state, int cols, int rows) {
     if ((int)state.pipeHeads.size() >= 7) return;
-    state.pipeHeads.push_back((rand() % rows) * cols + (rand() % cols));
-    state.pipeDirs.push_back(rand() % 4);
-    state.pipeColors.push_back(PALETTE[rand() % PAL_SIZE]);
+    state.pipeHeads.push_back((Rand() % rows) * cols + (Rand() % cols));
+    state.pipeDirs.push_back(Rand() % 4);
+    state.pipeColors.push_back(PALETTE[Rand() % PAL_SIZE]);
 }
 
 void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
@@ -77,7 +78,7 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
         state.pipeHeads.clear();
         state.pipeDirs.clear();
         state.pipeColors.clear();
-        int n = 2 + rand() % 3;
+        int n = 2 + Rand() % 3;
         for (int i = 0; i < n; i++) spawnPipe(state, cols, rows);
     }
 
@@ -90,7 +91,7 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
         state.pipeHeads.clear();
         state.pipeDirs.clear();
         state.pipeColors.clear();
-        int n = 2 + rand() % 3;
+        int n = 2 + Rand() % 3;
         for (int i = 0; i < n; i++) spawnPipe(state, cols, rows);
     }
 
@@ -108,11 +109,11 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
             // Decide new direction
             int newDir = dir;
             // Only turn if the cell is empty (to avoid placing corners on top of existing pipes)
-            if (!isOccupied && (rand() % 100 < 20)) { 
+            if (!isOccupied && (Rand() % 100 < 20)) { 
                 int opts[2];
                 if (dir == 0 || dir == 2) { opts[0] = 1; opts[1] = 3; }
                 else                      { opts[0] = 0; opts[1] = 2; }
-                newDir = opts[rand() % 2];
+                newDir = opts[Rand() % 2];
                 // Overwrite current cell with the correct corner
                 data->grid[idx] = cornerType(dir, newDir);
                 data->pixels[idx] = (uint32_t)state.pipeColors[p];
@@ -137,9 +138,9 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
 
             // If out of bounds, teleport pipe to new random start
             if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) {
-                state.pipeHeads[p] = (rand() % rows) * cols + (rand() % cols);
-                state.pipeDirs[p]  = rand() % 4;
-                state.pipeColors[p] = PALETTE[rand() % PAL_SIZE];
+                state.pipeHeads[p] = (Rand() % rows) * cols + (Rand() % cols);
+                state.pipeDirs[p]  = Rand() % 4;
+                state.pipeColors[p] = PALETTE[Rand() % PAL_SIZE];
             } else {
                 state.pipeHeads[p] = ny * cols + nx;
                 state.pipeDirs[p]  = newDir;
@@ -148,7 +149,7 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
     }
 
     // Occasionally spawn an extra pipe
-    if (rand() % 180 == 0) spawnPipe(state, cols, rows);
+    if (Rand() % 180 == 0) spawnPipe(state, cols, rows);
 
     if (state.atlasFont != data->hFont) {
         state.atlas.Build(memDC, data->hFont, L'\x2550', 29);

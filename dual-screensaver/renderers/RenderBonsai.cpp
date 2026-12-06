@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <algorithm>
 #include <atomic>
+#include "Random.h"
+#include "Clock.h"
 
 // --- Color Constants & Palettes ---
 static const COLORREF COL_BOX        = RGB(200, 200, 200);
@@ -44,38 +46,38 @@ static const char LEAF_CHARS[]   = "&%#@";
 
 // Math Helpers matching Python random.normalvariate and uniform
 static float RandNormal(float mean, float stdDev) {
-    float u1 = ((float)rand() + 1.0f) / ((float)RAND_MAX + 1.0f);
-    float u2 = ((float)rand() + 1.0f) / ((float)RAND_MAX + 1.0f);
+    float u1 = ((float)Rand() + 1.0f) / ((float)DS_RAND_MAX + 1.0f);
+    float u2 = ((float)Rand() + 1.0f) / ((float)DS_RAND_MAX + 1.0f);
     float z0 = sqrtf(-2.0f * logf(u1)) * cosf(6.2831853f * u2);
     return mean + z0 * stdDev;
 }
 
 static float RandUniform(float minVal, float maxVal) {
-    return minVal + ((float)rand() / (float)RAND_MAX) * (maxVal - minVal);
+    return minVal + ((float)Rand() / (float)DS_RAND_MAX) * (maxVal - minVal);
 }
 
 static COLORREF GetBarkColor(int theme) {
     switch (theme) {
         case 1: // Sakura
-            return RGB(160 + rand() % 50, 110 + rand() % 50, 60 + rand() % 40);
+            return RGB(160 + Rand() % 50, 110 + Rand() % 50, 60 + Rand() % 40);
         case 2: // Autumn
-            return RGB(170 + rand() % 50, 100 + rand() % 50, 30 + rand() % 40);
+            return RGB(170 + Rand() % 50, 100 + Rand() % 50, 30 + Rand() % 40);
         case 3: // Ginkgo
-            return RGB(160 + rand() % 40, 130 + rand() % 40, 70 + rand() % 40);
+            return RGB(160 + Rand() % 40, 130 + Rand() % 40, 70 + Rand() % 40);
         case 0: // Classic Spring Green (matching Python BRANCH_COLOUR range: 200..255, 150..255, 0)
         default:
-            return RGB(200 + rand() % 56, 150 + rand() % 106, 0);
+            return RGB(200 + Rand() % 56, 150 + Rand() % 106, 0);
     }
 }
 
 static COLORREF GetLeafColor(int theme) {
     switch (theme) {
-        case 1: return PAL_SAKURA[rand() % 4];
-        case 2: return PAL_AUTUMN[rand() % 4];
-        case 3: return PAL_GINKGO[rand() % 4];
+        case 1: return PAL_SAKURA[Rand() % 4];
+        case 2: return PAL_AUTUMN[Rand() % 4];
+        case 3: return PAL_GINKGO[Rand() % 4];
         case 0: // Classic Green matching Python: (0, randint(75, 255), 0)
         default:
-            return RGB(0, 75 + rand() % 181, 0);
+            return RGB(0, 75 + Rand() % 181, 0);
     }
 }
 
@@ -230,7 +232,7 @@ struct GeneratorContext {
                     }
 
                     if (col >= 0 && col < cols) {
-                        char ch = ((rand() % 100) < 30) ? BRANCH_CHARS[rand() % 4] : line_char;
+                        char ch = ((Rand() % 100) < 30) ? BRANCH_CHARS[Rand() % 4] : line_char;
                         COLORREF colr = GetBarkColor(options.theme);
                         RecordCell(col, r, ch, colr);
                     }
@@ -262,7 +264,7 @@ struct GeneratorContext {
                     }
 
                     if (r >= 0 && r < rows) {
-                        char ch = ((rand() % 100) < 30) ? BRANCH_CHARS[rand() % 4] : line_char;
+                        char ch = ((Rand() % 100) < 30) ? BRANCH_CHARS[Rand() % 4] : line_char;
                         COLORREF colr = GetBarkColor(options.theme);
                         RecordCell(col, r, ch, colr);
                     }
@@ -294,7 +296,7 @@ struct GeneratorContext {
 
                 // Ensure foliage stays within screen grid
                 if (sc_x >= 0 && sc_x < cols && sc_y >= 0 && sc_y < rows - 4) {
-                    char ch = LEAF_CHARS[rand() % 4];
+                    char ch = LEAF_CHARS[Rand() % 4];
                     COLORREF col = GetLeafColor(options.theme);
                     RecordCell(sc_x, sc_y, ch, col);
 
@@ -393,7 +395,7 @@ static void GenerateFibBranch(GeneratorContext& ctx, float x, float y, int layer
         // Type 3: RandomOffsetFibTree - branches randomly placed along parent or at end
         bool need_leaves = true;
         for (int i = 0; i < num_branches; ++i) {
-            bool grow_at_end = (((float)rand() / (float)RAND_MAX) < 0.5f);
+            bool grow_at_end = (((float)Rand() / (float)DS_RAND_MAX) < 0.5f);
             float dist_up;
             if (grow_at_end) {
                 need_leaves = false;
@@ -436,7 +438,7 @@ static std::vector<std::vector<int>> GenerateBranchNumsMatrix(int layers) {
         }
         // Shuffle
         for (int j = (int)current_nums.size() - 1; j > 0; --j) {
-            int k = rand() % (j + 1);
+            int k = Rand() % (j + 1);
             std::swap(current_nums[j], current_nums[k]);
         }
         branch_nums.push_back(current_nums);
@@ -480,12 +482,12 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
                 if (t != otherType) filtered.push_back(t);
             }
             if (!filtered.empty()) {
-                s.treeType = filtered[rand() % filtered.size()];
+                s.treeType = filtered[Rand() % filtered.size()];
             } else {
-                s.treeType = pool[rand() % pool.size()];
+                s.treeType = pool[Rand() % pool.size()];
             }
         } else {
-            s.treeType = pool[rand() % pool.size()];
+            s.treeType = pool[Rand() % pool.size()];
         }
     }
 
@@ -496,9 +498,9 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
     // Ensure both screens have contrasting seasonal color themes
     int otherTheme = isPrimary ? s_secondaryBonsaiTheme.load() : s_primaryBonsaiTheme.load();
     if (otherTheme >= 0) {
-        s.theme = (otherTheme + 1 + (rand() % 3)) % 4;
+        s.theme = (otherTheme + 1 + (Rand() % 3)) % 4;
     } else {
-        s.theme = rand() % 4;
+        s.theme = Rand() % 4;
     }
 
     if (isPrimary) s_primaryBonsaiTheme = s.theme;
@@ -533,15 +535,15 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
     // Detailed soil texture with natural mix of ground, grains, and mounds in lush green tones
     static const char SOIL_TEXTURE[] = "____~~~--..,";
     for (int x = left_col + 1; x < root_inx2 - 3; ++x) {
-        char ch = SOIL_TEXTURE[rand() % (sizeof(SOIL_TEXTURE) - 1)];
-        if ((rand() % 100) < 5) ch = '*';
-        COLORREF col = PAL_SOIL[rand() % (sizeof(PAL_SOIL) / sizeof(PAL_SOIL[0]))];
+        char ch = SOIL_TEXTURE[Rand() % (sizeof(SOIL_TEXTURE) - 1)];
+        if ((Rand() % 100) < 5) ch = '*';
+        COLORREF col = PAL_SOIL[Rand() % (sizeof(PAL_SOIL) / sizeof(PAL_SOIL[0]))];
         putGridCell(x, root_inx1, ch, col);
     }
     for (int x = root_inx2 + 4; x < right_col; ++x) {
-        char ch = SOIL_TEXTURE[rand() % (sizeof(SOIL_TEXTURE) - 1)];
-        if ((rand() % 100) < 5) ch = '*';
-        COLORREF col = PAL_SOIL[rand() % (sizeof(PAL_SOIL) / sizeof(PAL_SOIL[0]))];
+        char ch = SOIL_TEXTURE[Rand() % (sizeof(SOIL_TEXTURE) - 1)];
+        if ((Rand() % 100) < 5) ch = '*';
+        COLORREF col = PAL_SOIL[Rand() % (sizeof(PAL_SOIL) / sizeof(PAL_SOIL[0]))];
         putGridCell(x, root_inx1, ch, col);
     }
 
@@ -611,8 +613,8 @@ static void StartNewBonsai(BonsaiState& s, int cols, int rows, bool isPrimary) {
     s.leaves = std::move(ctx.leaves);
 
     s.state = 0; // Growing phase
-    s.stateStartTime = GetTickCount();
-    s.lastTick = GetTickCount();
+    s.stateStartTime = NowMs32();
+    s.lastTick = NowMs32();
     s.initialized = true;
 }
 
@@ -649,7 +651,7 @@ void RenderBonsai(HDC memDC, ScreenData* data, int width, int height, const RECT
         StartNewBonsai(s, cols, rows, isPrimary);
     }
 
-    DWORD now = GetTickCount();
+    DWORD now = NowMs32();
     float dt = (now - s.lastTick) / 1000.0f;
     if (dt <= 0.0f || dt > 0.1f) dt = 0.033f;
     s.lastTick = now;
@@ -677,29 +679,29 @@ void RenderBonsai(HDC memDC, ScreenData* data, int width, int height, const RECT
         DWORD elapsed = now - s.stateStartTime;
 
         // Subtle foliage shimmer / breeze
-        if (!s.leaves.empty() && (rand() % 3 == 0)) {
-            int flutterCount = 1 + (rand() % 3);
+        if (!s.leaves.empty() && (Rand() % 3 == 0)) {
+            int flutterCount = 1 + (Rand() % 3);
             for (int k = 0; k < flutterCount; ++k) {
-                const auto& pt = s.leaves[rand() % s.leaves.size()];
+                const auto& pt = s.leaves[Rand() % s.leaves.size()];
                 int idx = pt.y * cols + pt.x;
                 char cur = s.grid[idx].ch;
                 if (cur != ' ' && cur != '|' && cur != '/' && cur != '\\' && cur != '_') {
-                    s.grid[idx].ch = LEAF_CHARS[rand() % 4];
+                    s.grid[idx].ch = LEAF_CHARS[Rand() % 4];
                 }
             }
         }
 
         // Spawn falling petals from foliage clusters
-        if (!s.leaves.empty() && (rand() % 3 == 0)) {
-            const auto& leaf = s.leaves[rand() % s.leaves.size()];
+        if (!s.leaves.empty() && (Rand() % 3 == 0)) {
+            const auto& leaf = s.leaves[Rand() % s.leaves.size()];
             BonsaiPetal p;
             p.x = (float)leaf.x;
             p.y = (float)leaf.y;
-            p.vx = 0.20f + (float)(rand() % 25) / 100.0f;
-            p.vy = 0.20f + (float)(rand() % 20) / 100.0f;
-            p.phase = (float)(rand() % 628) / 100.0f;
+            p.vx = 0.20f + (float)(Rand() % 25) / 100.0f;
+            p.vy = 0.20f + (float)(Rand() % 20) / 100.0f;
+            p.phase = (float)(Rand() % 628) / 100.0f;
             static const char PETAL_CHARS[] = { '*', '.', '~', '+' };
-            p.ch = PETAL_CHARS[rand() % 4];
+            p.ch = PETAL_CHARS[Rand() % 4];
             p.color = s.grid[leaf.y * cols + leaf.x].color;
             s.petals.push_back(p);
         }

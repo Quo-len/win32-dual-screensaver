@@ -9,6 +9,8 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
+#include "Random.h"
+#include "Clock.h"
 
 // ============================================================================
 // STONE DUNGEON WALK SCREENSAVER
@@ -207,18 +209,18 @@ static std::vector<int> OpenDirs(const DungeonState& s, int i, int j) {
 }
 
 static void SpawnDungeon(DungeonState& s) {
-    int i = 1 + 2 * (rand() % 201 - 100);
-    int j = 1 + 2 * (rand() % 201 - 100);
+    int i = 1 + 2 * (Rand() % 201 - 100);
+    int j = 1 + 2 * (Rand() % 201 - 100);
     for (int k = 0; k < 400; ++k) {
         if (OpenDirs(s, i, j).size() >= 2) break;
-        i += 2 * (rand() % 3 - 1);
-        j += 2 * (rand() % 3 - 1);
+        i += 2 * (Rand() % 3 - 1);
+        j += 2 * (Rand() % 3 - 1);
     }
     s.ci = s.ti = i;
     s.cj = s.tj = j;
     s.s = 1.0f;
     auto o = OpenDirs(s, i, j);
-    s.dir = !o.empty() ? o[rand() % o.size()] : 0;
+    s.dir = !o.empty() ? o[Rand() % o.size()] : 0;
     s.ang = s.dir * (3.1415926535f * 0.5f);
     s.visits.clear();
     s.steps = 0;
@@ -241,7 +243,7 @@ static void PickNext(DungeonState& s) {
         w.push_back(q);
         tot += q;
     }
-    float r = (static_cast<float>(rand()) / (static_cast<float>(RAND_MAX) + 1.0f)) * tot;
+    float r = (static_cast<float>(Rand()) / (static_cast<float>(DS_RAND_MAX) + 1.0f)) * tot;
     int chosenDir = !o.empty() ? o.back() : opp;
     for (size_t k = 0; k < o.size(); ++k) {
         r -= w[k];
@@ -266,7 +268,7 @@ static void PickNext(DungeonState& s) {
 }
 
 static void DescendDungeon(DungeonState& s) {
-    s.seed = static_cast<uint32_t>(rand()) ^ (static_cast<uint32_t>(rand()) << 15);
+    s.seed = static_cast<uint32_t>(Rand()) ^ (static_cast<uint32_t>(Rand()) << 15);
     s.depth++;
     SpawnDungeon(s);
 }
@@ -775,14 +777,14 @@ void RenderDungeon(HDC memDC, ScreenData* data, int width, int height, const REC
             }
         }
 
-        s.seed = static_cast<uint32_t>(rand()) ^ (static_cast<uint32_t>(rand()) << 15);
+        s.seed = static_cast<uint32_t>(Rand()) ^ (static_cast<uint32_t>(Rand()) << 15);
         s.depth = 1;
         SpawnDungeon(s);
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

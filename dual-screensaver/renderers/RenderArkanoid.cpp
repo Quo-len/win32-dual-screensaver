@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include "Random.h"
+#include "Clock.h"
 
 // ============================================================================
 // VIRTUAL ARCADE RESOLUTION & COLOR PALETTE
@@ -632,8 +634,8 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
 
                     // Spark explosion
                     for (int k = 0; k < 8; ++k) {
-                        float spdVx = ((rand() % 100) - 50) * 0.05f;
-                        float spdVy = ((rand() % 100) - 50) * 0.05f;
+                        float spdVx = ((Rand() % 100) - 50) * 0.05f;
+                        float spdVy = ((Rand() % 100) - 50) * 0.05f;
                         s.sparks.push_back({ l.x, l.y, spdVx, spdVy, 0, 16, brk.color });
                     }
                 }
@@ -679,8 +681,8 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
 
                 // Power-up caught sparkles
                 for (int k = 0; k < 12; ++k) {
-                    float spdVx = ((rand() % 100) - 50) * 0.04f;
-                    float spdVy = -1.0f - (rand() % 100) * 0.02f;
+                    float spdVx = ((Rand() % 100) - 50) * 0.04f;
+                    float spdVy = -1.0f - (Rand() % 100) * 0.02f;
                     s.sparks.push_back({ p.x, p.y, spdVx, spdVy, 0, 18, COL_CYAN_NEON });
                 }
             }
@@ -698,7 +700,7 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
         activeBalls++;
 
         // Add comet trail sparkle
-        if (rand() % 2 == 0) {
+        if (Rand() % 2 == 0) {
             s.sparks.push_back({ b.x, b.y, -b.vx * 0.2f, -b.vy * 0.2f, 0, 8, COL_CYAN_CORE });
         }
 
@@ -709,11 +711,11 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
         if (b.x - 2.5f <= courtLeft) {
             b.x = courtLeft + 2.5f;
             b.vx = std::abs(b.vx);
-            for (int k = 0; k < 4; ++k) s.sparks.push_back({ b.x, b.y, 0.5f, ((rand() % 100) - 50) * 0.03f, 0, 8, COL_WHITE });
+            for (int k = 0; k < 4; ++k) s.sparks.push_back({ b.x, b.y, 0.5f, ((Rand() % 100) - 50) * 0.03f, 0, 8, COL_WHITE });
         } else if (b.x + 2.5f >= courtRight) {
             b.x = courtRight - 2.5f;
             b.vx = -std::abs(b.vx);
-            for (int k = 0; k < 4; ++k) s.sparks.push_back({ b.x, b.y, -0.5f, ((rand() % 100) - 50) * 0.03f, 0, 8, COL_WHITE });
+            for (int k = 0; k < 4; ++k) s.sparks.push_back({ b.x, b.y, -0.5f, ((Rand() % 100) - 50) * 0.03f, 0, 8, COL_WHITE });
         }
 
         // Bounce against top inner border
@@ -721,9 +723,9 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
             b.y = 28 + 2.5f;
             b.vy = std::abs(b.vy);
             if (std::abs(b.vx) < 0.50f) {
-                b.vx = (rand() % 2 == 0) ? 0.65f : -0.65f;
+                b.vx = (Rand() % 2 == 0) ? 0.65f : -0.65f;
             }
-            for (int k = 0; k < 4; ++k) s.sparks.push_back({ b.x, b.y, ((rand() % 100) - 50) * 0.03f, 0.5f, 0, 8, COL_WHITE });
+            for (int k = 0; k < 4; ++k) s.sparks.push_back({ b.x, b.y, ((Rand() % 100) - 50) * 0.03f, 0.5f, 0, 8, COL_WHITE });
         }
 
         // Paddle Collision & Angular Deflection
@@ -745,7 +747,7 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
 
                 // Anti-vertical guard: prevent straight 180° / 90° up-down bouncing loop!
                 if (std::abs(angle) < 0.22f) {
-                    float nudge = 0.22f + ((rand() % 8) * 0.01f);
+                    float nudge = 0.22f + ((Rand() % 8) * 0.01f);
                     angle = (angle >= 0.0f) ? nudge : -nudge;
                 }
 
@@ -766,8 +768,8 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
 
                 // Impact sparks
                 for (int k = 0; k < 6; ++k) {
-                    float spdVx = ((rand() % 100) - 50) * 0.03f;
-                    float spdVy = -0.8f - (rand() % 100) * 0.02f;
+                    float spdVx = ((Rand() % 100) - 50) * 0.03f;
+                    float spdVy = -0.8f - (Rand() % 100) * 0.02f;
                     s.sparks.push_back({ b.x, s.paddleY, spdVx, spdVy, 0, 10, COL_GOLD });
                 }
             }
@@ -799,7 +801,7 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
                     b.vy = (overlapTop < overlapBottom) ? -std::abs(b.vy) : std::abs(b.vy);
                     // Prevent vertical lock when hitting brick top/bottom
                     if (std::abs(b.vx) < 0.50f) {
-                        b.vx = (rand() % 2 == 0) ? 0.65f : -0.65f;
+                        b.vx = (Rand() % 2 == 0) ? 0.65f : -0.65f;
                     }
                 }
 
@@ -813,22 +815,22 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
 
                     // Brick shatter particle debris
                     for (int k = 0; k < 10; ++k) {
-                        float spdVx = ((rand() % 100) - 50) * 0.06f;
-                        float spdVy = ((rand() % 100) - 50) * 0.06f;
+                        float spdVx = ((Rand() % 100) - 50) * 0.06f;
+                        float spdVy = ((Rand() % 100) - 50) * 0.06f;
                         s.sparks.push_back({ b.x, b.y, spdVx, spdVy, 0, 20, brk.color });
                     }
 
                     // Power-up Drop Chance (18%)
-                    if ((rand() % 100) < 18 && s.powerups.size() < 4) {
+                    if ((Rand() % 100) < 18 && s.powerups.size() < 4) {
                         PowerUpType powTypes[5] = { POW_LASER, POW_EXPAND, POW_MULTI, POW_SLOW, POW_POINTS };
-                        PowerUpType pType = powTypes[rand() % 5];
+                        PowerUpType pType = powTypes[Rand() % 5];
                         s.powerups.push_back({ (float)(bx1 + (bx2 - bx1) / 2), (float)by2, 1.2f, pType, true });
                     }
                 } else {
                     // Hit flash on silver multi-hit brick
                     for (int k = 0; k < 6; ++k) {
-                        float spdVx = ((rand() % 100) - 50) * 0.04f;
-                        float spdVy = ((rand() % 100) - 50) * 0.04f;
+                        float spdVx = ((Rand() % 100) - 50) * 0.04f;
+                        float spdVy = ((Rand() % 100) - 50) * 0.04f;
                         s.sparks.push_back({ b.x, b.y, spdVx, spdVy, 0, 10, COL_WHITE });
                     }
                 }
@@ -870,11 +872,11 @@ static void StepBreakoutSimulation(ArkanoidState& s) {
 
         // Celebratory fireworks cascade
         for (int k = 0; k < 40; ++k) {
-            float fx = (float)(courtLeft + rand() % courtWidth);
-            float fy = (float)(40 + rand() % 80);
-            float angle = (float)(rand() % 628) / 100.0f;
-            float spd = 0.5f + (rand() % 150) * 0.01f;
-            uint32_t c = (rand() % 2 == 0) ? COL_GOLD : COL_GREEN_EMERALD;
+            float fx = (float)(courtLeft + Rand() % courtWidth);
+            float fy = (float)(40 + Rand() % 80);
+            float angle = (float)(Rand() % 628) / 100.0f;
+            float spd = 0.5f + (Rand() % 150) * 0.01f;
+            uint32_t c = (Rand() % 2 == 0) ? COL_GOLD : COL_GREEN_EMERALD;
             s.sparks.push_back({ fx, fy, std::cos(angle) * spd, std::sin(angle) * spd, 0, 30, c });
         }
     }
@@ -1046,11 +1048,11 @@ void RenderArkanoid(HDC memDC, ScreenData* data, int width, int height, const RE
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);
         s.state = 0;
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

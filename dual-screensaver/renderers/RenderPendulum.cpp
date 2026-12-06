@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "Random.h"
+#include "Clock.h"
 
 namespace {
 
@@ -87,8 +89,8 @@ static void TipPosition(const Pendulum& p, float cx, float cy, float arm, float&
 static void Restart(PendulumState& s, float cx, float cy, float arm) {
     const int count = std::clamp(g_PendulumCount, 2, 60);
     const double spread = std::clamp(static_cast<double>(g_PendulumSpread), 0.00001, 0.01);
-    const double base1 = (1.9 + (rand() % 1000) * 0.001) * ((rand() & 1) ? 1.0 : -1.0);
-    const double base2 = (1.5 + (rand() % 1000) * 0.0015) * ((rand() & 1) ? 1.0 : -1.0);
+    const double base1 = (1.9 + (Rand() % 1000) * 0.001) * ((Rand() & 1) ? 1.0 : -1.0);
+    const double base2 = (1.5 + (Rand() % 1000) * 0.0015) * ((Rand() & 1) ? 1.0 : -1.0);
 
     s.pendulums.resize(count);
     for (int i = 0; i < count; ++i) {
@@ -102,7 +104,7 @@ static void Restart(PendulumState& s, float cx, float cy, float arm) {
     }
     s.trail.Clear();
     s.simAccum = 0.0;
-    s.startTick = GetTickCount64();
+    s.startTick = NowMs();
     s.count = count;
     s.theme = g_PendulumTheme;
     s.spread = g_PendulumSpread;
@@ -186,7 +188,7 @@ void RenderPendulum(HDC memDC, ScreenData* data, int width, int height, const RE
     const float cy = height * 0.36f;
 
     const bool resized = s.trail.Resize(width, height, fade);
-    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = NowMs();
     if (resized || s.pendulums.empty() || s.count != std::clamp(g_PendulumCount, 2, 60) || s.theme != g_PendulumTheme ||
         s.spread != g_PendulumSpread || now - s.startTick >= static_cast<ULONGLONG>(std::clamp(g_PendulumRestart, 10, 300)) * 1000) {
         Restart(s, cx, cy, arm);

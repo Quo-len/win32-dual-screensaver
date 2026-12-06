@@ -17,6 +17,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "Clock.h"
 
 #pragma comment(lib, "pdh.lib")
 
@@ -302,7 +303,7 @@ static void Draw(MonitorState& s, int width, int height) {
     // Title line with uptime and clock
     SYSTEMTIME st;
     GetLocalTime(&st);
-    const ULONGLONG up = GetTickCount64() / 1000;
+    const ULONGLONG up = NowMs() / 1000;
     Text(s, margin, row, "DUALSAVER SYSTEM MONITOR", c.title);
     const std::string right = Format("up %llud %02llu:%02llu:%02llu   %02d:%02d:%02d", up / 86400, (up / 3600) % 24, (up / 60) % 60, up % 60,
         st.wHour, st.wMinute, st.wSecond);
@@ -397,7 +398,7 @@ void RenderMonitor(HDC memDC, ScreenData* data, int width, int height, const REC
     }
 
     // Readings change only once per refresh; between refreshes the screen is left untouched.
-    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = NowMs();
     const bool refresh = !s.hasReadings || now - s.lastSampleTick >= static_cast<ULONGLONG>(std::clamp(g_MonitorRefresh, 250, 2000));
     if (refresh) {
         const bool first = !s.hasReadings;

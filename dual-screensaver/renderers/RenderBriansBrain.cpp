@@ -2,6 +2,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include <algorithm>
+#include "Random.h"
 
 // States
 static const unsigned char BB_OFF    = 0;
@@ -35,7 +36,7 @@ void RenderBriansBrain(HDC memDC, ScreenData* data, int width, int height, const
         data->pixels.assign(pxSz, COL_OFF);
         for (int y = 1; y <= rows; y++) {
             for (int x = 1; x <= cols; x++) {
-                data->grid[y * stride + x] = (rand() % 4 == 0) ? BB_FIRE : BB_OFF;
+                data->grid[y * stride + x] = (Rand() % 4 == 0) ? BB_FIRE : BB_OFF;
             }
         }
     }
@@ -83,7 +84,7 @@ void RenderBriansBrain(HDC memDC, ScreenData* data, int width, int height, const
     if (aliveCount < 8) {
         for (int y = 1; y <= rows; y++) {
             for (int x = 1; x <= cols; x++) {
-                data->grid[y * stride + x] = (rand() % 4 == 0) ? BB_FIRE : BB_OFF;
+                data->grid[y * stride + x] = (Rand() % 4 == 0) ? BB_FIRE : BB_OFF;
             }
         }
         data->pixels.assign(pxSz, COL_OFF);

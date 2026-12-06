@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include "Random.h"
+#include "Clock.h"
 
 namespace SpaceInvaders {
 
@@ -405,11 +407,11 @@ static void InitStars(InvadersState& s) {
     };
     for (int i = 0; i < count; ++i) {
         SpaceStar st;
-        st.x = (float)(rand() % s.virtualW);
-        st.y = (float)(rand() % s.virtualH);
-        st.speed = 0.15f + ((rand() % 100) / 350.0f);
-        st.color = starPalette[rand() % 5];
-        st.twinkleTimer = rand() % 60;
+        st.x = (float)(Rand() % s.virtualW);
+        st.y = (float)(Rand() % s.virtualH);
+        st.speed = 0.15f + ((Rand() % 100) / 350.0f);
+        st.color = starPalette[Rand() % 5];
+        st.twinkleTimer = Rand() % 60;
         s.stars.push_back(st);
     }
 }
@@ -439,7 +441,7 @@ static void ResetFleet(InvadersState& s, bool fullReset) {
     s.bombs.clear();
     s.laserActive = false;
     s.ufoActive = false;
-    s.ufoSpawnTimer = rand() % 300 + 200;
+    s.ufoSpawnTimer = Rand() % 300 + 200;
     s.sparkles.clear();
     s.popups.clear();
 
@@ -770,7 +772,7 @@ static void UpdatePlayerAI(InvadersState& s) {
 
         bool alignUFO = (s.ufoActive && fabsf((s.playerX + 7.0f) - (s.ufoX + 8.0f)) < 12.0f);
 
-        if (alignAlien || alignUFO || (rand() % 40 == 0)) {
+        if (alignAlien || alignUFO || (Rand() % 40 == 0)) {
             s.laserActive = true;
             s.laserX = s.playerX + 7.0f;
             s.laserY = 212.0f;
@@ -858,11 +860,11 @@ static void UpdateSpaceInvaders(InvadersState& s) {
                             uint32_t pCol = (r == 0) ? COL_MAGENTA : ((r <= 2) ? COL_CYAN_NEON : COL_GREEN_EMERALD);
                             for (int p = 0; p < 8; ++p) {
                                 float angle = (float)p * (6.2831853f / 8.0f);
-                                float speed = 0.8f + (float)(rand() % 100) / 100.0f * 1.5f;
+                                float speed = 0.8f + (float)(Rand() % 100) / 100.0f * 1.5f;
                                 s.sparkles.push_back({
                                     ax + 6.0f, ay + 4.0f,
                                     cosf(angle) * speed, sinf(angle) * speed,
-                                    0, 16 + rand() % 8,
+                                    0, 16 + Rand() % 8,
                                     (p % 2 == 0) ? pCol : COL_WHITE
                                 });
                             }
@@ -888,7 +890,7 @@ static void UpdateSpaceInvaders(InvadersState& s) {
             if (s.laserX >= s.ufoX && s.laserX <= s.ufoX + 16.0f &&
                 s.laserY >= s.ufoY && s.laserY <= s.ufoY + 7.0f) {
                 static const int ufoScores[] = { 50, 100, 150, 300 };
-                int award = ufoScores[rand() % 4];
+                int award = ufoScores[Rand() % 4];
                 s.score += award;
                 if (s.score > s.highScore) s.highScore = s.score;
 
@@ -897,16 +899,16 @@ static void UpdateSpaceInvaders(InvadersState& s) {
                 s.ufoScoreDisplay = award;
                 s.ufoScoreTimer = 35;
                 s.ufoScoreX = s.ufoX;
-                s.ufoSpawnTimer = rand() % 400 + 300;
+                s.ufoSpawnTimer = Rand() % 400 + 300;
 
                 // Golden starburst explosion!
                 for (int p = 0; p < 14; ++p) {
                     float angle = (float)p * (6.2831853f / 14.0f);
-                    float speed = 1.0f + (float)(rand() % 100) / 100.0f * 2.0f;
+                    float speed = 1.0f + (float)(Rand() % 100) / 100.0f * 2.0f;
                     s.sparkles.push_back({
                         s.ufoX + 8.0f, s.ufoY + 4.0f,
                         cosf(angle) * speed, sinf(angle) * speed,
-                        0, 22 + rand() % 10,
+                        0, 22 + Rand() % 10,
                         (p % 3 == 0) ? COL_GOLD : ((p % 3 == 1) ? COL_CRIMSON : COL_WHITE)
                     });
                 }
@@ -984,14 +986,14 @@ static void UpdateSpaceInvaders(InvadersState& s) {
         }
 
         if (!aliveCols.empty()) {
-            int pickCol = aliveCols[rand() % aliveCols.size()];
+            int pickCol = aliveCols[Rand() % aliveCols.size()];
             for (int r = InvadersState::ROWS - 1; r >= 0; --r) {
                 if (s.aliens[r][pickCol].alive) {
                     Bomb b;
                     b.x = s.fleetX + pickCol * 16.0f + 5.0f;
                     b.y = s.fleetY + r * 14.0f + 8.0f;
                     b.vy = 1.6f + (s.wave - 1) * 0.15f;
-                    b.type = rand() % 2;
+                    b.type = Rand() % 2;
                     b.active = true;
                     s.bombs.push_back(b);
                     break;
@@ -1048,7 +1050,7 @@ static void UpdateSpaceInvaders(InvadersState& s) {
         s.ufoSpawnTimer--;
         if (s.ufoSpawnTimer <= 0) {
             s.ufoActive = true;
-            s.ufoSpeed = (rand() % 2 == 0) ? 1.0f : -1.0f;
+            s.ufoSpeed = (Rand() % 2 == 0) ? 1.0f : -1.0f;
             s.ufoX = (s.ufoSpeed > 0) ? -16.0f : (float)s.virtualW;
             s.ufoY = 32.0f;
         }
@@ -1056,10 +1058,10 @@ static void UpdateSpaceInvaders(InvadersState& s) {
         s.ufoX += s.ufoSpeed;
         if (s.ufoSpeed > 0 && s.ufoX > (float)s.virtualW) {
             s.ufoActive = false;
-            s.ufoSpawnTimer = rand() % 400 + 300;
+            s.ufoSpawnTimer = Rand() % 400 + 300;
         } else if (s.ufoSpeed < 0 && s.ufoX < -20.0f) {
             s.ufoActive = false;
-            s.ufoSpawnTimer = rand() % 400 + 300;
+            s.ufoSpawnTimer = Rand() % 400 + 300;
         }
     }
 
@@ -1104,7 +1106,7 @@ static void RenderArcadeFrame(InvadersState& s) {
         st.y += st.speed;
         if (st.y >= (float)s.virtualH) {
             st.y = 0;
-            st.x = (float)(rand() % s.virtualW);
+            st.x = (float)(Rand() % s.virtualW);
         }
         st.twinkleTimer = (st.twinkleTimer + 1) % 60;
         uint32_t col = (st.twinkleTimer < 10) ? (st.color & 0xFF7F7F7F) : st.color;
@@ -1255,12 +1257,12 @@ void RenderSpaceInvaders(HDC memDC, ScreenData* data, int width, int height, con
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);
         ResetGame(s);
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
     // Fixed-step simulation update (60 updates per second)
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

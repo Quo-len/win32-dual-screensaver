@@ -197,15 +197,21 @@ Rows the platform cannot provide are hidden, not shown as zero.
 Every step ends with: Windows build green, `--benchmark` 100% PASS with 0 GDI leaks, golden
 frames unchanged (or changed only within the documented tolerance).
 
-### Step 0: Safety net (Windows only)
-1. Add a fixed-seed mode: `ScreenData` gets a `std::mt19937 rng`; renderers stop calling
-   `rand()`/`srand()` and use `data->rng`. Hosts seed it from time; tests seed it from a constant.
-2. Add a fixed-clock mode: renderers read time from `data->now` (milliseconds) instead of
-   `GetTickCount64()`. Tests advance it by exactly 33 ms per frame.
-3. Add `--golden <dir> [--update]` to the benchmark: for each saver, render 90 frames at
-   1920×1080 with seed 1, save frames 1, 30 and 90 as PNG, compare against `tests/golden/`.
-4. Generate and commit the baseline golden set **before any other change**.
-5. Add `tests/rubik_solver_test.cpp` (2,000 scrambles must all solve, as already verified by hand).
+### Step 0: Safety net (Windows only) — done
+1. `utils/Random.h`: `Rand()`, `SeedRand()`, `RandSeed()` and `DS_RAND_MAX` replace `rand()`,
+   `srand()` and `RAND_MAX`. Same algorithm and range as the MSVC runtime, one state per thread
+   like the MSVC runtime, so live behavior on Windows is unchanged, and identical on every OS.
+   Every `std::random_device` seed was replaced with `RandSeed()`.
+2. `utils/Clock.h`: `NowMs()` / `NowMs32()` replace `GetTickCount64()` / `GetTickCount()` in
+   renderers. `SetTestClock()` freezes it for tests (live it is still `GetTickCount64` on Windows).
+3. `--golden <file> [--update]`: every saver renders 90 frames at 1280x720 with seed 1 and the
+   clock advancing exactly 33 ms per frame; frames 1, 30 and 90 are hashed (FNV-1a of RGB).
+   Hashes live in `tests/golden/windows.txt` (a few KB instead of hundreds of MB of PNGs).
+   A mismatching frame is written to `golden_diff/<mode>_<frame>.bmp` for inspection.
+   `just golden` checks, `just golden-update` regenerates.
+4. Odometer Clock (11) and System Monitor (41) are skipped: they show wall-clock time and live
+   system data, so they cannot have fixed frames.
+5. Still to add: `tests/rubik_solver_test.cpp` as a CTest target (comes with the CMake step).
 
 ### Step 1: CMake build
 1. Add `CMakeLists.txt` that builds the same Windows exe and `.scr` as the vcxproj.
@@ -310,11 +316,13 @@ frames unchanged (or changed only within the documented tolerance).
 | **Manual release checklist** | real screensaver integration | per OS before release |
 
 ### 7.2 Golden-frame rules
-- Baseline is generated on Windows with the GDI text backend: `tests/golden/windows/`.
-- macOS and Linux use the TrueType backend, so text savers get their own baselines:
-  `tests/golden/truetype/`. Pixel savers must match the Windows baseline on every OS.
-- Comparison: per-pixel max channel difference ≤ 2 and ≤ 0.1% of pixels differing for pixel
-  savers; exact match for Windows-vs-Windows.
+- Baseline is generated on Windows with the GDI text backend: `tests/golden/windows.txt`.
+- Windows-vs-Windows comparison is an exact hash match.
+- macOS and Linux use the TrueType backend, so text savers get their own baseline:
+  `tests/golden/truetype.txt`. Pixel savers must hash-match the Windows baseline on every OS.
+- If cross-OS floating-point differences make exact hashes impossible for some pixel savers,
+  store downscaled PNGs for those savers only and compare with a tolerance (per-pixel max
+  channel difference ≤ 2, ≤ 0.1% of pixels differing).
 - `--golden --update` regenerates; a PR that changes goldens must say why in its description.
 
 ### 7.3 Testing without owning every OS
@@ -362,8 +370,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          lfs: true                      # golden PNGs stored with Git LFS
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -385,7 +391,7 @@ jobs:
         run: ./build/${{ matrix.preset }}/dualsaver --benchmark 4k
 
       - name: Golden frames
-        run: ./build/${{ matrix.preset }}/dualsaver --golden tests/golden/${{ matrix.golden }}
+        run: ./build/${{ matrix.preset }}/dualsaver --golden tests/golden/${{ matrix.golden }}.txt
 
       - name: No Windows headers in portable code
         if: runner.os == 'Linux'

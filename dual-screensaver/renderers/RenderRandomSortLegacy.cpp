@@ -5,6 +5,7 @@
 #include "../settings/SortSettings.h"
 #include <vector>
 #include <algorithm>
+#include "Random.h"
 
 namespace RandomSortLegacy {
 
@@ -39,11 +40,11 @@ void RenderRandomSortLegacy(HDC memDC, ScreenData* data, int width, int height, 
         state.sortArray.clear();
         for (int i = 1; i <= numItems; i++) state.sortArray.push_back(i);
         for (int i = numItems - 1; i > 0; i--) {
-            int j = rand() % (i + 1);
+            int j = Rand() % (i + 1);
             std::swap(state.sortArray[i], state.sortArray[j]);
         }
         state.sortState = 1;
-        state.sortAlgo = rand() % 9;
+        state.sortAlgo = Rand() % 9;
         state.sortI = 0; state.sortJ = 0; state.sortMin = 0; state.sortFlag = false;
         state.sortRed1 = -1; state.sortRed2 = -1;
         state.sortSubState = 0; state.sortStack.clear(); state.sortOutput.clear();

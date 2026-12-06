@@ -18,6 +18,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include "Random.h"
+#include "Clock.h"
 
 struct NyanStar {
     float x, y;
@@ -131,7 +133,7 @@ static inline CellStyle GetNyanStyle(char code) {
 // Initialize / reinitialize screensaver state
 static void InitNyanCat(NyanState& s, int numCells, int rows) {
     s.initialized = true;
-    s.startTime = GetTickCount();
+    s.startTime = NowMs32();
     s.lastTick = s.startTime;
     s.frameIndex = 0;
 
@@ -141,11 +143,11 @@ static void InitNyanCat(NyanState& s, int numCells, int rows) {
 
     for (int i = 0; i < starCount; ++i) {
         NyanStar star;
-        star.x = (float)(rand() % (std::max)(1, numCells + 20) - 10);
-        star.y = (float)(rand() % rows);
-        star.speed = 0.35f + (float)(rand() % 45) / 100.0f; // drifting warp speed
-        star.type = rand() % 3; // 0 = single dot, 1 = diamond, 2 = cross
-        star.phase = rand() % 60;
+        star.x = (float)(Rand() % (std::max)(1, numCells + 20) - 10);
+        star.y = (float)(Rand() % rows);
+        star.speed = 0.35f + (float)(Rand() % 45) / 100.0f; // drifting warp speed
+        star.type = Rand() % 3; // 0 = single dot, 1 = diamond, 2 = cross
+        star.phase = Rand() % 60;
         s.stars.push_back(star);
     }
 }
@@ -200,7 +202,7 @@ void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const REC
         InitNyanCat(s, numCells, rows);
     }
 
-    DWORD now = GetTickCount();
+    DWORD now = NowMs32();
 
     // 3. Advance Animation Frame (~11.5 FPS, authentic Nyan Cat timing)
     if (now - s.lastTick >= 85) {
@@ -216,10 +218,10 @@ void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const REC
         star.x -= star.speed;
         star.phase = (star.phase + 1) % 60;
         if (star.x < -15.0f) {
-            star.x = (float)(numCells + (rand() % 10));
-            star.y = (float)(rand() % rows);
-            star.speed = 0.35f + (float)(rand() % 45) / 100.0f;
-            star.type = rand() % 3;
+            star.x = (float)(numCells + (Rand() % 10));
+            star.y = (float)(Rand() % rows);
+            star.speed = 0.35f + (float)(Rand() % 45) / 100.0f;
+            star.type = Rand() % 3;
         }
     }
 

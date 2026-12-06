@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include "Random.h"
+#include "Clock.h"
 
 // ============================================================================
 // VIRTUAL ARCADE RESOLUTION & COLOR PALETTE
@@ -623,7 +625,7 @@ static void GenerateHamiltonianCycle(int cols, int rows, std::vector<int>& outCy
         if (cy - 1 >= 0 && !visited[(cy - 1) * K + cx]) nbrs[nbrCount++] = { cx, cy - 1, 3 };
 
         if (nbrCount > 0) {
-            int pick = rand() % nbrCount;
+            int pick = Rand() % nbrCount;
             Neighbor chosen = nbrs[pick];
             visited[chosen.cy * K + chosen.cx] = true;
             stack.push_back(chosen.cy * K + chosen.cx);
@@ -694,11 +696,11 @@ static void GenerateHamiltonianCycle(int cols, int rows, std::vector<int>& outCy
 static void SpawnFood(SnakeState& s) {
     if ((int)s.body.size() >= s.totalCells) {
         s.isWon = true;
-        s.winStartTime = GetTickCount64();
+        s.winStartTime = NowMs();
         return;
     }
 
-    int start = rand() % s.totalCells;
+    int start = Rand() % s.totalCells;
     for (int i = 0; i < s.totalCells; ++i) {
         int idx = (start + i) % s.totalCells;
         if (!s.occupied[idx]) {
@@ -725,7 +727,7 @@ static void SpawnFood(SnakeState& s) {
     }
 
     s.isWon = true;
-    s.winStartTime = GetTickCount64();
+    s.winStartTime = NowMs();
 }
 
 static void ResetSnakeGame(SnakeState& s, int cols, int rows) {
@@ -735,7 +737,7 @@ static void ResetSnakeGame(SnakeState& s, int cols, int rows) {
     s.applesEaten = 0;
     s.isWon = false;
     s.winStartTime = 0;
-    s.lastTick = GetTickCount64();
+    s.lastTick = NowMs();
     s.stuckFrames = 0;
     s.timeAccumulator = 0;
     s.foodPulses.clear();
@@ -879,7 +881,7 @@ static POINT ChooseNextMove(const SnakeState& s) {
 // ============================================================================
 
 static void UpdateSnake(SnakeState& s) {
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
 
     if (s.isWon) {
         if (now - s.winStartTime > 2500) {
@@ -910,11 +912,11 @@ static void UpdateSnake(SnakeState& s) {
             int fy = s.playTop + s.food.y * 8 + 4;
             for (int p = 0; p < 10; ++p) {
                 float angle = (float)p * (6.2831853f / 10.0f);
-                float speed = 0.8f + (float)(rand() % 100) / 100.0f * 1.6f;
+                float speed = 0.8f + (float)(Rand() % 100) / 100.0f * 1.6f;
                 s.sparkles.push_back({
                     (float)fx, (float)fy,
                     cosf(angle) * speed, sinf(angle) * speed,
-                    0, 18 + rand() % 8,
+                    0, 18 + Rand() % 8,
                     (p % 3 == 0) ? COL_GOLD : ((p % 3 == 1) ? COL_WHITE : COL_GREEN_LIME)
                 });
             }
@@ -967,7 +969,7 @@ static void RenderArcadeFrame(SnakeState& s) {
     // 1. Clear Framebuffer to Arcade Black
     std::fill(s.fb.begin(), s.fb.end(), COL_BLACK);
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
 
     // 2. Playfield Arena Floor & Borders
     DrawFloorTexture(s);
@@ -1131,11 +1133,11 @@ void RenderSnake(HDC memDC, ScreenData* data, int width, int height, const RECT&
         s.playLeft = playLeft;
         s.playTop = playTop;
         ResetSnakeGame(s, playCols, playRows);
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200; // prevent surge
     s.lastTick = now;

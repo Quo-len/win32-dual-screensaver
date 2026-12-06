@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "Random.h"
 
 namespace {
 
@@ -38,7 +39,7 @@ struct SandState {
 };
 
 static uint32_t Jitter(uint32_t rgb, int amount) {
-    const int j = (rand() % (amount * 2 + 1)) - amount;
+    const int j = (Rand() % (amount * 2 + 1)) - amount;
     auto ch = [&](int sh) { return static_cast<uint32_t>(std::clamp(static_cast<int>((rgb >> sh) & 0xFF) + j, 0, 255)) << sh; };
     return ch(16) | ch(8) | ch(0);
 }
@@ -89,10 +90,10 @@ static void Reset(SandState& s) {
     }
     const int ledges = std::clamp(g_SandLedges, 0, 8);
     for (int i = 0; i < ledges; ++i) {
-        const int len = s.gw / 8 + rand() % (s.gw / 6 + 1);
-        const int x0 = rand() % (std::max)(1, s.gw - len);
-        const int y = s.gh / 4 + rand() % (std::max)(1, s.gh / 2);
-        const int tilt = (rand() % 3) - 1;
+        const int len = s.gw / 8 + Rand() % (s.gw / 6 + 1);
+        const int x0 = Rand() % (std::max)(1, s.gw - len);
+        const int y = s.gh / 4 + Rand() % (std::max)(1, s.gh / 2);
+        const int tilt = (Rand() % 3) - 1;
         for (int k = 0; k < len; ++k) {
             const int yy = std::clamp(y + (tilt * k) / 6, 1, s.gh - 2);
             const size_t idx = static_cast<size_t>(yy) * s.gw + x0 + k;
@@ -107,8 +108,8 @@ static void Reset(SandState& s) {
     for (int i = 0; i < count; ++i) {
         Emitter e;
         e.x = (i + 0.5f) * s.gw / count;
-        e.phase = (rand() % 628) * 0.01f;
-        e.drift = 0.004f + (rand() % 100) * 0.00008f;
+        e.phase = (Rand() % 628) * 0.01f;
+        e.drift = 0.004f + (Rand() % 100) * 0.00008f;
         e.material = mats[i % mats.size()];
         s.emitters.push_back(e);
     }
@@ -137,7 +138,7 @@ static void Spawn(SandState& s, int x, int y, Cell material) {
     if (s.type[idx] != EMPTY) return;
     s.type[idx] = material;
     if (material == FIRE) {
-        s.life[idx] = static_cast<uint8_t>(18 + rand() % 14);
+        s.life[idx] = static_cast<uint8_t>(18 + Rand() % 14);
         s.color[idx] = FireColor(s.life[idx]);
         return;
     }
@@ -158,7 +159,7 @@ static void Step(SandState& s) {
             const uint8_t t = s.type[idx];
             if ((t != SAND && t != WATER) || s.moved[idx] == s.stamp) continue;
             const bool isSand = t == SAND;
-            const int dir = (rand() & 1) ? 1 : -1;
+            const int dir = (Rand() & 1) ? 1 : -1;
 
             if (Free(s, x, y + 1, isSand)) {
                 // Free fall covers several cells per frame.
@@ -188,7 +189,7 @@ static void Step(SandState& s) {
             }
             --s.life[idx];
             s.color[idx] = FireColor(s.life[idx]);
-            const int nx = x + (rand() % 3) - 1;
+            const int nx = x + (Rand() % 3) - 1;
             if (nx >= 0 && nx < gw && s.type[static_cast<size_t>(y - 1) * gw + nx] == EMPTY) {
                 Swap(s, idx, static_cast<size_t>(y - 1) * gw + nx);
             }
@@ -198,10 +199,10 @@ static void Step(SandState& s) {
 
 // A burst of flames on top of a random pile.
 static void Ignite(SandState& s) {
-    const int x = 2 + rand() % (std::max)(1, s.gw - 4);
+    const int x = 2 + Rand() % (std::max)(1, s.gw - 4);
     for (int y = 1; y < s.gh; ++y) {
         if (s.type[static_cast<size_t>(y) * s.gw + x] == SAND) {
-            for (int k = 0; k < 6; ++k) Spawn(s, x + (rand() % 5) - 2, y - 1 - rand() % 2, FIRE);
+            for (int k = 0; k < 6; ++k) Spawn(s, x + (Rand() % 5) - 2, y - 1 - Rand() % 2, FIRE);
             return;
         }
     }
@@ -229,10 +230,10 @@ void RenderSand(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         e.phase += e.drift * 6.2831853f;
         const float x = e.x + sinf(e.phase) * s.gw * 0.08f;
         for (int k = 0; k < rate; ++k) {
-            Spawn(s, static_cast<int>(x) + (rand() % 5) - 2, rand() % 3, e.material);
+            Spawn(s, static_cast<int>(x) + (Rand() % 5) - 2, Rand() % 3, e.material);
         }
     }
-    if (g_SandUseFire && rand() % 12 == 0) Ignite(s);
+    if (g_SandUseFire && Rand() % 12 == 0) Ignite(s);
 
     Step(s);
     ++s.frame;

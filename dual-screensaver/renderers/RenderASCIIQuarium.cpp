@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
+#include "Random.h"
+#include "Clock.h"
 
 // Colors
 static const COLORREF COL_WATER_BG = RGB(5, 12, 30);
@@ -125,14 +127,14 @@ struct AquaState {
 
 static AquaFish SpawnSingleFish(int cols, int minFishY, int fishSpan) {
     AquaFish f;
-    f.x = static_cast<float>(rand() % cols);
-    f.y = static_cast<float>(rand() % fishSpan + minFishY);
-    bool goRight = (rand() % 2 == 0);
-    float spd = 0.25f + static_cast<float>(rand() % 50) / 100.0f;
+    f.x = static_cast<float>(Rand() % cols);
+    f.y = static_cast<float>(Rand() % fishSpan + minFishY);
+    bool goRight = (Rand() % 2 == 0);
+    float spd = 0.25f + static_cast<float>(Rand() % 50) / 100.0f;
     f.vx = goRight ? spd : -spd;
-    f.type = rand() % 5;
-    f.color = FISH_COLORS[rand() % NUM_FISH_COLORS];
-    f.animFrame = rand() % 10;
+    f.type = Rand() % 5;
+    f.color = FISH_COLORS[Rand() % NUM_FISH_COLORS];
+    f.animFrame = Rand() % 10;
     return f;
 }
 
@@ -148,10 +150,10 @@ static void InitAquarium(AquaState& s, int cols, int rows) {
     int seaweedCount = (std::max)(6, cols / 10);
     for (int i = 0; i < seaweedCount; ++i) {
         AquaSeaweed sw;
-        sw.x = rand() % (cols - 4) + 2;
-        sw.height = rand() % (std::max)(4, rows / 3) + (rows / 5);
-        sw.phase = (float)(rand() % 628) / 100.0f;
-        sw.color = (rand() % 2 == 0) ? RGB(40, 190, 80) : RGB(25, 150, 65);
+        sw.x = Rand() % (cols - 4) + 2;
+        sw.height = Rand() % (std::max)(4, rows / 3) + (rows / 5);
+        sw.phase = (float)(Rand() % 628) / 100.0f;
+        sw.color = (Rand() % 2 == 0) ? RGB(40, 190, 80) : RGB(25, 150, 65);
         s.seaweed.push_back(sw);
     }
 
@@ -174,23 +176,23 @@ static void InitAquarium(AquaState& s, int cols, int rows) {
     int jellyCount = (std::max)(2, cols / 40);
     for (int i = 0; i < jellyCount; ++i) {
         AquaJellyfish j;
-        j.baseX = (float)(rand() % (cols - 14) + 3);
+        j.baseX = (float)(Rand() % (cols - 14) + 3);
         j.x = j.baseX;
         if (i == 0) {
-            j.y = (float)(rows / 2 + rand() % 5);
+            j.y = (float)(rows / 2 + Rand() % 5);
             j.state = 0; // Rising
         } else if (i == 1) {
-            j.y = (float)(rows * 0.7f + rand() % 5);
-            j.state = (rand() % 2 == 0) ? 0 : 1;
+            j.y = (float)(rows * 0.7f + Rand() % 5);
+            j.state = (Rand() % 2 == 0) ? 0 : 1;
         } else {
-            j.y = (float)(rows + 2 + rand() % 6); // Entering smoothly from below
+            j.y = (float)(rows + 2 + Rand() % 6); // Entering smoothly from below
             j.state = 0;
         }
-        j.vy = -0.16f - (float)(rand() % 10) / 100.0f;
-        j.pulsePhase = (float)(rand() % 628) / 100.0f;
-        j.swayOffset = (float)(rand() % 628) / 100.0f;
-        j.topLimit = (float)(rand() % (std::max)(1, (rows - waveRow) / 4) + waveRow + 5);
-        j.color = JELLY_COLORS[rand() % NUM_JELLY_COLORS];
+        j.vy = -0.16f - (float)(Rand() % 10) / 100.0f;
+        j.pulsePhase = (float)(Rand() % 628) / 100.0f;
+        j.swayOffset = (float)(Rand() % 628) / 100.0f;
+        j.topLimit = (float)(Rand() % (std::max)(1, (rows - waveRow) / 4) + waveRow + 5);
+        j.color = JELLY_COLORS[Rand() % NUM_JELLY_COLORS];
         s.jelly.push_back(j);
     }
 
@@ -201,15 +203,15 @@ static void InitAquarium(AquaState& s, int cols, int rows) {
     s.crab.animFrame = 0;
 
     // Surface vessel or creature (0=Duck, 1=1700s Ship, 2=Whale)
-    s.surface.type = rand() % 3;
-    bool goRight = (rand() % 2 == 0);
+    s.surface.type = Rand() % 3;
+    bool goRight = (Rand() % 2 == 0);
     float baseSpd = (s.surface.type == 1) ? 0.18f : (s.surface.type == 2 ? 0.22f : 0.25f);
     s.surface.vx = goRight ? baseSpd : -baseSpd;
     s.surface.x = goRight ? -15.0f : (float)(cols + 5);
     s.surface.active = true;
     s.surface.animTimer = 0.0f;
 
-    s.lastTick = GetTickCount();
+    s.lastTick = NowMs32();
     s.initialized = true;
 }
 
@@ -252,7 +254,7 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
         }
     }
 
-    DWORD now = GetTickCount();
+    DWORD now = NowMs32();
     float dt = (now - s.lastTick) / 1000.0f;
     if (dt <= 0.0f || dt > 0.1f) dt = 0.033f;
     s.lastTick = now;
@@ -528,10 +530,10 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
         } else if (!goingRight && s.surface.x < -35.0f) {
             s.surface.active = false;
         }
-    } else if (rand() % 30 == 0) {
+    } else if (Rand() % 30 == 0) {
         s.surface.active = true;
-        s.surface.type = (s.surface.type + 1 + (rand() % 2)) % 3;
-        bool goRight = (rand() % 2 == 0);
+        s.surface.type = (s.surface.type + 1 + (Rand() % 2)) % 3;
+        bool goRight = (Rand() % 2 == 0);
         float baseSpd = (s.surface.type == 1) ? 0.18f : (s.surface.type == 2 ? 0.22f : 0.25f);
         s.surface.vx = goRight ? baseSpd : -baseSpd;
         s.surface.x = goRight ? -30.0f : (float)(cols + 30);
@@ -620,15 +622,15 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
     }
 
     // 4. Seaweed Bubble Spawner
-    if (rand() % 15 == 0 && !s.seaweed.empty()) {
-        int swIdx = rand() % s.seaweed.size();
+    if (Rand() % 15 == 0 && !s.seaweed.empty()) {
+        int swIdx = Rand() % s.seaweed.size();
         AquaBubble b;
         b.x = (float)s.seaweed[swIdx].x;
         b.y = (float)(sandRow - 2);
-        b.speed = 0.35f + (float)(rand() % 30) / 100.0f;
-        b.swaySpeed = 2.0f + (float)(rand() % 20) / 10.0f;
-        b.swayPhase = (float)(rand() % 628) / 100.0f;
-        int rType = rand() % 10;
+        b.speed = 0.35f + (float)(Rand() % 30) / 100.0f;
+        b.swaySpeed = 2.0f + (float)(Rand() % 20) / 10.0f;
+        b.swayPhase = (float)(Rand() % 628) / 100.0f;
+        int rType = Rand() % 10;
         b.type = (rType < 5) ? 0 : (rType < 8 ? 1 : 2); // 0='.', 1='o', 2='O'
         s.bubbles.push_back(b);
     }
@@ -648,7 +650,7 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
             // Reached apex below waves: transition to gentle descent
             if (j.y <= j.topLimit) {
                 j.state = 1;
-                j.topLimit = (float)(rand() % (std::max)(1, (rows - waveRow) / 4) + waveRow + 5);
+                j.topLimit = (float)(Rand() % (std::max)(1, (rows - waveRow) / 4) + waveRow + 5);
             }
         } else {
             // Drifting / Swimming DOWN:
@@ -658,13 +660,13 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
 
             // Exited completely below screen: respawn smoothly from below
             if (j.y > rows + 6) {
-                j.y = (float)(rows + 2 + rand() % 5);
-                j.baseX = (float)(rand() % (cols - 14) + 3);
+                j.y = (float)(rows + 2 + Rand() % 5);
+                j.baseX = (float)(Rand() % (cols - 14) + 3);
                 j.state = 0;
-                j.vy = -0.16f - (float)(rand() % 10) / 100.0f;
-                j.swayOffset = (float)(rand() % 628) / 100.0f;
-                j.topLimit = (float)(rand() % (std::max)(1, (rows - waveRow) / 4) + waveRow + 5);
-                j.color = JELLY_COLORS[rand() % NUM_JELLY_COLORS];
+                j.vy = -0.16f - (float)(Rand() % 10) / 100.0f;
+                j.swayOffset = (float)(Rand() % 628) / 100.0f;
+                j.topLimit = (float)(Rand() % (std::max)(1, (rows - waveRow) / 4) + waveRow + 5);
+                j.color = JELLY_COLORS[Rand() % NUM_JELLY_COLORS];
             }
         }
 
@@ -742,26 +744,26 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
             int minFishY = waveRow + 5;
             int maxFishY = rows - 5;
             if (maxFishY <= minFishY) maxFishY = minFishY + 1;
-            f.y = (float)(rand() % (maxFishY - minFishY + 1) + minFishY);
-            f.color = FISH_COLORS[rand() % NUM_FISH_COLORS];
+            f.y = (float)(Rand() % (maxFishY - minFishY + 1) + minFishY);
+            f.color = FISH_COLORS[Rand() % NUM_FISH_COLORS];
         } else if (!goingRight && f.x < -15.0f) {
             f.x = (float)(cols + 15);
             int minFishY = waveRow + 5;
             int maxFishY = rows - 5;
             if (maxFishY <= minFishY) maxFishY = minFishY + 1;
-            f.y = (float)(rand() % (maxFishY - minFishY + 1) + minFishY);
-            f.color = FISH_COLORS[rand() % NUM_FISH_COLORS];
+            f.y = (float)(Rand() % (maxFishY - minFishY + 1) + minFishY);
+            f.color = FISH_COLORS[Rand() % NUM_FISH_COLORS];
         }
 
         // Random occasional mouth bubbles
-        if (rand() % 120 == 0 && f.x > 2 && f.x < cols - 2) {
+        if (Rand() % 120 == 0 && f.x > 2 && f.x < cols - 2) {
             AquaBubble b;
             b.x = goingRight ? f.x + 5.0f : f.x - 1.0f;
             b.y = f.y;
-            b.speed = 0.4f + (float)(rand() % 25) / 100.0f;
+            b.speed = 0.4f + (float)(Rand() % 25) / 100.0f;
             b.swaySpeed = 2.5f;
-            b.swayPhase = (float)(rand() % 628) / 100.0f;
-            b.type = (rand() % 2 == 0) ? 0 : 1;
+            b.swayPhase = (float)(Rand() % 628) / 100.0f;
+            b.type = (Rand() % 2 == 0) ? 0 : 1;
             s.bubbles.push_back(b);
         }
 

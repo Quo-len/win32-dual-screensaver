@@ -8,6 +8,8 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
+#include "Random.h"
+#include "Clock.h"
 
 // ============================================================================
 // VIRTUAL ARCADE RESOLUTION & COLOR PALETTE
@@ -188,8 +190,8 @@ static void ResetMaze(MazeStateRetro& s) {
     s.sparkles.clear();
 
     // Select start and end nodes on opposite borders for maximum journey length
-    s.start = rand() % s.cols; // Top row
-    s.end = (s.rows - 1) * s.cols + (rand() % s.cols); // Bottom row
+    s.start = Rand() % s.cols; // Top row
+    s.end = (s.rows - 1) * s.cols + (Rand() % s.cols); // Bottom row
 
     s.stack.push_back(s.start);
     s.grid[s.start].visited = true;
@@ -233,7 +235,7 @@ static void StepMazeSimulation(MazeStateRetro& s) {
             if (cx > 0 && !s.grid[current - 1].visited) { neighbors.push_back(current - 1); dirs.push_back(3); }
 
             if (!neighbors.empty()) {
-                int r = rand() % (int)neighbors.size();
+                int r = Rand() % (int)neighbors.size();
                 int next = neighbors[r];
                 int dir = dirs[r];
 
@@ -246,11 +248,11 @@ static void StepMazeSimulation(MazeStateRetro& s) {
                 s.stack.push_back(next);
 
                 // Spurt carving sparkle
-                if (s.sparkles.size() < 24 && (rand() % 4 == 0)) {
+                if (s.sparkles.size() < 24 && (Rand() % 4 == 0)) {
                     float px = (float)(courtLeft + (next % s.cols) * CELL_SIZE + CELL_SIZE / 2);
                     float py = (float)(courtTop + (next / s.cols) * CELL_SIZE + CELL_SIZE / 2);
-                    float vx = ((rand() % 100) - 50) * 0.02f;
-                    float vy = ((rand() % 100) - 50) * 0.02f;
+                    float vx = ((Rand() % 100) - 50) * 0.02f;
+                    float vy = ((Rand() % 100) - 50) * 0.02f;
                     s.sparkles.push_back({ px, py, vx, vy, 0, 10, COL_GOLD });
                 }
             } else {
@@ -279,9 +281,9 @@ static void StepMazeSimulation(MazeStateRetro& s) {
                 float ex = (float)(courtLeft + (s.end % s.cols) * CELL_SIZE + CELL_SIZE / 2);
                 float ey = (float)(courtTop + (s.end / s.cols) * CELL_SIZE + CELL_SIZE / 2);
                 for (int sp = 0; sp < 28; sp++) {
-                    float angle = (float)(rand() % 628) / 100.0f;
-                    float speed = 0.5f + ((rand() % 150) / 100.0f);
-                    s.sparkles.push_back({ ex, ey, cosf(angle) * speed, sinf(angle) * speed, 0, 24, (rand() % 2 == 0) ? COL_GOLD : COL_GREEN_EMERALD });
+                    float angle = (float)(Rand() % 628) / 100.0f;
+                    float speed = 0.5f + ((Rand() % 150) / 100.0f);
+                    s.sparkles.push_back({ ex, ey, cosf(angle) * speed, sinf(angle) * speed, 0, 24, (Rand() % 2 == 0) ? COL_GOLD : COL_GREEN_EMERALD });
                 }
                 break;
             }
@@ -426,11 +428,11 @@ void RenderMaze(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);
         s.state = 0;
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

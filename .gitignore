@@ -37,4 +37,5 @@ packages/
 # Windows screensaver output
 *.scr
 benchmark_report.txt
+golden_diff/
 TODO.md

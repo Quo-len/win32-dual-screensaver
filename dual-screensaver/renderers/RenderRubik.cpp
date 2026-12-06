@@ -10,6 +10,8 @@
 #include <random>
 #include <string>
 #include <vector>
+#include "Clock.h"
+#include "Random.h"
 
 namespace {
 
@@ -40,7 +42,7 @@ Vec3 RotateAxis(Vec3 v, Vec3 axis, float angle) {
 enum class Phase { Solved, Scrambling, Thinking, Solving, Done };
 
 struct RubikState {
-    std::mt19937 rng{ std::random_device{}() };
+    std::mt19937 rng{ RandSeed() };
     rubik::Colors colors = rubik::SolvedColors();
     std::vector<int> scramble;
     std::vector<rubik::SolveStep> queue;
@@ -247,7 +249,7 @@ void RenderRubik(HDC memDC, ScreenData* data, int width, int height, const RECT&
     if (width <= 0 || height <= 0) return;
     auto& s = data->GetCustomState<RubikState>(RUBIK_ID);
 
-    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = NowMs();
     const float dt = s.lastTick ? (std::min)(0.2f, (now - s.lastTick) / 1000.0f) : 0.0f;
     s.lastTick = now;
     s.clock += dt;

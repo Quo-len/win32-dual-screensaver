@@ -9,6 +9,7 @@
 #include <string>
 #include <fstream>
 #include <algorithm>
+#include "Clock.h"
 
 struct BadAppleState {
     bool loaded = false;
@@ -106,7 +107,7 @@ static bool TryLoadBapData(const uint8_t* pData, size_t dataSize, BadAppleState&
     // Pre-allocate frame buffer
     state.frameBuffer.assign((size_t)header->width * header->height, 0);
 
-    state.startTime = GetTickCount();
+    state.startTime = NowMs32();
     state.loaded = true;
     return true;
 }
@@ -219,7 +220,7 @@ void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RE
     if (cols <= 0 || rows <= 0 || state.totalFrames <= 0) return;
 
     // Advance frame based on elapsed time and framerate (seamless looping)
-    DWORD now = GetTickCount();
+    DWORD now = NowMs32();
     if (state.startTime == 0) {
         state.startTime = now;
     }

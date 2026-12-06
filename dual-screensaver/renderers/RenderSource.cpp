@@ -8,13 +8,14 @@
 #include "ColorTheme.h"
 #include "../settings/SourceSettings.h"
 #include <algorithm>
-#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
 #include <random>
 #include <string>
 #include <vector>
+#include "Random.h"
+#include "Clock.h"
 
 namespace {
 
@@ -156,18 +157,6 @@ static std::string LoadSource(int index) {
     return out;
 }
 
-// Differs per launch and per monitor, unlike the shared time-seeded rand().
-static uint32_t NewSeed() {
-    LARGE_INTEGER qpc;
-    QueryPerformanceCounter(&qpc);
-    static std::atomic<uint32_t> counter{ 0 };
-    std::seed_seq seq{ static_cast<uint32_t>(qpc.QuadPart), static_cast<uint32_t>(qpc.QuadPart >> 32),
-                       static_cast<uint32_t>(GetCurrentProcessId()), counter.fetch_add(1) };
-    uint32_t seed = 0;
-    seq.generate(&seed, &seed + 1);
-    return seed;
-}
-
 struct SourceLine {
     std::string text;
     bool startsInComment = false;
@@ -175,7 +164,7 @@ struct SourceLine {
 };
 
 struct SourceState {
-    std::mt19937 rng{ NewSeed() };
+    std::mt19937 rng{ RandSeed() };
     std::vector<int> playlist;  // shuffled file indices, consumed from the back
     std::string file;
     int fileIndex = -1;
@@ -342,11 +331,11 @@ void RenderSource(HDC memDC, ScreenData* data, int width, int height, const RECT
     }
     if (s.fileIndex < 0) {
         StartFile(s);
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
     }
 
     const Palette pal = MakePalette();
-    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = NowMs();
     const double dt = std::clamp(static_cast<double>(now - s.lastTick) / 1000.0, 0.0, 0.2);
     s.lastTick = now;
     Type(s, dt, pal);

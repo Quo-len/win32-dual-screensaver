@@ -12,6 +12,10 @@
 #include <iomanip>
 #include <stdio.h>
 #include <psapi.h>
+#include "Clock.h"
+#include "Random.h"
+#include <map>
+#include <string>
 
 #pragma comment(lib, "psapi.lib")
 
@@ -143,7 +147,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		data->hFont = CreateFontA(g_TextSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
 			FIXED_PITCH | FF_MODERN, "Consolas");
-		data->startTime = GetTickCount64();
+		data->startTime = NowMs();
 
 		RenderContext ctx;
 		ctx.hdc = memDC;
@@ -392,4 +396,166 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 	logBoth(summary.str());
 
 	return (totalFails == 0) ? 0 : 1;
+}
+
+namespace {
+
+constexpr int GOLDEN_W = 1280;
+constexpr int GOLDEN_H = 720;
+constexpr int GOLDEN_FRAMES[] = { 1, 30, 90 };
+constexpr uint64_t GOLDEN_CLOCK_START = 1000000;
+
+// Savers that show live data (wall clock, system load) cannot have fixed frames.
+bool GoldenSkips(int mode) { return mode == 11 || mode == 41; }
+
+uint64_t HashPixels(const uint32_t* px, size_t count) {
+	uint64_t h = 1469598103934665603ull;
+	for (size_t i = 0; i < count; ++i) {
+		h ^= px[i] & 0x00FFFFFFu;
+		h *= 1099511628211ull;
+	}
+	return h;
+}
+
+void WriteBmp(const std::string& path, const uint32_t* px, int w, int h) {
+	BITMAPFILEHEADER fh = {};
+	BITMAPINFOHEADER ih = {};
+	ih.biSize = sizeof(ih);
+	ih.biWidth = w;
+	ih.biHeight = -h;
+	ih.biPlanes = 1;
+	ih.biBitCount = 32;
+	ih.biCompression = BI_RGB;
+	fh.bfType = 0x4D42;
+	fh.bfOffBits = sizeof(fh) + sizeof(ih);
+	fh.bfSize = fh.bfOffBits + static_cast<DWORD>(w) * h * 4;
+	std::ofstream f(path, std::ios::binary);
+	f.write(reinterpret_cast<const char*>(&fh), sizeof(fh));
+	f.write(reinterpret_cast<const char*>(&ih), sizeof(ih));
+	f.write(reinterpret_cast<const char*>(px), static_cast<std::streamsize>(w) * h * 4);
+}
+
+}  // namespace
+
+int RunGolden(const std::wstring& file, bool update)
+{
+	AllocConsole();
+	FILE* fDummy;
+	freopen_s(&fDummy, "CONOUT$", "w", stdout);
+
+	std::map<std::string, std::string> expected;
+	if (!update) {
+		std::ifstream in(file);
+		std::string line;
+		while (std::getline(in, line)) {
+			if (!line.empty() && line.back() == '\r') line.pop_back();
+			const size_t sp = line.find(' ');
+			if (sp != std::string::npos && line[0] != '#') expected[line.substr(0, sp)] = line.substr(sp + 1);
+		}
+		if (expected.empty()) {
+			std::cout << "No golden data in the given file; run with --update first.\n";
+			return 1;
+		}
+	}
+
+	HDC screenDC = GetDC(NULL);
+	HDC memDC = CreateCompatibleDC(screenDC);
+	HBITMAP memBmp = CreateBackBuffer(screenDC, GOLDEN_W, GOLDEN_H);
+	HBITMAP oldBmp = (HBITMAP)SelectObject(memDC, memBmp);
+	const RECT rect = { 0, 0, GOLDEN_W, GOLDEN_H };
+
+	std::stringstream out;
+	out << "# Golden frame hashes: mode frame1 frame30 frame90 at " << GOLDEN_W << "x" << GOLDEN_H
+	    << ", seed 1, 33 ms per frame. Regenerate with --golden <file> --update.\n";
+	int fails = 0;
+	int checked = 0;
+
+	for (int mode = 0; mode < g_numScreensavers; ++mode) {
+		if (GoldenSkips(mode)) continue;
+		const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
+		if (!def) continue;
+
+		SetTestClock(true, GOLDEN_CLOCK_START);
+		SeedRand(1);
+		ScreenData* data = new ScreenData();
+		data->isPrimary = true;
+		data->hFont = CreateFontA(g_TextSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+		data->startTime = NowMs();
+
+		RenderContext ctx;
+		ctx.hdc = memDC;
+		ctx.data = data;
+		ctx.width = GOLDEN_W;
+		ctx.height = GOLDEN_H;
+		ctx.rect = rect;
+		if (data->hFont) {
+			TEXTMETRIC tm;
+			HGDIOBJ oldF = SelectObject(memDC, data->hFont);
+			if (GetTextMetrics(memDC, &tm) && tm.tmAveCharWidth > 0 && tm.tmHeight > 0) {
+				ctx.charWidth = tm.tmAveCharWidth;
+				ctx.charHeight = tm.tmHeight;
+				ctx.termCols = GOLDEN_W / tm.tmAveCharWidth;
+				ctx.termRows = GOLDEN_H / tm.tmHeight;
+			}
+			SelectObject(memDC, oldF);
+		}
+		ctx.deltaTime = 0.033f;
+
+		FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+		std::string hashes;
+		const int lastFrame = GOLDEN_FRAMES[std::size(GOLDEN_FRAMES) - 1];
+		for (int f = 1; f <= lastFrame; ++f) {
+			SetTestClock(true, GOLDEN_CLOCK_START + static_cast<uint64_t>(f) * 33);
+			ctx.frameIndex = f - 1;
+			ctx.totalTime = (f - 1) * 0.033;
+			if (!def->skipsClear) FillRect(memDC, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+			data->BeginFrameDamage();
+			ScreensaverRegistry::Execute(mode, ctx);
+			data->fullRedraw = false;
+
+			if (std::find(std::begin(GOLDEN_FRAMES), std::end(GOLDEN_FRAMES), f) == std::end(GOLDEN_FRAMES)) continue;
+			int w = 0, h = 0;
+			const uint32_t* px = GetBackBufferPixels(memDC, w, h);
+			char buf[24];
+			sprintf_s(buf, "%016llx", static_cast<unsigned long long>(HashPixels(px, static_cast<size_t>(w) * h)));
+			const size_t slot = (hashes.size() + 1) / 17;
+			hashes += (hashes.empty() ? "" : " ") + std::string(buf);
+
+			if (!update) {
+				const std::string& want = expected[std::to_string(mode)];
+				if (want.size() < (slot + 1) * 17 - 1 || want.compare(slot * 17, 16, buf) != 0) {
+					CreateDirectoryA("golden_diff", NULL);
+					WriteBmp("golden_diff/" + std::to_string(mode) + "_" + std::to_string(f) + ".bmp", px, w, h);
+				}
+			}
+		}
+		if (data->hFont) DeleteObject(data->hFont);
+		delete data;
+
+		++checked;
+		out << mode << " " << hashes << "\n";
+		if (!update) {
+			const bool ok = expected[std::to_string(mode)] == hashes;
+			if (!ok) ++fails;
+			std::cout << (ok ? "  ok    " : "  FAIL  ") << mode << "  ";
+			std::wcout << g_modeNames[mode] << L"\n";
+		}
+	}
+	SetTestClock(false);
+
+	SelectObject(memDC, oldBmp);
+	DeleteBackBuffer(memBmp);
+	DeleteDC(memDC);
+	ReleaseDC(NULL, screenDC);
+
+	if (update) {
+		std::ofstream f(file, std::ios::trunc);
+		f << out.str();
+		std::cout << "Wrote golden hashes for " << checked << " savers.\n";
+		return 0;
+	}
+	std::cout << checked - fails << " / " << checked << " savers match their golden frames"
+	          << (fails ? "; mismatching frames are in golden_diff\\" : "") << "\n";
+	return fails == 0 ? 0 : 1;
 }

@@ -3,6 +3,8 @@
 #include "ScreenData.h"
 #include "Settings.h"
 #include "../settings/GolSettings.h"
+#include "Random.h"
+#include "Clock.h"
 
 struct GolState {
     DWORD lastUpdate = 0;
@@ -29,12 +31,12 @@ void RenderGoL(HDC memDC, ScreenData* data, int width, int height, const RECT& r
 
         for (int y = 1; y <= data->rows; y++) {
             for (int x = 1; x <= data->cols; x++) {
-                data->grid[y * data->stride + x] = ((rand() % 100) > 70) ? 1 : 0;
+                data->grid[y * data->stride + x] = ((Rand() % 100) > 70) ? 1 : 0;
             }
         }
     }
 
-    DWORD now = (DWORD)GetTickCount64();
+    DWORD now = (DWORD)NowMs();
     if (now - state.lastUpdate >= (DWORD)g_GolSpeed) {
         unsigned char* grid = data->grid.data();
         unsigned char* next = data->nextGrid.data();
@@ -74,7 +76,7 @@ void RenderGoL(HDC memDC, ScreenData* data, int width, int height, const RECT& r
         if (!changed || aliveCount == 0) {
             for (int y = 1; y <= rows; y++) {
                 for (int x = 1; x <= cols; x++) {
-                    next[y * stride + x] = ((rand() % 100) > 70) ? 1 : 0;
+                    next[y * stride + x] = ((Rand() % 100) > 70) ? 1 : 0;
                 }
             }
         }

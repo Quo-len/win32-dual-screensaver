@@ -15,6 +15,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "Clock.h"
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "gdiplus.lib")
@@ -470,7 +471,7 @@ void RestartPreview(ConfigState& st) {
     st.preview->isPreview = true;
     st.preview->hFont = CreateFontW(st.S(10), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
-    st.preview->startTime = GetTickCount64();
+    st.preview->startTime = NowMs();
     st.previewMode = st.selected;
     st.pvLast.QuadPart = 0;
 }
@@ -519,7 +520,7 @@ void RenderPreviewFrame(ConfigState& st) {
     }
     SelectObject(st.pvDC, oldFont);
     ctx.deltaTime = dt;
-    ctx.totalTime = static_cast<double>(GetTickCount64() - st.preview->startTime) / 1000.0;
+    ctx.totalTime = static_cast<double>(NowMs() - st.preview->startTime) / 1000.0;
     ctx.frameIndex = st.preview->frameCounter++;
 
     ScreensaverRegistry::Execute(st.previewMode, ctx);

@@ -5,6 +5,7 @@
 #include "../settings/FireSettings.h"
 #include <algorithm>
 #include <string.h>
+#include "Random.h"
 
 struct FireState {
     int width = 0;
@@ -48,7 +49,7 @@ void RenderFire(HDC memDC, ScreenData* data, int width, int height, const RECT& 
     while (state.stepAccum >= 1.0f) {
         state.stepAccum -= 1.0f;
         for (int i = 0; i < sparks; i++) {
-            int r = rand() % state.width;
+            int r = Rand() % state.width;
             state.grid[r + state.width * (state.height - 1)] = sparkHeat;
         }
 

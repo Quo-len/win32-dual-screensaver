@@ -6,6 +6,8 @@
 #include "../utils/Perlin.h"
 #include "PixelCanvas.h"
 #include <math.h>
+#include "Random.h"
+#include "Clock.h"
 
 struct FlowParticle {
     float x, y;
@@ -25,7 +27,7 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
 
     auto& state = data->GetCustomState<PerlinState>(12);
     if (!state.initialized) {
-        initPerlin((unsigned int)GetTickCount64(), state.perm);
+        initPerlin((unsigned int)NowMs(), state.perm);
         state.initialized = true;
     }
 
@@ -39,11 +41,11 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
 
         state.flowParticles.resize(numParticles);
         for (auto& p : state.flowParticles) {
-            p.x = (float)(rand() % width);
-            p.y = (float)(rand() % height);
+            p.x = (float)(Rand() % width);
+            p.y = (float)(Rand() % height);
             p.prev_x = p.x;
             p.prev_y = p.y;
-            p.life = rand() % 200 + 50;
+            p.life = Rand() % 200 + 50;
         }
     }
 
@@ -87,11 +89,11 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
         p.life -= steps;
 
         if (p.x < 0 || p.x >= width || p.y < 0 || p.y >= height || p.life <= 0) {
-            p.x = (float)(rand() % width);
-            p.y = (float)(rand() % height);
+            p.x = (float)(Rand() % width);
+            p.y = (float)(Rand() % height);
             p.prev_x = p.x;
             p.prev_y = p.y;
-            p.life = rand() % 200 + 50;
+            p.life = Rand() % 200 + 50;
         }
         else {
             p.prev_x = p.x;

@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include "Random.h"
+#include "Clock.h"
 
 // ============================================================================
 // VIRTUAL ARCADE RESOLUTION & COLOR PALETTE
@@ -354,14 +356,14 @@ static void ServeBall(PongState& s, int scoringPlayer) {
     s.ballSpeed = baseSpd;
 
     // Serve towards player who conceded the point
-    float angle = ((rand() % 40) - 20) * (3.14159f / 180.0f);
+    float angle = ((Rand() % 40) - 20) * (3.14159f / 180.0f);
     float dirX = (scoringPlayer == 1) ? 1.0f : -1.0f;
     s.ballDX = dirX * cosf(angle) * baseSpd;
     s.ballDY = sinf(angle) * baseSpd;
     s.lastHitter = (scoringPlayer == 1) ? 1 : 2;
     s.currentRally = 0;
-    s.padLeftError = (float)((rand() % 13) - 6);
-    s.padRightError = (float)((rand() % 13) - 6);
+    s.padLeftError = (float)((Rand() % 13) - 6);
+    s.padRightError = (float)((Rand() % 13) - 6);
     s.padLeftLag = 0;
     s.padRightLag = 0;
     s.trail.clear();
@@ -511,12 +513,12 @@ static void UpdatePongGame(PongState& s) {
             // Opponent AI uncertainty scales with rally speed and cut angle
             float errRange = 7.0f + (std::min)(18.0f, s.currentRally * 1.5f);
             if (fabsf(hitRel) > 0.65f) errRange += 4.0f; // steep angle cut shot
-            float errSign = (rand() % 2 == 0) ? 1.0f : -1.0f;
-            float errFrac = (float)(rand() % 100) / 100.0f;
+            float errSign = (Rand() % 2 == 0) ? 1.0f : -1.0f;
+            float errFrac = (float)(Rand() % 100) / 100.0f;
             s.padRightError = errSign * errFrac * errRange;
 
             // Human reaction delay occasionally introduced on higher rallies
-            s.padRightLag = (s.currentRally >= 4 && (rand() % 3 == 0)) ? (3 + rand() % 6) : (rand() % 3);
+            s.padRightLag = (s.currentRally >= 4 && (Rand() % 3 == 0)) ? (3 + Rand() % 6) : (Rand() % 3);
 
             // Particle Starburst
             for (int p = 0; p < 8; ++p) {
@@ -545,11 +547,11 @@ static void UpdatePongGame(PongState& s) {
 
             float errRange = 7.0f + (std::min)(18.0f, s.currentRally * 1.5f);
             if (fabsf(hitRel) > 0.65f) errRange += 4.0f;
-            float errSign = (rand() % 2 == 0) ? 1.0f : -1.0f;
-            float errFrac = (float)(rand() % 100) / 100.0f;
+            float errSign = (Rand() % 2 == 0) ? 1.0f : -1.0f;
+            float errFrac = (float)(Rand() % 100) / 100.0f;
             s.padLeftError = errSign * errFrac * errRange;
 
-            s.padLeftLag = (s.currentRally >= 4 && (rand() % 3 == 0)) ? (3 + rand() % 6) : (rand() % 3);
+            s.padLeftLag = (s.currentRally >= 4 && (Rand() % 3 == 0)) ? (3 + Rand() % 6) : (Rand() % 3);
 
             // Particle Starburst
             for (int p = 0; p < 8; ++p) {
@@ -716,11 +718,11 @@ void RenderPong(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);
         ResetPongMatch(s);
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

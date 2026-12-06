@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdint>
 #include <random>
+#include "Clock.h"
+#include "Random.h"
 
 namespace {
 
@@ -190,18 +192,7 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
     auto& state = data->GetCustomState<CliffordState>(20);
 
     if (!state.initialized) {
-        std::random_device rd;
-        const uint64_t tick = GetTickCount64();
-        const uintptr_t ptr = reinterpret_cast<uintptr_t>(data);
-        std::seed_seq seed{
-            rd(),
-            rd(),
-            static_cast<uint32_t>(tick & 0xFFFFFFFFu),
-            static_cast<uint32_t>(tick >> 32),
-            static_cast<uint32_t>(ptr & 0xFFFFFFFFu),
-            static_cast<uint32_t>((ptr >> 32) & 0xFFFFFFFFu)
-        };
-        state.rng.seed(seed);
+        state.rng.seed(RandSeed());
 
         float minX = -2.0f, maxX = 2.0f, minY = -2.0f, maxY = 2.0f;
         state.from = PickRandomAttractor(state.rng, minX, maxX, minY, maxY);
@@ -220,17 +211,17 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
             state.x[k] = 0.1f + 0.07f * k;
             state.y[k] = 0.1f - 0.05f * k;
         }
-        state.lastTick = tick;
+        state.lastTick = NowMs();
         state.initialized = true;
     }
 
     const uint8_t fadeSpeed = 4;
     if (state.trail.Resize(width, height, fadeSpeed)) {
-        state.lastTick = GetTickCount64();
+        state.lastTick = NowMs();
     }
     uint32_t* px = state.trail.Pixels();
 
-    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = NowMs();
     const float dtSec = std::clamp(static_cast<float>(now - state.lastTick) / 1000.0f, 0.0f, 0.2f);
     state.lastTick = now;
 

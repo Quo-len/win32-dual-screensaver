@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include "Random.h"
+#include "Clock.h"
 
 // ============================================================================
 // VIRTUAL ARCADE RESOLUTION & COLOR PALETTE
@@ -320,11 +322,11 @@ static void StepSortingSimulation(SortState& state) {
         state.sortArray.clear();
         for (int i = 1; i <= numItems; i++) state.sortArray.push_back(i);
         for (int i = numItems - 1; i > 0; i--) {
-            int j = rand() % (i + 1);
+            int j = Rand() % (i + 1);
             std::swap(state.sortArray[i], state.sortArray[j]);
         }
         state.sortState = 1;
-        state.sortAlgo = rand() % 9;
+        state.sortAlgo = Rand() % 9;
         state.sortI = 0; state.sortJ = 0; state.sortMin = 0; state.sortFlag = false;
         state.sortRed1 = -1; state.sortRed2 = -1;
         state.sortSubState = 0; state.sortStack.clear(); state.sortOutput.clear();
@@ -668,9 +670,9 @@ static void RenderArcadeFrame(SortState& s) {
             PutPixel(s, midX, yTop - 6, COL_WHITE);
 
             // Spurt comparison spark
-            if (s.sparkles.size() < 16 && (rand() % 4 == 0)) {
-                float vx = ((rand() % 100) - 50) * 0.02f;
-                float vy = -1.2f - ((rand() % 100) * 0.01f);
+            if (s.sparkles.size() < 16 && (Rand() % 4 == 0)) {
+                float vx = ((Rand() % 100) - 50) * 0.02f;
+                float vy = -1.2f - ((Rand() % 100) * 0.01f);
                 s.sparkles.push_back({ (float)midX, (float)(yTop - 3), vx, vy, 0, 10, COL_CRIMSON_GLOW });
             }
         }
@@ -733,11 +735,11 @@ void RenderRandomSort(HDC memDC, ScreenData* data, int width, int height, const 
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);
         s.sortState = 0;
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

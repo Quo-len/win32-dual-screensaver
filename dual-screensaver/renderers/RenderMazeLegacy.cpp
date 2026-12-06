@@ -4,6 +4,8 @@
 #include "Settings.h"
 #include "../settings/MazeSettings.h"
 #include <vector>
+#include "Random.h"
+#include "Clock.h"
 
 namespace MazeLegacy {
 
@@ -59,18 +61,18 @@ void RenderMazeLegacy(HDC memDC, ScreenData* data, int width, int height, const 
         state.stack.clear();
         state.solveStack.clear();
 
-        state.start = rand() % (mCols * mRows);
-        state.end = rand() % (mCols * mRows);
+        state.start = Rand() % (mCols * mRows);
+        state.end = Rand() % (mCols * mRows);
         while (state.end == state.start)
-            state.end = rand() % (mCols * mRows);
+            state.end = Rand() % (mCols * mRows);
 
         state.stack.push_back(state.start);
         state.grid[state.start].visited = true;
-        state.lastUpdate = (DWORD)GetTickCount64();
+        state.lastUpdate = (DWORD)NowMs();
         state.waitTimer = 0;
     }
 
-    DWORD now = (DWORD)GetTickCount64();
+    DWORD now = (DWORD)NowMs();
     int stepsPerFrame = max(1, (int)(state.state == 1 ? g_MazeBuildSpeed : g_MazeSolveSpeed));
 
     // 2. Original Maze Generation Logic (Unchanged)
@@ -90,7 +92,7 @@ void RenderMazeLegacy(HDC memDC, ScreenData* data, int width, int height, const 
                 if (cx > 0 && !state.grid[current - 1].visited) { neighbors.push_back(current - 1); dirs.push_back(3); }
 
                 if (!neighbors.empty()) {
-                    int r = rand() % (int)neighbors.size();
+                    int r = Rand() % (int)neighbors.size();
                     int next = neighbors[r];
                     int dir = dirs[r];
 

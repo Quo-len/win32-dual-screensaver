@@ -4,6 +4,7 @@
 #include "../settings/DvdSettings.h"
 #include <string.h>
 #include <cmath> // Added for fabsf, cosf, sinf
+#include "Random.h"
 
 struct DvdState {
     float x = 0.0f;
@@ -35,13 +36,13 @@ void RenderDVD(HDC memDC, ScreenData* data, int width, int height, const RECT& r
     int visualHeight = tm.tmAscent - tm.tmInternalLeading;
 
     if (state.x == 0 && state.y == 0) {
-        state.x = (float)(rand() % max(1, width - tw));
-        state.y = (float)(rand() % max(1, height - visualHeight));
+        state.x = (float)(Rand() % max(1, width - tw));
+        state.y = (float)(Rand() % max(1, height - visualHeight));
         
         // Ensure angle is not perfectly horizontal or vertical 
         int angleDegree = 0;
         do {
-            angleDegree = rand() % 360;
+            angleDegree = Rand() % 360;
         } while (angleDegree % 90 == 0);
 
         float angle = (float)angleDegree * 3.14159f / 180.0f;

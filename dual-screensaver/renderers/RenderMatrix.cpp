@@ -7,6 +7,7 @@
 #include "GlyphAtlas.h"
 #include <algorithm>
 #include <vector>
+#include "Random.h"
 
 constexpr int MATRIX_GLYPH_COUNT = 96;
 constexpr wchar_t MATRIX_GLYPH_BASE = 0x30A0;
@@ -39,7 +40,7 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
         state.drops.assign(m_cols, 0);
         state.glyphs.assign(m_cols * m_rows, 0);
         state.intensity.assign(m_cols * m_rows, 0);
-        for (int i = 0; i < m_cols; ++i) state.drops[i] = rand() % m_rows;
+        for (int i = 0; i < m_cols; ++i) state.drops[i] = Rand() % m_rows;
     }
 
     state.dropAccum += std::clamp(g_MatrixSpeed, 0.25f, 3.0f);
@@ -49,7 +50,7 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
             for (int y = 0; y < m_rows; y++) {
                 int idx = y * m_cols + x;
                 if (state.intensity[idx] > 0) {
-                    int v = state.intensity[idx] - (rand() % 25 + 5);
+                    int v = state.intensity[idx] - (Rand() % 25 + 5);
                     state.intensity[idx] = v < 0 ? 0 : v;
                 }
             }
@@ -57,12 +58,12 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
             int headY = state.drops[x];
             if (headY >= 0 && headY < m_rows) {
                 int idx = headY * m_cols + x;
-                state.glyphs[idx] = static_cast<unsigned char>(rand() % MATRIX_GLYPH_COUNT);
+                state.glyphs[idx] = static_cast<unsigned char>(Rand() % MATRIX_GLYPH_COUNT);
                 state.intensity[idx] = 255;
             }
 
             state.drops[x]++;
-            if (state.drops[x] >= m_rows || (rand() % 100 > 95)) {
+            if (state.drops[x] >= m_rows || (Rand() % 100 > 95)) {
                 state.drops[x] = 0;
             }
         }

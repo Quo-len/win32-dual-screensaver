@@ -18,6 +18,8 @@
 #include "PixelCanvas.h"
 #include <math.h>
 #include <stdlib.h>
+#include "Random.h"
+#include "Clock.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -151,12 +153,12 @@ static const int kNBases = (int)(sizeof(kBases) / sizeof(kBases[0]));
 void InitHarmo(HarmonographState& state)
 {
     for (int i = 0; i < 3; i++) {
-        double base  = kBases[rand() % kNBases];
+        double base  = kBases[Rand() % kNBases];
         // Tiny irrational nudge: figure slowly precesses instead of closing
-        double drift = ((rand() % 401) - 200) * 0.000035;
+        double drift = ((Rand() % 401) - 200) * 0.000035;
         state.harmoP[i].freq  = base + drift;
-        state.harmoP[i].amp   = 0.40 + (rand() % 20) * 0.01;   // 0.40..0.59
-        state.harmoP[i].phase = (rand() % 6284) * 0.001;
+        state.harmoP[i].amp   = 0.40 + (Rand() % 20) * 0.01;   // 0.40..0.59
+        state.harmoP[i].phase = (Rand() % 6284) * 0.001;
         state.harmoP[i].damp  = 0.0;
     }
     state.harmoT           = 0.0;
@@ -174,7 +176,7 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
 
     // Very slow fade (1 unit per frame) — persistence ~5 s, long luminous trails
     if (state.trail.Resize(width, height, 1)) {
-        state.harmoLastTick  = GetTickCount();
+        state.harmoLastTick  = NowMs32();
         state.harmoGlobalT   = 0.0;
         state.harmoColorT    = 0.0;
         InitHarmo(state);
@@ -184,7 +186,7 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
     // -------------------------------------------------------------------
     // Delta time
     // -------------------------------------------------------------------
-    DWORD  now  = GetTickCount();
+    DWORD  now  = NowMs32();
     double dtMs = (double)(int)(now - state.harmoLastTick);
     state.harmoLastTick = now;
     if (dtMs < 0.0)   dtMs = 0.0;

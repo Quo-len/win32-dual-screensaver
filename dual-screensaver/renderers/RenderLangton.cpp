@@ -4,7 +4,8 @@
 #include "Settings.h"
 #include "../settings/AntSettings.h"
 #include <vector>
-#include <cstdlib> // For rand()
+#include <cstdlib> // For Rand()
+#include "Random.h"
 
 struct AntState {
     int x, y;
@@ -38,14 +39,14 @@ void RenderLangton(HDC memDC, ScreenData* data, int width, int height, const REC
 
         for (int i = 0; i < g_AntCount; i++) {
             // Random placement anywhere on the screen
-            int rx = rand() % cols;
-            int ry = rand() % rows;
-            int rdir = rand() % 4;
+            int rx = Rand() % cols;
+            int ry = Rand() % rows;
+            int rdir = Rand() % 4;
 
             // Generate a random bright color for this specific ant
-            unsigned char r = (rand() % 156) + 100;
-            unsigned char g = (rand() % 156) + 100;
-            unsigned char b = (rand() % 156) + 100;
+            unsigned char r = (Rand() % 156) + 100;
+            unsigned char g = (Rand() % 156) + 100;
+            unsigned char b = (Rand() % 156) + 100;
             unsigned int antColor = 0xFF000000 | (r << 16) | (g << 8) | b;
 
             state.ants.push_back({ rx, ry, rdir, antColor });

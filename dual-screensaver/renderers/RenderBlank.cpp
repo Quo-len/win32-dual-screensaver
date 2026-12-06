@@ -7,6 +7,8 @@
 #include <string.h>
 #include <string>
 #include <vector>
+#include "Random.h"
+#include "Clock.h"
 
 namespace {
 
@@ -92,7 +94,7 @@ static int PickScene(int current) {
         if (SceneEnabled(i) && i != current) pool.push_back(i);
     }
     if (pool.empty()) return SceneEnabled(current) ? current : 0;
-    return pool[rand() % pool.size()];
+    return pool[Rand() % pool.size()];
 }
 
 struct BlankState {
@@ -124,7 +126,7 @@ static std::string BuildSceneText(const BlankScene& scene, int frame, const char
 void RenderBlank(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
     auto& s = data->GetCustomState<BlankState>(4);
 
-    const ULONGLONG elapsedSec = (GetTickCount64() - data->startTime) / 1000;
+    const ULONGLONG elapsedSec = (NowMs() - data->startTime) / 1000;
     const bool full = data->fullRedraw || !s.drawn;
     if (!full && elapsedSec == s.shownSecond) {
         data->MarkClean();

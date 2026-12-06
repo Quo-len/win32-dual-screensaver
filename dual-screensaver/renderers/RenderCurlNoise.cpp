@@ -6,6 +6,8 @@
 #include "../utils/Perlin.h"
 #include "PixelCanvas.h"
 #include <math.h>
+#include "Random.h"
+#include "Clock.h"
 
 struct FlowParticle {
     float x, y;
@@ -51,15 +53,15 @@ void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const R
 
         state.flowParticles.resize(numParticles);
         for (auto& p : state.flowParticles) {
-            p.x = (float)(rand() % width);
-            p.y = (float)(rand() % height);
+            p.x = (float)(Rand() % width);
+            p.y = (float)(Rand() % height);
             p.prev_x = p.x;
             p.prev_y = p.y;
-            p.life = rand() % 300 + 50;
+            p.life = Rand() % 300 + 50;
         }
 
         // Initialize perlin permutations
-        initPerlin(GetTickCount(), state.perm);
+        initPerlin(NowMs32(), state.perm);
         state.initialized = true;
     }
 
@@ -107,11 +109,11 @@ void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const R
         
         // Out of bounds or dead
         if (p.x < 0 || p.x >= width || p.y < 0 || p.y >= height || p.life <= 0) {
-            p.x = (float)(rand() % width);
-            p.y = (float)(rand() % height);
+            p.x = (float)(Rand() % width);
+            p.y = (float)(Rand() % height);
             p.prev_x = p.x;
             p.prev_y = p.y;
-            p.life = rand() % 300 + 50;
+            p.life = Rand() % 300 + 50;
         }
 
         int ix = (int)p.x;

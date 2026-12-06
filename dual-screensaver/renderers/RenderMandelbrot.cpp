@@ -3,6 +3,7 @@
 #include "ScreenData.h"
 #include "GlyphAtlas.h"
 #include <math.h>
+#include "Clock.h"
 
 // ---------------------------------------------------------------------------
 // Eight curated deep-zoom targets.  minScale is where we stop and cycle to
@@ -106,12 +107,12 @@ void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const 
         state.mandCY        = TARGETS[0].cy;
         state.mandScale     = 3.5;
         state.mandTargetIdx = 0;
-        state.mandLastTick  = GetTickCount();
+        state.mandLastTick  = NowMs32();
         state.mandPalOff    = 0.0;
     }
 
     // --- Frame-rate-independent timing ---
-    DWORD  now   = GetTickCount();
+    DWORD  now   = NowMs32();
     double dtMs  = (double)(int)(now - state.mandLastTick);
     state.mandLastTick = now;
     if (dtMs < 0.0)   dtMs = 0.0;

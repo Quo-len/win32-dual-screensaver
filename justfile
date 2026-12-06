@@ -30,6 +30,15 @@ bench res="": build
     Start-Process -FilePath "{{bin}}" -ArgumentList ("--benchmark " + "{{res}}").Trim() -Wait -NoNewWindow
     @Get-Content benchmark_report.txt
 
+# Compare every saver's frames (fixed seed and clock) with tests/golden/windows.txt
+golden: build
+    @Write-Host "`n==> Checking golden frames..." -ForegroundColor Yellow
+    $p = Start-Process -FilePath "{{bin}}" -ArgumentList "--golden tests/golden/windows.txt" -Wait -NoNewWindow -PassThru; if ($p.ExitCode -ne 0) { Write-Host "Golden frames differ; see golden_diff/" -ForegroundColor Red; exit 1 } else { Write-Host "Golden frames match" -ForegroundColor Green }
+
+# Regenerate tests/golden/windows.txt after an intended visual change
+golden-update: build
+    Start-Process -FilePath "{{bin}}" -ArgumentList "--golden tests/golden/windows.txt --update" -Wait -NoNewWindow
+
 # Run 4K benchmark (3840x2160)
 bench-4k: (bench "4k")
 

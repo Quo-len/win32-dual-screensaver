@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include "Random.h"
+#include "Clock.h"
 
 // ============================================================================
 // VIRTUAL ARCADE RESOLUTION & COLOR PALETTE
@@ -353,7 +355,7 @@ static void ResetCharacters(PacmanState& s, bool fullReset) {
     // Pac-Man starts directly below the ghost house, centered on the tile grid
     s.pacX = (float)(cx * TILE_SIZE);
     s.pacY = (float)((17 + 3) * TILE_SIZE);
-    s.pacDir = (std::rand() % 2 == 0) ? DIR_LEFT : DIR_RIGHT;
+    s.pacDir = (Rand() % 2 == 0) ? DIR_LEFT : DIR_RIGHT;
     s.pacNextDir = s.pacDir;
     s.mouthAnim = 0;
     s.mouthTimer = 0;
@@ -365,7 +367,7 @@ static void ResetCharacters(PacmanState& s, bool fullReset) {
     // Blinky (Red) - starts outside gate
     s.ghosts[0].x = (float)(cx * TILE_SIZE);
     s.ghosts[0].y = (float)((11 + 3) * TILE_SIZE);
-    s.ghosts[0].dir = (std::rand() % 2 == 0) ? DIR_LEFT : DIR_RIGHT;
+    s.ghosts[0].dir = (Rand() % 2 == 0) ? DIR_LEFT : DIR_RIGHT;
     s.ghosts[0].mode = s.scatterPhase ? GHOST_SCATTER : GHOST_CHASE;
     s.ghosts[0].color = PAC_COL_RED;
     s.ghosts[0].homeTileX = s.cols - 2 - offsetX;
@@ -429,7 +431,7 @@ static void ResetCharacters(PacmanState& s, bool fullReset) {
 }
 
 static void ResetPacmanGame(PacmanState& s) {
-    srand((unsigned int)GetTickCount64());
+    SeedRand((unsigned int)NowMs());
     if (s.score > s.highScore) s.highScore = s.score;
     s.score = 0;
     s.lives = 3;
@@ -528,7 +530,7 @@ static void UpdatePacmanAI(PacmanState& s) {
         if (!IsPassable(s, nextTX, nextTY, false, false)) continue;
 
         // Dynamic random noise (low weight to maintain path stability)
-        float score = ((std::rand() % 1000) / 1000.0f) * 4.0f;
+        float score = ((Rand() % 1000) / 1000.0f) * 4.0f;
 
         // 1. Ghost Threat Evaluation
         for (int g = 0; g < 4; ++g) {
@@ -646,7 +648,7 @@ static void UpdateGhostAI(PacmanState& s, int idx) {
             gh.y -= 0.8f;
         } else {
             gh.inHouse = false;
-            gh.dir = (std::rand() % 2 == 0) ? DIR_LEFT : DIR_RIGHT;
+            gh.dir = (Rand() % 2 == 0) ? DIR_LEFT : DIR_RIGHT;
             gh.x = gateX;
             gh.y = gateY;
             gh.lastTileX = -1;
@@ -692,8 +694,8 @@ static void UpdateGhostAI(PacmanState& s, int idx) {
         int pacTY = (int)std::round(s.pacY / (float)TILE_SIZE);
 
         if (gh.mode == GHOST_FRIGHTENED) {
-            targetX = std::rand() % s.cols;
-            targetY = std::rand() % s.rows;
+            targetX = Rand() % s.cols;
+            targetY = Rand() % s.rows;
         } else if (gh.mode == GHOST_SCATTER) {
             targetX = gh.homeTileX;
             targetY = gh.homeTileY;
@@ -740,7 +742,7 @@ static void UpdateGhostAI(PacmanState& s, int idx) {
 
             if (!IsPassable(s, nextTX, nextTY, true, false)) continue;
 
-            float dist = std::hypot((float)(nextTX - targetX), (float)(nextTY - targetY)) + (std::rand() % 100) * 0.001f;
+            float dist = std::hypot((float)(nextTX - targetX), (float)(nextTY - targetY)) + (Rand() % 100) * 0.001f;
             if (dist < minDist) {
                 minDist = dist;
                 bestDir = (Dir)d;
@@ -1334,7 +1336,7 @@ static void RenderPacmanBoard(PacmanState& s) {
     PacDrawText(s, s.virtualW / 2 - 15, 15, scoreBuf, PAC_COL_WHITE);
 
     // 3. Pellets and Power Pellets
-    bool flashEnergizer = ((GetTickCount64() / 200) % 2 == 0);
+    bool flashEnergizer = ((NowMs() / 200) % 2 == 0);
 
     for (int y = 0; y < s.rows; ++y) {
         for (int x = 0; x < s.cols; ++x) {
@@ -1448,12 +1450,12 @@ void RenderPacman(HDC memDC, ScreenData* data, int width, int height, const RECT
         s.cols = newCols;
         s.rows = newRows;
         s.fb.assign(vW * vH, PAC_COL_BLACK);
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         ResetPacmanGame(s);
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

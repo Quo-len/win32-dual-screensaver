@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include "Random.h"
+#include "Clock.h"
 
 namespace Asteroids {
 
@@ -390,12 +392,12 @@ static void SpawnAsteroid(AsteroidsState& s, float x, float y, AsteroidTier tier
     if (tier == AST_MEDIUM) { spd = 1.3f; rad = 10.0f; }
     else if (tier == AST_SMALL) { spd = 2.1f; rad = 5.5f; }
 
-    float moveAngle = (float)(rand() % 628) / 100.0f;
-    float spdVar = spd * (0.8f + (rand() % 40) * 0.01f);
+    float moveAngle = (float)(Rand() % 628) / 100.0f;
+    float spdVar = spd * (0.8f + (Rand() % 40) * 0.01f);
     float vx = std::cos(moveAngle) * spdVar;
     float vy = std::sin(moveAngle) * spdVar;
-    float rotSpd = ((rand() % 100) - 50) * 0.0008f;
-    int shp = rand() % 4;
+    float rotSpd = ((Rand() % 100) - 50) * 0.0008f;
+    int shp = Rand() % 4;
 
     s.asteroids.push_back({ x, y, vx, vy, 0.0f, rotSpd, tier, shp, rad, true });
 }
@@ -404,7 +406,7 @@ static void SetupWave(AsteroidsState& s, int waveNum) {
     s.asteroids.clear();
     s.bullets.clear();
     s.ufo.active = false;
-    s.ufoSpawnTimer = 350 + (rand() % 250);
+    s.ufoSpawnTimer = 350 + (Rand() % 250);
 
     // Number of large asteroids scales with wave: 4, 5, 6, max 8
     int rockCount = g_AsteroidsStartRocks + (waveNum - 1);
@@ -415,8 +417,8 @@ static void SetupWave(AsteroidsState& s, int waveNum) {
         float ax, ay;
         int attempts = 0;
         do {
-            ax = (float)(rand() % s.virtualW);
-            ay = (float)(rand() % s.virtualH);
+            ax = (float)(Rand() % s.virtualW);
+            ay = (float)(Rand() % s.virtualH);
             float dx = ToroidalDistX(s.shipX, ax, (float)s.virtualW);
             float dy = ToroidalDistY(s.shipY, ay, (float)s.virtualH);
             if (std::sqrt(dx * dx + dy * dy) > safeRadius) break;
@@ -583,9 +585,9 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
         // Update human aim wobble (simulates human hand/stick inaccuracy)
         s.aiWobbleTimer--;
         if (s.aiWobbleTimer <= 0) {
-            s.aiWobbleTimer = 14 + (rand() % 20);
+            s.aiWobbleTimer = 14 + (Rand() % 20);
             float skillMod = (2.2f - g_AsteroidsAiSkill);
-            s.aiAimWobble = ((rand() % 100) - 50) * 0.007f * skillMod; // ~±20° wobble
+            s.aiAimWobble = ((Rand() % 100) - 50) * 0.007f * skillMod; // ~±20° wobble
         }
 
         // Ballistic Intercept Aim Calculation with human aim imperfection
@@ -668,13 +670,13 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
         if (nearestHazardDist < 13.0f && nearbyHazardCount >= 2 && s.hyperspaceCooldown <= 0) {
             // Blinding hyperspace warp flash
             for (int k = 0; k < 16; ++k) {
-                float a = (float)(rand() % 628) / 100.0f;
-                float spd = 1.0f + (rand() % 150) * 0.01f;
+                float a = (float)(Rand() % 628) / 100.0f;
+                float spd = 1.0f + (Rand() % 150) * 0.01f;
                 s.sparks.push_back({ s.shipX, s.shipY, std::cos(a) * spd, std::sin(a) * spd, 0, 20, COL_CYAN_CORE });
             }
 
-            s.shipX = (float)(rand() % s.virtualW);
-            s.shipY = (float)(rand() % s.virtualH);
+            s.shipX = (float)(Rand() % s.virtualW);
+            s.shipY = (float)(Rand() % s.virtualH);
             s.shipVx = 0.0f; s.shipVy = 0.0f;
             s.invulnTimer = 0; // Authentic arcade: entering hyperspace has no shield
             s.hyperspaceCooldown = 320;
@@ -687,12 +689,12 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
         // Dodge thrust: evade away from immediate hazard (with realistic human hesitation)
         else if (nearestHazardDist < hazardThreshold) {
             // 25% human reaction lag: pilot hesitates before hitting thrust
-            if (rand() % 100 >= 25) {
+            if (Rand() % 100 >= 25) {
                 float escapeAngle = std::atan2(-hazardDy, -hazardDx) + PI * 0.5f;
 
                 // In multi-hazard pincer, player can panic-turn slightly off-angle
                 if (nearbyHazardCount >= 2) {
-                    escapeAngle += ((rand() % 100) - 50) * 0.008f;
+                    escapeAngle += ((Rand() % 100) - 50) * 0.008f;
                 }
 
                 float headingDiff = escapeAngle - s.shipAngle;
@@ -702,8 +704,8 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
                 if (std::abs(headingDiff) < 0.65f && currentSpeed < 3.2f) {
                     s.thrusting = true;
                     // 15% chance of human over-thrusting panic
-                    if (rand() % 100 < 15) {
-                        s.aiOverThrustTimer = 6 + (rand() % 6);
+                    if (Rand() % 100 < 15) {
+                        s.aiOverThrustTimer = 6 + (Rand() % 6);
                     }
                 }
             }
@@ -721,9 +723,9 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
             s.shipVy += std::sin(noseAngle) * thrustMag;
 
             // Thruster particle embers
-            if (rand() % 2 == 0) {
-                float tailAngle = s.shipAngle + PI * 0.5f + ((rand() % 40) - 20) * 0.01f;
-                float tailSpd = 1.5f + (rand() % 100) * 0.01f;
+            if (Rand() % 2 == 0) {
+                float tailAngle = s.shipAngle + PI * 0.5f + ((Rand() % 40) - 20) * 0.01f;
+                float tailSpd = 1.5f + (Rand() % 100) * 0.01f;
                 s.sparks.push_back({ s.shipX - std::cos(noseAngle) * 5.0f,
                                      s.shipY - std::sin(noseAngle) * 5.0f,
                                      std::cos(tailAngle) * tailSpd + s.shipVx * 0.2f,
@@ -746,9 +748,9 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
         s.ufoSpawnTimer--;
         if (s.ufoSpawnTimer <= 0) {
             s.ufo.active = true;
-            s.ufo.isSmall = (s.wave >= 2 && (rand() % 100 < 55));
-            s.ufo.y = (float)(40 + rand() % (s.virtualH - 80));
-            s.ufo.vx = (rand() % 2 == 0) ? 1.5f : -1.5f;
+            s.ufo.isSmall = (s.wave >= 2 && (Rand() % 100 < 55));
+            s.ufo.y = (float)(40 + Rand() % (s.virtualH - 80));
+            s.ufo.vx = (Rand() % 2 == 0) ? 1.5f : -1.5f;
             if (s.ufo.isSmall) s.ufo.vx *= 1.3f;
             s.ufo.x = (s.ufo.vx > 0) ? 0.0f : (float)(s.virtualW - 1);
             s.ufo.vy = 0.0f;
@@ -762,9 +764,9 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
         // UFO direction changes
         s.ufo.dirChangeTimer--;
         if (s.ufo.dirChangeTimer <= 0) {
-            s.ufo.dirChangeTimer = 50 + (rand() % 50);
+            s.ufo.dirChangeTimer = 50 + (Rand() % 50);
             float dirs[3] = { -0.8f, 0.0f, 0.8f };
-            s.ufo.vy = dirs[rand() % 3];
+            s.ufo.vy = dirs[Rand() % 3];
         }
 
         // UFO firing
@@ -776,10 +778,10 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
                 // Small UFO: accurate sniper shot targeting player ship!
                 float dx = ToroidalDistX(s.ufo.x, s.shipX, (float)s.virtualW);
                 float dy = ToroidalDistY(s.ufo.y, s.shipY, (float)s.virtualH);
-                shotAngle = std::atan2(dy, dx) + ((rand() % 20) - 10) * 0.015f;
+                shotAngle = std::atan2(dy, dx) + ((Rand() % 20) - 10) * 0.015f;
             } else {
                 // Large UFO: wild inaccurate shots
-                shotAngle = (float)(rand() % 628) / 100.0f;
+                shotAngle = (float)(Rand() % 628) / 100.0f;
             }
             float bSpd = 4.2f;
             s.bullets.push_back({ s.ufo.x, s.ufo.y, std::cos(shotAngle) * bSpd,
@@ -789,7 +791,7 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
         // Saucer exits screen boundary
         if ((s.ufo.vx > 0 && s.ufo.x > s.virtualW + 20) || (s.ufo.vx < 0 && s.ufo.x < -20)) {
             s.ufo.active = false;
-            s.ufoSpawnTimer = 700 + (rand() % 500);
+            s.ufoSpawnTimer = 700 + (Rand() % 500);
         }
     }
 
@@ -838,18 +840,18 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
 
                 // Authentic Vector Line Shatter Shrapnel
                 for (int k = 0; k < 6; ++k) {
-                    float sAngle = (float)(rand() % 628) / 100.0f;
-                    float sSpd = 0.8f + (rand() % 150) * 0.01f;
+                    float sAngle = (float)(Rand() % 628) / 100.0f;
+                    float sSpd = 0.8f + (Rand() % 150) * 0.01f;
                     s.shards.push_back({ a.x, a.y, a.vx * 0.4f + std::cos(sAngle) * sSpd,
                                          a.vy * 0.4f + std::sin(sAngle) * sSpd,
-                                         sAngle, ((rand() % 100) - 50) * 0.003f,
+                                         sAngle, ((Rand() % 100) - 50) * 0.003f,
                                          a.radius * 0.5f, 0, 25, COL_VECTOR_CORE });
                 }
 
                 // Vector Sparks
                 for (int k = 0; k < 12; ++k) {
-                    float sAngle = (float)(rand() % 628) / 100.0f;
-                    float sSpd = 1.2f + (rand() % 200) * 0.01f;
+                    float sAngle = (float)(Rand() % 628) / 100.0f;
+                    float sSpd = 1.2f + (Rand() % 200) * 0.01f;
                     s.sparks.push_back({ a.x, a.y, std::cos(sAngle) * sSpd, std::sin(sAngle) * sSpd, 0, 16, COL_GRAY_LIGHT });
                 }
 
@@ -882,14 +884,14 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
                 s.score += pts;
                 if (s.score > s.highScore) s.highScore = s.score;
                 s.floatingScores.push_back({ s.ufo.x, s.ufo.y, pts, 45, COL_GOLD });
-                s.ufoSpawnTimer = 800 + (rand() % 500);
+                s.ufoSpawnTimer = 800 + (Rand() % 500);
 
                 // UFO vector explosion
                 for (int k = 0; k < 8; ++k) {
-                    float sAngle = (float)(rand() % 628) / 100.0f;
-                    float sSpd = 1.0f + (rand() % 180) * 0.01f;
+                    float sAngle = (float)(Rand() % 628) / 100.0f;
+                    float sSpd = 1.0f + (Rand() % 180) * 0.01f;
                     s.shards.push_back({ s.ufo.x, s.ufo.y, std::cos(sAngle) * sSpd, std::sin(sAngle) * sSpd,
-                                         sAngle, ((rand() % 100) - 50) * 0.004f, 8.0f, 0, 30, COL_CRIMSON });
+                                         sAngle, ((Rand() % 100) - 50) * 0.004f, 8.0f, 0, 30, COL_CRIMSON });
                 }
             }
         }
@@ -943,17 +945,17 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
                 size_t j = (i + 1) % SHIP_VERTS.size();
                 float mx = (SHIP_VERTS[i].first + SHIP_VERTS[j].first) * 0.5f;
                 float my = (SHIP_VERTS[i].second + SHIP_VERTS[j].second) * 0.5f;
-                float sAngle = (float)(rand() % 628) / 100.0f;
-                float sSpd = 1.0f + (rand() % 160) * 0.01f;
+                float sAngle = (float)(Rand() % 628) / 100.0f;
+                float sSpd = 1.0f + (Rand() % 160) * 0.01f;
                 s.shards.push_back({ s.shipX + mx, s.shipY + my,
                                      s.shipVx * 0.3f + std::cos(sAngle) * sSpd,
                                      s.shipVy * 0.3f + std::sin(sAngle) * sSpd,
-                                     sAngle, ((rand() % 100) - 50) * 0.005f, 10.0f, 0, 45, COL_CYAN_CORE });
+                                     sAngle, ((Rand() % 100) - 50) * 0.005f, 10.0f, 0, 45, COL_CYAN_CORE });
             }
 
             for (int k = 0; k < 24; ++k) {
-                float a = (float)(rand() % 628) / 100.0f;
-                float spd = 1.5f + (rand() % 220) * 0.01f;
+                float a = (float)(Rand() % 628) / 100.0f;
+                float spd = 1.5f + (Rand() % 220) * 0.01f;
                 s.sparks.push_back({ s.shipX, s.shipY, std::cos(a) * spd, std::sin(a) * spd, 0, 24, COL_CYAN_CORE });
             }
 
@@ -979,10 +981,10 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
 
         // Celebratory vector particle bursts
         for (int k = 0; k < 36; ++k) {
-            float fx = (float)(rand() % s.virtualW);
-            float fy = (float)(rand() % s.virtualH);
-            float a = (float)(rand() % 628) / 100.0f;
-            float spd = 1.0f + (rand() % 180) * 0.01f;
+            float fx = (float)(Rand() % s.virtualW);
+            float fy = (float)(Rand() % s.virtualH);
+            float a = (float)(Rand() % 628) / 100.0f;
+            float spd = 1.0f + (Rand() % 180) * 0.01f;
             s.sparks.push_back({ fx, fy, std::cos(a) * spd, std::sin(a) * spd, 0, 30, COL_GREEN_LIME });
         }
     }
@@ -1143,19 +1145,19 @@ void RenderAsteroids(HDC memDC, ScreenData* data, int width, int height, const R
         // Initialize distant starfield
         s.stars.clear();
         for (int i = 0; i < 50; ++i) {
-            float sx = (float)(rand() % s.virtualW);
-            float sy = (float)(rand() % s.virtualH);
-            float spd = 0.05f + (rand() % 50) * 0.002f;
-            uint32_t col = (rand() % 3 == 0) ? COL_STAR_BRIGHT : COL_STAR_DIM;
+            float sx = (float)(Rand() % s.virtualW);
+            float sy = (float)(Rand() % s.virtualH);
+            float spd = 0.05f + (Rand() % 50) * 0.002f;
+            uint32_t col = (Rand() % 3 == 0) ? COL_STAR_BRIGHT : COL_STAR_DIM;
             s.stars.push_back({ sx, sy, spd, col });
         }
 
         s.state = 0;
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

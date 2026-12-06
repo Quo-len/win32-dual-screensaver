@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "Random.h"
 
 struct StarState {
     struct Star { float x, y, z; };
@@ -54,9 +55,9 @@ void RenderStars(HDC memDC, ScreenData* data, int width, int height, const RECT&
         const size_t prevSize = state.stars.size();
         state.stars.resize(targetCount);
         for (size_t i = prevSize; i < targetCount; ++i) {
-            state.stars[i].x = static_cast<float>((rand() % 4000) - 2000);
-            state.stars[i].y = static_cast<float>((rand() % 4000) - 2000);
-            state.stars[i].z = static_cast<float>((rand() % 2000) + 1);
+            state.stars[i].x = static_cast<float>((Rand() % 4000) - 2000);
+            state.stars[i].y = static_cast<float>((Rand() % 4000) - 2000);
+            state.stars[i].z = static_cast<float>((Rand() % 2000) + 1);
         }
     }
 
@@ -71,8 +72,8 @@ void RenderStars(HDC memDC, ScreenData* data, int width, int height, const RECT&
     for (auto& s : state.stars) {
         s.z -= speed;
         if (s.z <= 1.0f) {
-            s.x = static_cast<float>((rand() % 4000) - 2000);
-            s.y = static_cast<float>((rand() % 4000) - 2000);
+            s.x = static_cast<float>((Rand() % 4000) - 2000);
+            s.y = static_cast<float>((Rand() % 4000) - 2000);
             s.z = 2000.0f;
         }
 

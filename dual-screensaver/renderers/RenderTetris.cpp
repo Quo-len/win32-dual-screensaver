@@ -9,6 +9,8 @@
 #include <cstring>
 #include <random>
 #include "settings/TetrisSettings.h"
+#include "Clock.h"
+#include "Random.h"
 
 // ============================================================================
 // VIRTUAL ARCADE RESOLUTION & COLOR PALETTE
@@ -597,8 +599,7 @@ static void ResetTetrisGame(TetrisState& s) {
     s.tripleClears = 0;
     s.tetrisClears = 0;
 
-    std::random_device rd;
-    s.rng.seed(rd());
+    s.rng.seed(RandSeed());
     s.bag.clear();
 
     s.nextPieceType = DrawNextPiece(s);
@@ -1022,11 +1023,11 @@ void RenderTetris(HDC memDC, ScreenData* data, int width, int height, const RECT
         s.virtualH = vH;
         s.fb.assign(vW * vH, TET_COL_BLACK);
         ResetTetrisGame(s);
-        s.lastTick = GetTickCount64();
+        s.lastTick = NowMs();
         s.initialized = true;
     }
 
-    uint64_t now = GetTickCount64();
+    uint64_t now = NowMs();
     uint64_t elapsed = now - s.lastTick;
     if (elapsed > 200) elapsed = 200;
     s.lastTick = now;

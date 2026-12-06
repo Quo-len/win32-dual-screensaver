@@ -3,6 +3,8 @@
 #include "ScreenData.h"
 #include "Settings.h"
 #include "GlyphAtlas.h"
+#include "Random.h"
+#include "Clock.h"
 
 namespace {
 
@@ -75,22 +77,22 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         state.hexRows = targetRows;
         state.hexGrid.resize(static_cast<size_t>(targetCols) * targetRows);
         for (int i = 0; i < targetCols * targetRows; i++) {
-            state.hexGrid[i] = static_cast<uint8_t>(rand() % 11);
+            state.hexGrid[i] = static_cast<uint8_t>(Rand() % 11);
         }
-        state.activeRow = rand() % targetRows;
-        state.activeCol = rand() % targetCols;
+        state.activeRow = Rand() % targetRows;
+        state.activeCol = Rand() % targetCols;
         state.isRowActive = true;
-        state.lastHexUpdate = (DWORD)GetTickCount64();
+        state.lastHexUpdate = (DWORD)NowMs();
     }
 
-    DWORD now = (DWORD)GetTickCount64();
+    DWORD now = (DWORD)NowMs();
     if (now - state.lastHexUpdate > 800) {
         if (state.isRowActive) {
-            state.activeCol = rand() % state.hexCols;
+            state.activeCol = Rand() % state.hexCols;
             state.isRowActive = false;
         }
         else {
-            state.activeRow = rand() % state.hexRows;
+            state.activeRow = Rand() % state.hexRows;
             state.isRowActive = true;
         }
         state.lastHexUpdate = now;
@@ -158,8 +160,8 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
             const int idx = r * state.hexCols + c;
             const int cellX = startX + c * cellSizeX;
 
-            if (rand() % 1000 > 980) {
-                state.hexGrid[idx] = static_cast<uint8_t>(rand() % 12);
+            if (Rand() % 1000 > 980) {
+                state.hexGrid[idx] = static_cast<uint8_t>(Rand() % 12);
             }
 
             const char* code = GRID_CODES[state.hexGrid[idx]];
@@ -182,7 +184,7 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
                 state.atlas.DrawBlend(state.canvas, tX + cWidth, tY, g1, 0xFF5A5A);
             }
             else {
-                uint32_t textCol = (rand() % 1000 > 990) ? 0xC8FFFF : 0x006EBE;
+                uint32_t textCol = (Rand() % 1000 > 990) ? 0xC8FFFF : 0x006EBE;
                 state.atlas.Draw(state.canvas, tX, tY, g0, textCol);
                 state.atlas.Draw(state.canvas, tX + cWidth, tY, g1, textCol);
             }

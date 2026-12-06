@@ -15,6 +15,10 @@
 #include <combaseapi.h>
 #include <dxgi.h>
 #include <dxgi1_4.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
+#include "Random.h"
+#include "Clock.h"
 
 #pragma comment(lib, "psapi.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -116,8 +120,22 @@ static void         RenderFrames(const std::vector<HWND>& windows);
 int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow)
 {
 	hInst = hInstance;
-	srand((unsigned int)time(NULL));
+	SeedRand((unsigned int)time(NULL));
 	LoadSettings();
+
+	if (wcsstr(lpCmdLine, L"--golden"))
+	{
+		int argc = 0;
+		LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+		std::wstring file = L"golden.txt";
+		bool update = false;
+		for (int i = 1; i < argc; ++i) {
+			if (wcscmp(argv[i], L"--golden") == 0 && i + 1 < argc && argv[i + 1][0] != L'-') file = argv[++i];
+			else if (wcscmp(argv[i], L"--update") == 0) update = true;
+		}
+		LocalFree(argv);
+		return RunGolden(file, update);
+	}
 
 	if (wcsstr(lpCmdLine, L"/benchmark") || wcsstr(lpCmdLine, L"--benchmark") || wcsstr(lpCmdLine, L"/bench") || wcsstr(lpCmdLine, L"-bench"))
 	{
@@ -196,8 +214,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		if (pool.empty()) {
 			for (int i = 0; i < numScreensavers; ++i) pool.push_back(i);
 		}
-		g_ModePrimary = pool[rand() % pool.size()];
-		g_ModeSecondary = pool[rand() % pool.size()];
+		g_ModePrimary = pool[Rand() % pool.size()];
+		g_ModeSecondary = pool[Rand() % pool.size()];
 	}
 
 	LoadStringW(hInstance, IDS_APP_TITLE, szTitle, MAX_LOADSTRING);
@@ -499,7 +517,7 @@ static void RenderFrame(const FrameJob& job)
 		ctx.deltaTime = 0.033f;
 	}
 	data->lastFrameQpc = tStart.QuadPart;
-	ctx.totalTime = (double)(GetTickCount64() - data->startTime) / 1000.0;
+	ctx.totalTime = (double)(NowMs() - data->startTime) / 1000.0;
 	ctx.frameIndex = data->frameCounter;
 
 	data->BeginFrameDamage();
@@ -514,7 +532,7 @@ static void RenderFrame(const FrameJob& job)
 	else data->avgRenderTimeMs = data->avgRenderTimeMs * 0.9 + frameMs * 0.1;
 
 	data->frameCounter++;
-	DWORD now = GetTickCount();
+	DWORD now = NowMs32();
 	if (now - data->lastFpsUpdateTick >= 500) {
 		data->currentFps = (data->frameCounter * 1000.0) / (double)(now - data->lastFpsUpdateTick);
 		data->frameCounter = 0;
@@ -550,10 +568,10 @@ static void FinishFrame(const FrameJob& job)
 
 static void CALLBACK RenderFrameWork(PTP_CALLBACK_INSTANCE, PVOID context, PTP_WORK)
 {
-	// rand() keeps its state per thread; seed each pool thread so monitors don't share a sequence.
+	// Rand() keeps its state per thread; seed each pool thread so monitors don't share a sequence.
 	thread_local bool seeded = false;
 	if (!seeded) {
-		srand(static_cast<unsigned int>(time(NULL)) ^ (GetCurrentThreadId() * 2654435761u));
+		SeedRand(static_cast<unsigned int>(time(NULL)) ^ (GetCurrentThreadId() * 2654435761u));
 		seeded = true;
 	}
 	RenderFrame(*static_cast<const FrameJob*>(context));
@@ -661,7 +679,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 				}
 			}
 
-			data->startTime = GetTickCount64();
+			data->startTime = NowMs();
 			if (data->isPreview) {
 				SetTimer(hWnd, 1, 33, NULL);
 			}

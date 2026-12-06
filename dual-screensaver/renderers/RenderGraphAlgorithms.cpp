@@ -11,6 +11,7 @@
 #include <queue>
 #include <random>
 #include <vector>
+#include "Random.h"
 
 namespace {
 
@@ -105,7 +106,7 @@ struct GraphState {
     int virtualH = BASE_ARCADE_H;
     std::vector<uint32_t> fb;
 
-    std::mt19937 rng{ std::random_device{}() };
+    std::mt19937 rng{ RandSeed() };
     std::array<Algorithm, 6> order{ BFS, DFS, TwoWay, Dijkstra, AStar, Kruskal };
     size_t round = order.size();
     double began = 0.0;
