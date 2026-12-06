@@ -68,49 +68,6 @@ if(NOT WIN32)
     target_link_libraries(platform_services_test PRIVATE dualsaver_platform)
     add_test(NAME platform_services COMMAND platform_services_test
         ${SRC}/assets/bad_apple.bin ${SRC}/renderers/RenderASCIIQuarium.cpp)
-
-    # The app: SDL3 host plus every renderer. Uses an installed SDL3 when there is one,
-    # otherwise builds the pinned release from source.
-    option(DUALSAVER_SDL "Build the SDL3 app" ON)
-    if(DUALSAVER_SDL)
-        include(FetchContent)
-        find_package(SDL3 CONFIG QUIET)
-        if(NOT SDL3_FOUND)
-            set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-            set(SDL_STATIC ON CACHE BOOL "" FORCE)
-            set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
-            foreach(unused AUDIO CAMERA JOYSTICK HAPTIC HIDAPI SENSOR POWER DIALOG)
-                set(SDL_${unused} OFF CACHE BOOL "" FORCE)
-            endforeach()
-            FetchContent_Declare(SDL3
-                GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-                GIT_TAG release-3.4.22
-                GIT_SHALLOW TRUE)
-            FetchContent_MakeAvailable(SDL3)
-        endif()
-        FetchContent_Declare(stb
-            GIT_REPOSITORY https://github.com/nothings/stb.git
-            GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
-        FetchContent_MakeAvailable(stb)
-
-        add_executable(dualsaver
-            ${SRC}/platform/sdl/HostSdl.cpp
-            ${CORE_RENDERERS} ${CORE_SETTINGS}
-            ${SRC}/ScreensaverRegistry.cpp
-            ${SRC}/Settings.cpp
-            ${SRC}/utils/FontPosix.cpp
-            ${SRC}/utils/GlyphAtlas.cpp
-            ${SRC}/utils/Perlin.cpp
-            ${SRC}/utils/PixelCanvas.cpp
-        )
-        target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets ${stb_SOURCE_DIR})
-        target_link_libraries(dualsaver PRIVATE dualsaver_platform SDL3::SDL3)
-        target_compile_options(dualsaver PRIVATE $<$<CONFIG:Release>:-O2 -ffast-math>)
-
-        # Every mode renders a few frames in a hidden window, without a display.
-        add_test(NAME sdl_smoke COMMAND dualsaver --smoke)
-        set_tests_properties(sdl_smoke PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_RENDER_DRIVER=software")
-    endif()
 endif()
 
 if(WIN32)
@@ -149,18 +106,95 @@ if(WIN32)
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
 
+# The SDL3 app: `dualsaver` on Linux and macOS; on Windows `DualSaver-sdl`, built only on
+# request to compare with the Win32 host. Uses an installed SDL3, otherwise builds the pinned release.
+if(WIN32)
+    option(DUALSAVER_SDL "Build the SDL3 app" OFF)
+else()
+    option(DUALSAVER_SDL "Build the SDL3 app" ON)
+endif()
+if(DUALSAVER_SDL)
+    include(FetchContent)
+    find_package(SDL3 CONFIG QUIET)
+    if(NOT SDL3_FOUND)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+        set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+        foreach(unused AUDIO CAMERA JOYSTICK HAPTIC HIDAPI SENSOR POWER DIALOG)
+            set(SDL_${unused} OFF CACHE BOOL "" FORCE)
+        endforeach()
+        FetchContent_Declare(SDL3
+            GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+            GIT_TAG release-3.4.22
+            GIT_SHALLOW TRUE)
+        FetchContent_MakeAvailable(SDL3)
+    endif()
+
+    set(SDL_HOST_SOURCES
+        ${SRC}/platform/sdl/HostSdl.cpp
+        ${SRC}/platform/sdl/Harness.cpp
+        ${SRC}/platform/sdl/ConfigScreen.cpp)
+    if(WIN32)
+        # Same renderers and Win32 services (GDI fonts, registry, RCDATA) as DualScreenSaver,
+        # so its golden frames must match tests/golden/windows.txt.
+        add_executable(dualsaver ${SDL_HOST_SOURCES}
+            ${SRC}/ScreensaverRegistry.cpp
+            ${RENDERERS} ${SETTINGS} ${UTILS}
+            ${SRC}/Settings.cpp
+            ${SRC}/dual-screensaver.rc)
+        set_target_properties(dualsaver PROPERTIES OUTPUT_NAME DualSaver-sdl)
+        target_compile_definitions(dualsaver PRIVATE WIN32 _WINDOWS UNICODE _UNICODE $<$<CONFIG:Release>:NDEBUG>)
+        target_link_libraries(dualsaver PRIVATE SDL3::SDL3)
+        set(GOLDEN_FILE ${CMAKE_SOURCE_DIR}/tests/golden/windows.txt)
+    else()
+        FetchContent_Declare(stb
+            GIT_REPOSITORY https://github.com/nothings/stb.git
+            GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
+        FetchContent_MakeAvailable(stb)
+        add_executable(dualsaver ${SDL_HOST_SOURCES}
+            ${CORE_RENDERERS} ${CORE_SETTINGS}
+            ${SRC}/ScreensaverRegistry.cpp
+            ${SRC}/Settings.cpp
+            ${SRC}/utils/FontPosix.cpp
+            ${SRC}/utils/GlyphAtlas.cpp
+            ${SRC}/utils/Perlin.cpp
+            ${SRC}/utils/PixelCanvas.cpp)
+        target_include_directories(dualsaver PRIVATE ${stb_SOURCE_DIR})
+        target_link_libraries(dualsaver PRIVATE dualsaver_platform SDL3::SDL3)
+        target_compile_options(dualsaver PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>)
+        # Linux frames are compared with their own hashes (bundled font, gcc's libm);
+        # macOS only runs the smoke test.
+        if(NOT APPLE)
+            set(GOLDEN_FILE ${CMAKE_SOURCE_DIR}/tests/golden/linux.txt)
+        endif()
+    endif()
+    target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets ${SRC}/platform/sdl)
+
+    # Every mode renders a few frames in a hidden window, without a display.
+    add_test(NAME sdl_smoke COMMAND dualsaver --smoke)
+    set_tests_properties(sdl_smoke PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_RENDER_DRIVER=software")
+    if(GOLDEN_FILE)
+        add_test(NAME sdl_golden COMMAND dualsaver --golden ${GOLDEN_FILE} WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    endif()
+endif()
+
 if(MSVC)
     # Same code generation as the Visual Studio project: static runtime, /O2, fast floating
     # point, function-level linking, intrinsics, SDL checks, whole-program optimization.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    foreach(t dualsaver_portable rubik_solver_test settings_store_test DualScreenSaver)
+    foreach(t dualsaver_portable rubik_solver_test settings_store_test DualScreenSaver dualsaver)
         if(TARGET ${t})
             set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
             target_compile_options(${t} PRIVATE /permissive- /sdl /Zc:inline /GS /FS
                 $<$<CONFIG:Release>:/O2 /Oi /Gy /fp:fast /GL>)
         endif()
     endforeach()
-    target_link_options(DualScreenSaver PRIVATE $<$<CONFIG:Release>:/LTCG:incremental /OPT:REF /OPT:ICF>)
+    foreach(t DualScreenSaver dualsaver)
+        if(TARGET ${t})
+            target_link_options(${t} PRIVATE $<$<CONFIG:Release>:/LTCG:incremental /OPT:REF /OPT:ICF>)
+        endif()
+    endforeach()
 else()
     foreach(t dualsaver_portable dualsaver_platform rubik_solver_test settings_store_test platform_services_test)
         target_compile_options(${t} PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>)

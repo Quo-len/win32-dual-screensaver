@@ -216,7 +216,7 @@ static inline void SetTile(PacmanState& s, int tx, int ty, uint8_t val) {
     }
 }
 
-static inline bool IsPassable(const PacmanState& s, int tx, int ty, bool isGhost, bool isEaten) {
+static inline bool IsPassable(const PacmanState& s, int tx, int ty, bool isEaten) {
     if (ty < 3 || ty >= s.rows - 2) return false;
     if (tx < 0 || tx >= s.cols) return true; // Warp tunnel wrap
     uint8_t t = s.maze[ty * s.cols + tx];
@@ -527,7 +527,7 @@ static void UpdatePacmanAI(PacmanState& s) {
         int nextTX = (curTX + DIR_DX[d] + s.cols) % s.cols;
         int nextTY = curTY + DIR_DY[d];
 
-        if (!IsPassable(s, nextTX, nextTY, false, false)) continue;
+        if (!IsPassable(s, nextTX, nextTY, false)) continue;
 
         // Dynamic random noise (low weight to maintain path stability)
         float score = ((Rand() % 1000) / 1000.0f) * 4.0f;
@@ -599,7 +599,7 @@ static Dir GetEatenGhostDir(const PacmanState& s, int curTX, int curTY, Dir curD
 
         int nx = (curTX + DIR_DX[d] + s.cols) % s.cols;
         int ny = curTY + DIR_DY[d];
-        if (!IsPassable(s, nx, ny, true, true)) continue;
+        if (!IsPassable(s, nx, ny, true)) continue;
 
         int dist = s.eatenDistToGate[ny * s.cols + nx];
         if (dist < bestDist) {
@@ -613,7 +613,7 @@ static Dir GetEatenGhostDir(const PacmanState& s, int curTX, int curTY, Dir curD
         for (int d = 0; d < 4; ++d) {
             int nx = (curTX + DIR_DX[d] + s.cols) % s.cols;
             int ny = curTY + DIR_DY[d];
-            if (!IsPassable(s, nx, ny, true, true)) continue;
+            if (!IsPassable(s, nx, ny, true)) continue;
 
             int dist = s.eatenDistToGate[ny * s.cols + nx];
             if (dist < bestDist) {
@@ -740,7 +740,7 @@ static void UpdateGhostAI(PacmanState& s, int idx) {
             int nextTX = (curTX + DIR_DX[d] + s.cols) % s.cols;
             int nextTY = curTY + DIR_DY[d];
 
-            if (!IsPassable(s, nextTX, nextTY, true, false)) continue;
+            if (!IsPassable(s, nextTX, nextTY, false)) continue;
 
             float dist = std::hypot((float)(nextTX - targetX), (float)(nextTY - targetY)) + (Rand() % 100) * 0.001f;
             if (dist < minDist) {
@@ -754,7 +754,7 @@ static void UpdateGhostAI(PacmanState& s, int idx) {
             int revDir = (gh.dir + 2) % 4;
             int revTX = (curTX + DIR_DX[revDir] + s.cols) % s.cols;
             int revTY = curTY + DIR_DY[revDir];
-            if (IsPassable(s, revTX, revTY, true, false)) {
+            if (IsPassable(s, revTX, revTY, false)) {
                 bestDir = (Dir)revDir;
             }
         }
@@ -820,7 +820,7 @@ static void UpdatePacmanGame(PacmanState& s) {
         int nextTX = (curTX + DIR_DX[s.pacNextDir] + s.cols) % s.cols;
         int nextTY = curTY + DIR_DY[s.pacNextDir];
 
-        if (IsPassable(s, nextTX, nextTY, false, false)) {
+        if (IsPassable(s, nextTX, nextTY, false)) {
             if ((s.pacNextDir + 2) % 4 == s.pacDir) {
                 // Immediate 180 turn
                 s.pacDir = s.pacNextDir;
@@ -838,7 +838,7 @@ static void UpdatePacmanGame(PacmanState& s) {
     // Check forward wall collision
     int nextTX = (curTX + DIR_DX[s.pacDir] + s.cols) % s.cols;
     int nextTY = curTY + DIR_DY[s.pacDir];
-    bool canMove = IsPassable(s, nextTX, nextTY, false, false);
+    bool canMove = IsPassable(s, nextTX, nextTY, false);
 
     float pacSpeed = 1.15f;
     if (!canMove) {
@@ -851,14 +851,14 @@ static void UpdatePacmanGame(PacmanState& s) {
         // If turn was queued and passable, turn immediately
         int turnTX = (curTX + DIR_DX[s.pacNextDir] + s.cols) % s.cols;
         int turnTY = curTY + DIR_DY[s.pacNextDir];
-        if (s.pacNextDir != s.pacDir && IsPassable(s, turnTX, turnTY, false, false)) {
+        if (s.pacNextDir != s.pacDir && IsPassable(s, turnTX, turnTY, false)) {
             s.pacDir = s.pacNextDir;
         } else {
             // Find any open direction so Pac-Man never gets stuck against a wall
             for (int d = 0; d < 4; ++d) {
                 int testTX = (curTX + DIR_DX[d] + s.cols) % s.cols;
                 int testTY = curTY + DIR_DY[d];
-                if (IsPassable(s, testTX, testTY, false, false)) {
+                if (IsPassable(s, testTX, testTY, false)) {
                     s.pacDir = (Dir)d;
                     s.pacNextDir = (Dir)d;
                     break;
@@ -977,7 +977,7 @@ static void UpdatePacmanGame(PacmanState& s) {
 
             int gNextTX = (gTX + DIR_DX[gh.dir] + s.cols) % s.cols;
             int gNextTY = gTY + DIR_DY[gh.dir];
-            bool gCanMove = IsPassable(s, gNextTX, gNextTY, true, gh.mode == GHOST_EATEN);
+            bool gCanMove = IsPassable(s, gNextTX, gNextTY, gh.mode == GHOST_EATEN);
 
             if (!gCanMove) {
                 gh.x = (float)(gTX * TILE_SIZE);
@@ -990,7 +990,7 @@ static void UpdatePacmanGame(PacmanState& s) {
                 for (int d = 0; d < 4; ++d) {
                     int nTX = (gTX + DIR_DX[d] + s.cols) % s.cols;
                     int nTY = gTY + DIR_DY[d];
-                    if (IsPassable(s, nTX, nTY, true, gh.mode == GHOST_EATEN)) {
+                    if (IsPassable(s, nTX, nTY, gh.mode == GHOST_EATEN)) {
                         fallbackDir = (Dir)d;
                         if ((d + 2) % 4 != gh.dir) break;
                     }

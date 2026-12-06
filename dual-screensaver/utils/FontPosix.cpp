@@ -1,15 +1,14 @@
-// Linux and macOS backend of Font.h and GlyphAtlas::Build: glyphs come from a system TrueType
-// font rasterized with stb_truetype. DUALSAVER_FONT / DUALSAVER_FONT_BOLD override the files.
+// Linux and macOS backend of Font.h and GlyphAtlas::Build: glyphs come from the bundled
+// DejaVu Sans Mono (assets/fonts), rasterized with stb_truetype, so text looks the same on every
+// machine. DUALSAVER_FONT / DUALSAVER_FONT_BOLD name other font files to use instead.
 #include "Font.h"
 #include "GlyphAtlas.h"
+#include "AssetsEmbedded.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -27,48 +26,24 @@ struct LoadedFont {
     bool ok = false;
 };
 
-const char* const MONO_REGULAR[] = {
-    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-    "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
-    "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",
-    "/usr/share/fonts/dejavu/DejaVuSansMono.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
-    "/System/Library/Fonts/Menlo.ttc",
-    "/System/Library/Fonts/Monaco.ttf",
-};
-const char* const MONO_BOLD[] = {
-    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
-    "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf",
-    "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono-Bold.ttf",
-    "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
-};
-
-LoadedFont LoadFirst(const char* envName, const char* const* paths, size_t count) {
+LoadedFont LoadFont(const char* envName, const uint8_t* begin, const uint8_t* end) {
     LoadedFont f;
-    std::vector<std::string> candidates;
-    if (const char* env = std::getenv(envName); env && *env) candidates.emplace_back(env);
-    for (size_t i = 0; i < count; ++i) candidates.emplace_back(paths[i]);
-    for (const auto& path : candidates) {
+    if (const char* path = std::getenv(envName); path && *path) {
         std::ifstream in(path, std::ios::binary);
-        if (!in) continue;
         f.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-        const int offset = stbtt_GetFontOffsetForIndex(f.bytes.data(), 0);
-        if (offset >= 0 && stbtt_InitFont(&f.info, f.bytes.data(), offset)) {
-            f.ok = true;
-            return f;
-        }
     }
+    if (f.bytes.empty()) f.bytes.assign(begin, end);
+    const int offset = stbtt_GetFontOffsetForIndex(f.bytes.data(), 0);
+    f.ok = offset >= 0 && stbtt_InitFont(&f.info, f.bytes.data(), offset);
     return f;
 }
 
-// The regular and bold faces, loaded once. Bold falls back to regular.
 const LoadedFont& FontFor(const FontSpec& spec) {
     static std::once_flag once;
     static LoadedFont regular, bold;
     std::call_once(once, [] {
-        regular = LoadFirst("DUALSAVER_FONT", MONO_REGULAR, std::size(MONO_REGULAR));
-        bold = LoadFirst("DUALSAVER_FONT_BOLD", MONO_BOLD, std::size(MONO_BOLD));
+        regular = LoadFont("DUALSAVER_FONT", ds_font_regular_begin, ds_font_regular_end);
+        bold = LoadFont("DUALSAVER_FONT_BOLD", ds_font_bold_begin, ds_font_bold_end);
     });
     return (spec.weight >= 600 && bold.ok) ? bold : regular;
 }

@@ -1,9 +1,15 @@
 // SDL3 host: runs the screensavers on Linux and macOS (and on Windows, for comparison with the
-// Win32 host). One fullscreen window per display, or one window with --window.
+// Win32 host). One fullscreen window per display, rendered in parallel.
 //
-//   dualsaver [mode [mode2]] [--window] [--frames N]
-//   dualsaver --smoke [--shots DIR]   renders a few frames of every mode in a hidden window,
-//                                     optionally saving each mode's last frame as DIR/<mode>.png
+//   dualsaver [mode [mode2]] [--random] [--window] [--frames N]
+//   dualsaver --xscreensaver          draw into $XSCREENSAVER_WINDOW (or -window-id ID)
+//   dualsaver --xscreensaver-config   print the XScreenSaver module description
+//   dualsaver --config                settings screen
+//   dualsaver --golden FILE [--update] | --benchmark [4k]
+//   dualsaver --smoke [--shots DIR]   render every mode in a hidden window, optionally saving
+//                                     each mode's last frame as DIR/<mode>.png
+#include "ConfigScreen.h"
+#include "Harness.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "Settings.h"
@@ -14,12 +20,16 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -29,10 +39,68 @@ constexpr uint64_t FRAME_NS = 1'000'000'000ull / 30;
 struct Options {
     const char* modes[2] = { nullptr, nullptr };
     int modeCount = 0;
+    bool random = false;
     bool windowed = false;
     bool smoke = false;
-    long frames = -1;  // < 0: run until input
+    bool config = false;
+    bool xscreensaver = false;
+    bool xscreensaverConfig = false;
+    bool benchmark = false;
+    bool benchmark4k = false;
+    bool update = false;
+    const char* golden = nullptr;
     const char* shotsDir = nullptr;
+    long long windowId = 0;
+    long frames = -1;  // < 0: run until input
+};
+
+// Runs jobs on its own thread. Rand() state is per thread, so the thread lives as long as
+// the screen it renders and keeps its random sequence going between frames.
+class RenderWorker {
+public:
+    explicit RenderWorker(uint32_t seed) : thread([this, seed] { Loop(seed); }) {}
+    ~RenderWorker() {
+        {
+            std::lock_guard<std::mutex> lock(m);
+            quit = true;
+        }
+        cv.notify_all();
+        thread.join();
+    }
+    void Start(std::function<void()> next) {
+        {
+            std::lock_guard<std::mutex> lock(m);
+            job = std::move(next);
+            busy = true;
+        }
+        cv.notify_all();
+    }
+    void Wait() {
+        std::unique_lock<std::mutex> lock(m);
+        cv.wait(lock, [this] { return !busy; });
+    }
+
+private:
+    void Loop(uint32_t seed) {
+        SeedRand(seed);
+        std::unique_lock<std::mutex> lock(m);
+        for (;;) {
+            cv.wait(lock, [this] { return busy || quit; });
+            if (quit) return;
+            lock.unlock();
+            job();
+            lock.lock();
+            busy = false;
+            cv.notify_all();
+        }
+    }
+
+    std::mutex m;
+    std::condition_variable cv;
+    std::function<void()> job;
+    bool busy = false;
+    bool quit = false;
+    std::thread thread;
 };
 
 struct Screen {
@@ -42,10 +110,14 @@ struct Screen {
     std::vector<uint32_t> pixels;
     int width = 0, height = 0;
     int mode = 0;
+    bool needsPresent = false;
+    bool redrawAll = true;
     ScreenData data;
     uint64_t lastFrameNs = 0;
+    std::unique_ptr<RenderWorker> worker;
 
     ~Screen() {
+        worker.reset();
         if (texture) SDL_DestroyTexture(texture);
         if (renderer) SDL_DestroyRenderer(renderer);
         if (window) SDL_DestroyWindow(window);
@@ -54,18 +126,39 @@ struct Screen {
 
 bool ParseArgs(int argc, char** argv, Options& o) {
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--window") == 0) {
-            o.windowed = true;
-        } else if (std::strcmp(argv[i], "--smoke") == 0) {
-            o.smoke = true;
-        } else if (std::strcmp(argv[i], "--shots") == 0 && i + 1 < argc) {
-            o.shotsDir = argv[++i];
-        } else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            o.frames = std::strtol(argv[++i], nullptr, 10);
-        } else if (argv[i][0] != '-' && o.modeCount < 2) {
-            o.modes[o.modeCount++] = argv[i];
-        } else {
-            std::fprintf(stderr, "usage: dualsaver [mode [mode2]] [--window] [--frames N] | --smoke [--shots DIR]\n");
+        const char* a = argv[i];
+        auto is = [a](const char* name) { return std::strcmp(a, name) == 0; };
+        const bool hasValue = i + 1 < argc;
+        if (is("--window")) o.windowed = true;
+        else if (is("--random")) o.random = true;
+        else if (is("--smoke")) o.smoke = true;
+        else if (is("--config")) o.config = true;
+        else if (is("--update")) o.update = true;
+        else if (is("--xscreensaver")) o.xscreensaver = true;
+        else if (is("--xscreensaver-config")) o.xscreensaverConfig = true;
+        else if (is("--benchmark")) {
+            o.benchmark = true;
+            if (hasValue && std::strcmp(argv[i + 1], "4k") == 0) {
+                o.benchmark4k = true;
+                ++i;
+            }
+        }
+        else if (is("--golden") && hasValue) o.golden = argv[++i];
+        else if (is("--shots") && hasValue) o.shotsDir = argv[++i];
+        else if (is("--frames") && hasValue) o.frames = std::strtol(argv[++i], nullptr, 10);
+        // Options XScreenSaver passes to every module.
+        else if (is("-window-id") && hasValue) {
+            o.windowId = std::strtoll(argv[++i], nullptr, 0);
+            o.xscreensaver = true;
+        }
+        else if (is("-visual") && hasValue) ++i;
+        else if (is("-root") || is("-window") || is("-install") || is("-fps") || is("-no-fps") || is("-pair")) {}
+        else if (a[0] != '-' && o.modeCount < 2) o.modes[o.modeCount++] = a;
+        else {
+            std::fprintf(stderr,
+                "usage: dualsaver [mode [mode2]] [--random] [--window] [--frames N]\n"
+                "       dualsaver --config | --xscreensaver | --xscreensaver-config\n"
+                "       dualsaver --golden FILE [--update] | --benchmark [4k] | --smoke [--shots DIR]\n");
             return false;
         }
     }
@@ -85,6 +178,10 @@ bool ChooseModes(const Options& o) {
         g_ModeSecondary = second->id;
         g_RandomMode = 0;
     }
+    if (o.random) {
+        g_RandomMode = 1;
+        g_RandomPool = ~0ULL;
+    }
     if (g_RandomMode) {
         std::vector<int> pool;
         const int count = ScreensaverRegistry::GetCount();
@@ -100,26 +197,87 @@ bool ChooseModes(const Options& o) {
     return true;
 }
 
+std::string Narrow(const wchar_t* text) {
+    std::string out;
+    for (; text && *text; ++text) out += (*text < 128) ? static_cast<char>(*text) : '?';
+    return out;
+}
+
+std::string XmlEscape(const std::string& text) {
+    std::string out;
+    for (char c : text) {
+        switch (c) {
+        case '&': out += "&amp;"; break;
+        case '<': out += "&lt;"; break;
+        case '>': out += "&gt;"; break;
+        case '"': out += "&quot;"; break;
+        default: out += c;
+        }
+    }
+    return out;
+}
+
+// The module description XScreenSaver reads from its config directory.
+void PrintXScreenSaverConfig() {
+    std::printf("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n\n"
+                "<screensaver name=\"dualsaver\" _label=\"DualSaver\">\n"
+                "  <command arg=\"--xscreensaver\"/>\n\n"
+                "  <select id=\"mode\">\n"
+                "    <option id=\"saved\" _label=\"Saved settings (dualsaver --config)\"/>\n"
+                "    <option id=\"random\" _label=\"Random\" arg-set=\"--random\"/>\n");
+    for (const ScreensaverDef& def : ScreensaverRegistry::GetAll()) {
+        std::printf("    <option id=\"%s\" _label=\"%s\" arg-set=\"%s\"/>\n", def.codeName,
+                    XmlEscape(Narrow(def.name)).c_str(), def.codeName);
+    }
+    std::printf("  </select>\n\n"
+                "  <_description>\n"
+                "44 screensavers in one: simulations, fractals, retro games and ASCII art.\n"
+                "Settings for each saver are changed with \"dualsaver --config\".\n"
+                "  </_description>\n"
+                "</screensaver>\n");
+}
+
+void InitScreenData(Screen& s, bool primary) {
+    s.data = ScreenData{};
+    s.data.isPrimary = primary;
+    s.data.startTime = NowMs();
+    s.data.termFont = TerminalFont(g_TextSize);
+    s.lastFrameNs = 0;
+}
+
+bool FinishScreen(Screen& s, bool primary) {
+    if (!s.window) return false;
+    s.renderer = SDL_CreateRenderer(s.window, nullptr);
+    if (!s.renderer) return false;
+    SDL_SetRenderVSync(s.renderer, 0);
+    InitScreenData(s, primary);
+    s.mode = primary ? g_ModePrimary : g_ModeSecondary;
+    return true;
+}
+
 bool OpenScreen(Screen& s, const SDL_Rect& bounds, bool fullscreen, bool hidden, bool primary) {
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (fullscreen) flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
     else flags |= SDL_WINDOW_RESIZABLE;
     if (hidden) flags |= SDL_WINDOW_HIDDEN;
     s.window = SDL_CreateWindow("DualSaver", bounds.w, bounds.h, flags);
-    if (!s.window) return false;
-    if (fullscreen) SDL_SetWindowPosition(s.window, bounds.x, bounds.y);
-    s.renderer = SDL_CreateRenderer(s.window, nullptr);
-    if (!s.renderer) return false;
-    SDL_SetRenderVSync(s.renderer, 0);
-    s.data.isPrimary = primary;
-    s.data.startTime = NowMs();
-    s.data.termFont = TerminalFont(g_TextSize);
-    s.mode = primary ? g_ModePrimary : g_ModeSecondary;
-    if (fullscreen) SDL_HideCursor();
-    return true;
+    if (s.window && fullscreen) {
+        SDL_SetWindowPosition(s.window, bounds.x, bounds.y);
+        SDL_HideCursor();
+    }
+    return FinishScreen(s, primary);
 }
 
-// Matches the back buffer and texture to the window's size in pixels.
+// Wraps a window created by someone else (XScreenSaver's).
+bool AdoptX11Window(Screen& s, long long windowId) {
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X11_WINDOW_NUMBER, windowId);
+    s.window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+    return FinishScreen(s, true);
+}
+
+// Matches the back buffer and texture to the window's size in pixels. Main thread only.
 bool Resize(Screen& s) {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(s.window, &w, &h);
@@ -136,11 +294,11 @@ bool Resize(Screen& s) {
     return true;
 }
 
-void RenderScreen(Screen& s) {
-    if (!Resize(s)) return;
+// Renders one frame into the screen's pixels. Touches only `s`, so screens render in parallel.
+void DrawScreen(Screen& s) {
     const ScreensaverDef* def = ScreensaverRegistry::GetById(s.mode);
     const Frame frame{ s.pixels.data(), s.width, s.height, s.width };
-    if (!def || !def->skipsClear) ClearFrame(frame, IRect{ 0, 0, s.width, s.height });
+    if (!def || !def->skipsClear) ClearFrame(frame, frame.Bounds());
 
     RenderContext ctx;
     ctx.data = &s.data;
@@ -163,15 +321,18 @@ void RenderScreen(Screen& s) {
     s.data.BeginFrameDamage();
     ScreensaverRegistry::Execute(s.mode, ctx);
     s.data.frameCounter++;
-    const bool redrawAll = s.data.dirtyAll || s.data.fullRedraw;
+    s.redrawAll = s.data.dirtyAll || s.data.fullRedraw;
     s.data.fullRedraw = false;
+    s.needsPresent = s.redrawAll || !s.data.dirtyRects.empty();
+}
 
-    // Upload only what changed; when nothing did, skip presenting entirely.
+// Uploads what changed and shows it; when nothing changed, presents nothing. Main thread only.
+void PresentScreen(Screen& s) {
+    if (!s.needsPresent) return;
     const int pitch = s.width * static_cast<int>(sizeof(uint32_t));
-    if (redrawAll) {
+    if (s.redrawAll) {
         SDL_UpdateTexture(s.texture, nullptr, s.pixels.data(), pitch);
     } else {
-        if (s.data.dirtyRects.empty()) return;
         const IRect full{ 0, 0, s.width, s.height };
         for (const IRect& d : s.data.dirtyRects) {
             const IRect r = IntersectRects(d, full);
@@ -184,21 +345,20 @@ void RenderScreen(Screen& s) {
     SDL_RenderPresent(s.renderer);
 }
 
-// Renders `frames` frames of every registered mode into one hidden window.
+// Renders a few frames of every registered mode into one hidden window.
 int RunSmoke(const char* shotsDir) {
     Screen s;
-    if (!OpenScreen(s, SDL_Rect{ 0, 0, 640, 360 }, false, true, true)) {
+    if (!OpenScreen(s, SDL_Rect{ 0, 0, 640, 360 }, false, true, true) || !Resize(s)) {
         std::fprintf(stderr, "smoke: %s\n", SDL_GetError());
         return 1;
     }
     for (const ScreensaverDef& def : ScreensaverRegistry::GetAll()) {
         s.mode = def.id;
-        s.data = ScreenData{};
-        s.data.isPrimary = true;
-        s.data.startTime = NowMs();
-        s.data.termFont = TerminalFont(g_TextSize);
-        s.lastFrameNs = 0;
-        for (int i = 0; i < (shotsDir ? 45 : 8); ++i) RenderScreen(s);
+        InitScreenData(s, true);
+        for (int i = 0; i < (shotsDir ? 45 : 8); ++i) {
+            DrawScreen(s);
+            PresentScreen(s);
+        }
         if (shotsDir) {
             SDL_Surface* shot = SDL_CreateSurfaceFrom(s.width, s.height, SDL_PIXELFORMAT_XRGB8888, s.pixels.data(), s.width * 4);
             const std::string file = std::string(shotsDir) + "/" + def.codeName + ".png";
@@ -210,27 +370,15 @@ int RunSmoke(const char* shotsDir) {
     return 0;
 }
 
-} // namespace
-
-int main(int argc, char** argv) {
-    Options opt;
-    if (!ParseArgs(argc, argv, opt)) return 2;
-    SeedRand(static_cast<uint32_t>(std::time(nullptr)));
-    LoadSettings();
-    if (!ChooseModes(opt)) return 2;
-
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
-        return 1;
-    }
-    if (opt.smoke) {
-        const int result = RunSmoke(opt.shotsDir);
-        SDL_Quit();
-        return result;
-    }
-
+int RunScreens(const Options& opt) {
     std::vector<std::unique_ptr<Screen>> screens;
-    if (opt.windowed) {
+    const char* envWindow = SDL_getenv("XSCREENSAVER_WINDOW");
+    const long long windowId = opt.windowId ? opt.windowId : (envWindow ? std::strtoll(envWindow, nullptr, 0) : 0);
+    const bool embedded = opt.xscreensaver && windowId != 0;
+    if (embedded) {
+        auto s = std::make_unique<Screen>();
+        if (AdoptX11Window(*s, windowId)) screens.push_back(std::move(s));
+    } else if (opt.windowed) {
         auto s = std::make_unique<Screen>();
         if (OpenScreen(*s, SDL_Rect{ 0, 0, 1280, 720 }, false, false, true)) screens.push_back(std::move(s));
     } else {
@@ -247,10 +395,16 @@ int main(int argc, char** argv) {
     }
     if (screens.empty()) {
         std::fprintf(stderr, "no window: %s\n", SDL_GetError());
-        SDL_Quit();
         return 1;
     }
+    // The first screen renders on this thread; every other one on its own worker.
+    for (size_t i = 1; i < screens.size(); ++i) {
+        const uint32_t seed = static_cast<uint32_t>(std::time(nullptr)) ^ (static_cast<uint32_t>(i) * 2654435761u);
+        screens[i]->worker = std::make_unique<RenderWorker>(seed);
+    }
 
+    // Only a standalone screensaver exits on input; XScreenSaver stops its module itself.
+    const bool exitOnInput = !opt.windowed && !embedded;
     bool running = true;
     bool haveMouse = false;
     float mouseX = 0, mouseY = 0;
@@ -264,14 +418,14 @@ int main(int argc, char** argv) {
                 running = false;
                 break;
             case SDL_EVENT_KEY_DOWN:
-                if (!opt.windowed || e.key.key == SDLK_ESCAPE) running = false;
+                if (exitOnInput || e.key.key == SDLK_ESCAPE) running = false;
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (!opt.windowed) running = false;
+                if (exitOnInput) running = false;
                 break;
             case SDL_EVENT_MOUSE_MOTION:
                 // The first event only records where the pointer is; small jitter is ignored.
-                if (opt.windowed) break;
+                if (!exitOnInput) break;
                 if (!haveMouse) {
                     haveMouse = true;
                     mouseX = e.motion.x;
@@ -284,15 +438,55 @@ int main(int argc, char** argv) {
                 break;
             }
         }
-        for (auto& s : screens) RenderScreen(*s);
+
+        std::vector<Screen*> ready;
+        for (auto& s : screens) {
+            if (Resize(*s)) ready.push_back(s.get());
+        }
+        for (Screen* s : ready) {
+            if (s->worker) s->worker->Start([s] { DrawScreen(*s); });
+        }
+        for (Screen* s : ready) {
+            if (!s->worker) DrawScreen(*s);
+        }
+        for (Screen* s : ready) {
+            if (s->worker) s->worker->Wait();
+            PresentScreen(*s);
+        }
 
         next += FRAME_NS;
         const uint64_t now = SDL_GetTicksNS();
         if (next > now) SDL_DelayNS(next - now);
         else next = now;
     }
-
-    screens.clear();
-    SDL_Quit();
     return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    Options opt;
+    if (!ParseArgs(argc, argv, opt)) return 2;
+    SeedRand(static_cast<uint32_t>(std::time(nullptr)));
+    LoadSettings();
+
+    if (opt.xscreensaverConfig) {
+        PrintXScreenSaverConfig();
+        return 0;
+    }
+    if (opt.golden) return RunGolden(opt.golden, opt.update);
+    if (opt.benchmark) return opt.benchmark4k ? RunBenchmark(3840, 2160, 25, 75) : RunBenchmark(1920, 1080, 25, 75);
+    if (!opt.config && !ChooseModes(opt)) return 2;
+
+    if (opt.xscreensaver) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    int result = 0;
+    if (opt.smoke) result = RunSmoke(opt.shotsDir);
+    else if (opt.config) result = RunConfigScreen();
+    else result = RunScreens(opt);
+    SDL_Quit();
+    return result;
 }

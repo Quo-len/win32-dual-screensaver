@@ -294,26 +294,25 @@ Done so far:
   - CTest test `platform_services` checks all three.
   - The Visual Studio project and the Windows CMake build skip `*Posix.cpp`, `*Linux.cpp`, `*Mac.cpp`.
 
-### Step 5: SDL3 host — done for Linux and macOS
-- `platform/sdl/HostSdl.cpp` builds as `dualsaver` (CMake option `DUALSAVER_SDL`, on by default
-  off Windows). It uses an installed SDL3, otherwise fetches `release-3.4.22`.
-  - `dualsaver [mode [mode2]] [--window] [--frames N]`: one fullscreen window per display
-    (primary gets `mode`, others `mode2`), or one 1280x720 window. Without modes it uses the
+### Step 5: SDL3 host — done
+- `platform/sdl/HostSdl.cpp` builds as `dualsaver` (CMake option `DUALSAVER_SDL`: on by default
+  off Windows; on Windows it builds `DualSaver-sdl.exe` for comparison). It uses an installed SDL3,
+  otherwise fetches `release-3.4.22`.
+  - `dualsaver [mode [mode2]] [--random] [--window] [--frames N]`: one fullscreen window per
+    display (primary gets `mode`, others `mode2`), or one 1280x720 window. Without modes it uses the
     saved settings and random pool. Paced to 30 FPS; key, click or mouse movement exits.
-  - The `Frame` is the window's size in pixels. Only dirty rects are uploaded with
-    `SDL_UpdateTexture`, and nothing is presented when a `skipsClear` saver left nothing dirty.
-  - `dualsaver --smoke [--shots DIR]` renders every mode in a hidden window (CTest `sdl_smoke`,
-    run with `SDL_VIDEO_DRIVER=offscreen`) and can save each mode's last frame as a PNG.
-- Text: `utils/FontPosix.cpp` implements `Font.h` and `GlyphAtlas::Build` with stb_truetype
-  (fetched, pinned commit) over a system monospace font: DejaVu Sans Mono or Liberation Mono
-  on Linux, Menlo on macOS; `DUALSAVER_FONT` / `DUALSAVER_FONT_BOLD` override the files.
-- CI (`portable.yml`) builds and tests it on Linux and macOS and uploads the app as
-  `dualsaver-linux-x64` / `dualsaver-macos-arm64`.
-
-Still to do:
-1. Render screens on worker threads when there is more than one display (sequential now).
-2. Build the SDL host on Windows as `DualSaver-sdl.exe` for side-by-side comparison.
-3. Bundle a font so text looks the same on every machine (and allow Linux golden frames).
+  - Every display after the first renders on its own worker thread (per-thread `Rand()` state is
+    kept between frames); uploads and presents stay on the main thread.
+  - Only dirty rects are uploaded with `SDL_UpdateTexture`; nothing is presented when a
+    `skipsClear` saver left nothing dirty.
+  - `--golden FILE [--update]` and `--benchmark [4k]` (`platform/sdl/Harness.cpp`) render headless
+    exactly like `Benchmark.cpp`. `--smoke [--shots DIR]` renders every mode in a hidden window.
+- Text: `utils/FontPosix.cpp` implements `Font.h` and `GlyphAtlas::Build` with stb_truetype over
+  the bundled DejaVu Sans Mono (`assets/fonts`, Bitstream Vera license), embedded like the other
+  assets. `DUALSAVER_FONT` / `DUALSAVER_FONT_BOLD` override the files.
+- Tests: `sdl_smoke` everywhere; `sdl_golden` on Windows checks `DualSaver-sdl` against
+  `tests/golden/windows.txt` (it matches the Win32 host exactly), on Linux against
+  `tests/golden/linux.txt`. macOS has no golden file (different libm), only the smoke test.
 
 ### Step 6: Linux
 1. `TrueTypeTextRenderer` + bundled font.

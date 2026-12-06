@@ -368,8 +368,6 @@ static void SetupStage(ArkanoidState& s, int stageNum) {
         COL_MAGENTA         // Magenta
     };
 
-    int startY = 40;
-
     for (int r = 0; r < s.brickRows; ++r) {
         for (int c = 0; c < s.brickCols; ++c) {
             bool present = true;

@@ -129,9 +129,6 @@ void RenderMazeLegacy(const Frame& frame, ScreenData* data) {
                     break;
                 }
 
-                int cx = current % state.cols;
-                int cy = current / state.cols;
-
                 std::vector<int> nextDirs;
                 if (!state.grid[current].wallTop && !state.grid[current - state.cols].solveVisited) nextDirs.push_back(current - state.cols);
                 if (!state.grid[current].wallRight && !state.grid[current + 1].solveVisited) nextDirs.push_back(current + 1);

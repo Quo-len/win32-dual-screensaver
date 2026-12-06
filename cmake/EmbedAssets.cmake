@@ -1,5 +1,5 @@
 # Generates AssetsEmbedded.h/.cpp for non-Windows builds: the same data dual-screensaver.rc
-# embeds on Windows, pulled in with the assembler's .incbin so large files compile quickly.
+# embeds on Windows plus the bundled fonts, pulled in with the assembler's .incbin so large files compile quickly.
 #   embed_assets(<out_dir> <src_dir>) sets EMBEDDED_ASSET_SOURCES and EMBEDDED_ASSET_FILES.
 function(embed_assets out_dir src_dir)
     # Renderer sources in the order RenderSource.cpp lists them (RendererSourceAsset index).
@@ -14,10 +14,14 @@ function(embed_assets out_dir src_dir)
         set(prefix "")
     endif()
 
-    set(files ${src_dir}/assets/bad_apple.bin)
+    set(files ${src_dir}/assets/bad_apple.bin
+        ${src_dir}/assets/fonts/DejaVuSansMono.ttf
+        ${src_dir}/assets/fonts/DejaVuSansMono-Bold.ttf)
     set(header "#pragma once\n#include <cstdint>\n\n")
     string(APPEND header "struct EmbeddedRange { const uint8_t* begin; const uint8_t* end; };\n\n")
     string(APPEND header "extern \"C\" const uint8_t ds_bad_apple_begin[], ds_bad_apple_end[];\n")
+    string(APPEND header "extern \"C\" const uint8_t ds_font_regular_begin[], ds_font_regular_end[];\n")
+    string(APPEND header "extern \"C\" const uint8_t ds_font_bold_begin[], ds_font_bold_end[];\n")
     set(asm "")
     set(table "")
     set(index 0)
@@ -30,7 +34,7 @@ function(embed_assets out_dir src_dir)
     endforeach()
     string(APPEND header "\nconstexpr int kRendererSourceCount = ${index};\nextern const EmbeddedRange kRendererSources[kRendererSourceCount];\n")
 
-    set(symbols ds_bad_apple)
+    set(symbols ds_bad_apple ds_font_regular ds_font_bold)
     foreach(i RANGE 0 ${index})
         if(i LESS index)
             list(APPEND symbols ds_source${i})
