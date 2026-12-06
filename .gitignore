@@ -38,4 +38,5 @@ packages/
 *.scr
 benchmark_report.txt
 golden_diff/
+build/
 TODO.md

@@ -19,6 +19,15 @@ build:
 # Alias for build
 release: build
 
+# Build Release with CMake (same flags and output as the Visual Studio project) into build/windows-release
+cmake-build:
+    @Write-Host "==> Building Release with CMake..." -ForegroundColor Cyan
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -prerelease -property installationPath; cmd /c "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>nul && cmake --preset windows-release && cmake --build --preset windows-release"
+
+# CMake build plus tests: Rubik solver and golden frames
+cmake-test: cmake-build
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -prerelease -property installationPath; cmd /c "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>nul && ctest --preset windows-release"
+
 # Build Debug (x64)
 debug:
     @Write-Host "==> Building Debug (x64)..." -ForegroundColor Cyan

@@ -1,0 +1,74 @@
+cmake_minimum_required(VERSION 3.21)
+project(DualSaver LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(SRC ${CMAKE_SOURCE_DIR}/dual-screensaver)
+
+# Portable code: renderers' simulation helpers and the Rubik solver have no OS dependency.
+add_library(dualsaver_portable STATIC
+    ${SRC}/utils/RubikCube.cpp
+    ${SRC}/utils/Clock.cpp
+)
+target_include_directories(dualsaver_portable PUBLIC ${SRC}/utils)
+
+enable_testing()
+
+add_executable(rubik_solver_test tests/rubik_solver_test.cpp)
+target_link_libraries(rubik_solver_test PRIVATE dualsaver_portable)
+add_test(NAME rubik_solver COMMAND rubik_solver_test)
+
+if(WIN32)
+    file(GLOB RENDERERS CONFIGURE_DEPENDS ${SRC}/renderers/*.cpp)
+    file(GLOB SETTINGS  CONFIGURE_DEPENDS ${SRC}/settings/*.cpp)
+    file(GLOB UTILS     CONFIGURE_DEPENDS ${SRC}/utils/*.cpp)
+    list(SORT RENDERERS CASE INSENSITIVE)
+    list(SORT SETTINGS CASE INSENSITIVE)
+    list(SORT UTILS CASE INSENSITIVE)
+
+    # Same source order as the Visual Studio project: with /fp:fast and whole-program
+    # optimization the link order can change floating-point results, which the golden
+    # frame test would catch.
+    add_executable(DualScreenSaver WIN32
+        ${SRC}/dual-screensaver.cpp
+        ${SRC}/Benchmark.cpp
+        ${SRC}/ScreensaverRegistry.cpp
+        ${RENDERERS} ${SETTINGS} ${UTILS}
+        ${SRC}/Settings.cpp
+        ${SRC}/ConfigUI.cpp
+        ${SRC}/dual-screensaver.rc
+    )
+    target_include_directories(DualScreenSaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets)
+    target_compile_definitions(DualScreenSaver PRIVATE WIN32 _WINDOWS UNICODE _UNICODE $<$<CONFIG:Release>:NDEBUG>)
+    target_link_options(DualScreenSaver PRIVATE /DELAYLOAD:gdiplus.dll /DELAYLOAD:dwmapi.dll)
+    set_target_properties(DualScreenSaver PROPERTIES OUTPUT_NAME_DEBUG DualScreenSaver-Debug)
+
+    add_custom_command(TARGET DualScreenSaver POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DualScreenSaver>
+                $<TARGET_FILE_DIR:DualScreenSaver>/$<TARGET_FILE_BASE_NAME:DualScreenSaver>.scr
+        COMMENT "Creating .scr screensaver binary")
+
+    add_test(NAME golden_frames
+        COMMAND DualScreenSaver --golden ${CMAKE_SOURCE_DIR}/tests/golden/windows.txt
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+endif()
+
+if(MSVC)
+    # Same code generation as the Visual Studio project: static runtime, /O2, fast floating
+    # point, function-level linking, intrinsics, SDL checks, whole-program optimization.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    foreach(t dualsaver_portable rubik_solver_test DualScreenSaver)
+        if(TARGET ${t})
+            set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+            target_compile_options(${t} PRIVATE /permissive- /sdl /Zc:inline /GS /FS
+                $<$<CONFIG:Release>:/O2 /Oi /Gy /fp:fast /GL>)
+        endif()
+    endforeach()
+    target_link_options(DualScreenSaver PRIVATE $<$<CONFIG:Release>:/LTCG:incremental /OPT:REF /OPT:ICF>)
+else()
+    foreach(t dualsaver_portable rubik_solver_test)
+        target_compile_options(${t} PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>)
+    endforeach()
+endif()

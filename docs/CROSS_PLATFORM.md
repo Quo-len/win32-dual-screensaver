@@ -213,10 +213,19 @@ frames unchanged (or changed only within the documented tolerance).
    system data, so they cannot have fixed frames.
 5. Still to add: `tests/rubik_solver_test.cpp` as a CTest target (comes with the CMake step).
 
-### Step 1: CMake build
-1. Add `CMakeLists.txt` that builds the same Windows exe and `.scr` as the vcxproj.
-2. Verify the CMake build passes the same benchmark and golden tests as the vcxproj build.
-3. Switch `justfile` recipes to CMake; delete the vcxproj once both match.
+### Step 1: CMake build — done
+1. `CMakeLists.txt` + `CMakePresets.json` (Ninja; presets `windows-release`, `windows-debug`,
+   `linux-release`, `macos-release`). The Windows target uses the same flags, source order and
+   linker settings as the vcxproj (`/O2 /Oi /Gy /fp:fast /GL /Zc:inline`, `/LTCG:incremental
+   /OPT:REF /OPT:ICF`, static runtime, delay-loaded gdiplus/dwmapi). Source and link order
+   matter: with `/fp:fast` and LTCG they changed Perlin Flow Field and Curl Noise frames until
+   they matched the vcxproj.
+2. The CMake executable passes `--golden tests/golden/windows.txt` (pixel-identical) and the
+   benchmark at the same speed as the vcxproj build.
+3. CTest runs `rubik_solver` (2,000 scrambles) and `golden_frames`. Portable code
+   (`RubikCube`, `Clock`) builds as the `dualsaver_portable` library on every OS.
+4. `just cmake-build` / `just cmake-test`. The vcxproj stays for now; remove it once all work
+   happens through CMake (Visual Studio opens the CMake folder directly).
 
 ### Step 2: Frame and Canvas (Windows only)
 1. Introduce `Frame`, port `PixelCanvas`/`TrailBuffer` onto it.
