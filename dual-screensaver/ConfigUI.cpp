@@ -2,7 +2,7 @@
 #include "Settings.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
-#include "utils/PixelCanvas.h"
+#include "utils/BackBuffer.h"
 #include "Resource.h"
 #include <windowsx.h>
 #include <commctrl.h>
@@ -510,6 +510,7 @@ void RenderPreviewFrame(ConfigState& st) {
     ctx.width = w;
     ctx.height = h;
     ctx.rect = rc;
+    ctx.frame = FrameFromDC(st.pvDC);
     TEXTMETRICW tm;
     HGDIOBJ oldFont = SelectObject(st.pvDC, st.preview->hFont);
     if (GetTextMetricsW(st.pvDC, &tm) && tm.tmAveCharWidth > 0 && tm.tmHeight > 0) {

@@ -38,7 +38,9 @@ static const uint32_t* GetCurlHueLut() {
     return lut;
 }
 
-void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderCurlNoise(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& state = data->GetCustomState<CurlState>(21);
@@ -129,7 +131,7 @@ void RenderCurlNoise(HDC memDC, ScreenData* data, int width, int height, const R
         p.prev_y = p.y;
     }
 
-    PresentAndFadePixels(memDC, rect.left, rect.top, px, width, height, fadeSpeed);
+    PresentAndFadePixels(frame, 0, 0, px, width, height, fadeSpeed);
 }
 
-REGISTER_SCREENSAVER(21, L"Curl Noise Particles", "curl", { "curl", "noise", "particles" }, WRAP_LEGACY(RenderCurlNoise), GetCurlSettings(), true);
+REGISTER_SCREENSAVER(21, L"Curl Noise Particles", "curl", { "curl", "noise", "particles" }, WRAP_FRAME(RenderCurlNoise), GetCurlSettings(), true);

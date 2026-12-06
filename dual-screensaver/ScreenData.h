@@ -2,7 +2,7 @@
 #include <vector>
 #include <memory>
 #include <windows.h>
-#include "utils/PixelCanvas.h"
+#include "utils/BackBuffer.h"
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -64,6 +64,7 @@ struct ScreenData {
         dirtyAll = false;
         dirtyRects.clear();
     }
+    void MarkDirty(const IRect& r) { MarkDirty(ToRECT(r)); }
     void MarkDirty(const RECT& r) {
         if (!dirtyAll && r.right > r.left && r.bottom > r.top) dirtyRects.push_back(r);
     }

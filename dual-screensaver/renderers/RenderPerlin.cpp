@@ -22,7 +22,9 @@ struct PerlinState {
     bool initialized = false;
 };
 
-void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderPerlin(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& state = data->GetCustomState<PerlinState>(12);
@@ -101,7 +103,7 @@ void RenderPerlin(HDC memDC, ScreenData* data, int width, int height, const RECT
         }
     }
 
-    PresentAndFadePixels(memDC, 0, 0, data->pixels.data(), width, height, fadeSpeed);
+    PresentAndFadePixels(frame, 0, 0, data->pixels.data(), width, height, fadeSpeed);
 }
 
 REGISTER_SCREENSAVER(
@@ -109,7 +111,7 @@ REGISTER_SCREENSAVER(
     L"Perlin Flow Field",
     "perlin",
     { "perlin", "flow" },
-    WRAP_LEGACY(RenderPerlin),
+    WRAP_FRAME(RenderPerlin),
     GetPerlinSettings(),
     true
 );

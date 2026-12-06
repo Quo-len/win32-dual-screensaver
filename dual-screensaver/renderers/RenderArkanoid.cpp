@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "../settings/BreakoutSettings.h"
 #include <vector>
@@ -1032,7 +1033,9 @@ static void RenderArcadeFrame(ArkanoidState& s) {
 // ============================================================================
 // MAIN SCREENSAVER ENTRY POINT
 // ============================================================================
-void RenderArkanoid(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderArkanoid(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& s = data->GetCustomState<ArkanoidState>(35);
@@ -1069,7 +1072,7 @@ void RenderArkanoid(HDC memDC, ScreenData* data, int width, int height, const RE
     RenderArcadeFrame(s);
 
     // Fullscreen Pixel-Perfect Stretched Blit (Fills 100% of the screen, zero black bars)
-    PresentScaledPixels(memDC, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
+    PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 // Register as Screensaver ID 35
@@ -1078,7 +1081,7 @@ REGISTER_SCREENSAVER(
     L"Arkanoid (Breakout Neon)",
     "arkanoid",
     { "arkanoid", "breakout", "neon-breakout", "bricks" },
-    WRAP_LEGACY(RenderArkanoid),
+    WRAP_FRAME(RenderArkanoid),
     GetBreakoutSettings(),
     true
 );

@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "../settings/ClockSettings.h"
 #include "ColorTheme.h"
 #include "GlyphAtlas.h"
@@ -205,7 +206,7 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
     const int caseX = (width - caseW) / 2;
     const int caseY = (height - caseH) / 2;
 
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     // The back buffer keeps the last frame, so only the moving parts are redrawn each frame:
     // the colons, the progress bar and any drum whose digit changed or is still rolling.
@@ -222,7 +223,7 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
     layout.pm = st.wHour >= 12;
     layout.day = st.wDay;
 
-    const bool full = data->fullRedraw || !state.drawn || !(layout == state.layout) || !state.canvas.IsDirect();
+    const bool full = data->fullRedraw || !state.drawn || !(layout == state.layout);
     if (full) {
         state.canvas.Clear(0);
         state.layout = layout;
@@ -352,7 +353,6 @@ void RenderClock(HDC memDC, ScreenData* data, int width, int height, const RECT&
         markDirty(caseX, barY, caseW, barH);
     }
 
-    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

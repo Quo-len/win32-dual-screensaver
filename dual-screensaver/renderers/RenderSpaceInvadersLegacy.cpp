@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include <vector>
 #include <cstdlib>
 #include <cmath>
@@ -1004,7 +1005,9 @@ static void RenderArcadeFrame(InvadersState& s) {
 // MAIN SCREENSAVER ENTRY POINT
 // ============================================================================
 
-void RenderSpaceInvadersLegacy(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderSpaceInvadersLegacy(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& s = data->GetCustomState<InvadersState>(31);
@@ -1043,7 +1046,7 @@ void RenderSpaceInvadersLegacy(HDC memDC, ScreenData* data, int width, int heigh
     RenderArcadeFrame(s);
 
     // Fullscreen Pixel-Perfect Stretched Blit (Fills 100% of the screen, NO blank bars)
-    PresentScaledPixels(memDC, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
+    PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 } // namespace SpaceInvadersLegacy
@@ -1054,7 +1057,7 @@ REGISTER_SCREENSAVER(
     L"Space Invaders (Legacy)",
     "invaders-legacy",
     { "invaders-legacy", "space-legacy", "legacy-invaders", "space1978", "invaders1978" },
-    WRAP_LEGACY(SpaceInvadersLegacy::RenderSpaceInvadersLegacy),
+    WRAP_FRAME(SpaceInvadersLegacy::RenderSpaceInvadersLegacy),
     {},
     true
 );

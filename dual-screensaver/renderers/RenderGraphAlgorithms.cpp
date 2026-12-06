@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -965,7 +966,7 @@ void RenderGraph(const RenderContext& ctx) {
     RenderArcadeFrame(s, playhead, index, ctx.totalTime);
 
     // Fullscreen Pixel-Perfect Stretched Blit (Matching Sorting Algorithms)
-    PresentScaledPixels(ctx.hdc, ctx.rect.left, ctx.rect.top, ctx.width, ctx.height, s.fb.data(), s.virtualW, s.virtualH);
+    PresentScaledPixels(ctx.frame, 0, 0, ctx.width, ctx.height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 } // namespace

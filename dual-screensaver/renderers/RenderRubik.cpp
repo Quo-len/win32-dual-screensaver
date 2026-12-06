@@ -271,8 +271,8 @@ void RenderRubik(HDC memDC, ScreenData* data, int width, int height, const RECT&
         s.fontPx = fontPx;
     }
 
-    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
-    const bool full = data->fullRedraw || !s.canvas.IsDirect();
+    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    const bool full = data->fullRedraw;
 
     const float shortSide = static_cast<float>((std::min)(width, height));
     Camera cam;
@@ -324,7 +324,6 @@ void RenderRubik(HDC memDC, ScreenData* data, int width, int height, const RECT&
         }
     }
 
-    s.canvas.End(memDC);
 
     RECT dirty;
     UnionRect(&dirty, &clear, &box);

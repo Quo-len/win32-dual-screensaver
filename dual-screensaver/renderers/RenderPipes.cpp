@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include <algorithm>
 #include "Random.h"
@@ -156,7 +157,7 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
         state.atlasFont = data->hFont;
     }
 
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     // Pass 1: Draw drop shadows for depth
     for (int y = 0; y < rows; y++) {
@@ -177,7 +178,6 @@ void RenderPipes(HDC memDC, ScreenData* data, int width, int height, const RECT&
         }
     }
 
-    state.canvas.End(memDC);
 }
 
 void RenderPipesCtx(const RenderContext& ctx) {

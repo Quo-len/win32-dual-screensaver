@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "settings/BonsaiSettings.h"
 #include "GlyphAtlas.h"
 #include <vector>
@@ -746,7 +747,7 @@ void RenderBonsai(HDC memDC, ScreenData* data, int width, int height, const RECT
         return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
     };
 
-    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     for (int y = 0; y < rows; ++y) {
         const int py = (offsetY + y) * cH;
@@ -765,7 +766,6 @@ void RenderBonsai(HDC memDC, ScreenData* data, int width, int height, const RECT
         }
     }
 
-    s.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

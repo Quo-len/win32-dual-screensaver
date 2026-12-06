@@ -46,7 +46,9 @@ static void DrawStarStreak(PixelCanvas& canvas, int x0, int y0, int x1, int y1,
     }
 }
 
-void RenderStars(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderStars(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
     auto& state = data->GetCustomState<StarState>(6);
 
@@ -67,7 +69,7 @@ void RenderStars(HDC memDC, ScreenData* data, int width, int height, const RECT&
     const int halfW = width / 2;
     const int halfH = height / 2;
 
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(frame, 0, 0, width, height);
 
     for (auto& s : state.stars) {
         s.z -= speed;
@@ -112,7 +114,6 @@ void RenderStars(HDC memDC, ScreenData* data, int width, int height, const RECT&
         }
     }
 
-    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(
@@ -120,6 +121,6 @@ REGISTER_SCREENSAVER(
     L"3D Starfield",
     "stars",
     { "stars", "starfield", "3dstars" },
-    WRAP_LEGACY(RenderStars),
+    WRAP_FRAME(RenderStars),
     GetStarSettings()
 );

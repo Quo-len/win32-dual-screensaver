@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "../settings/AntSettings.h"
 #include <vector>
@@ -20,7 +21,9 @@ struct LangtonState {
     std::vector<unsigned char> antGrid;
 };
 
-void RenderLangton(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderLangton(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<LangtonState>(16);
 
     int cellSize = 2;
@@ -84,7 +87,7 @@ void RenderLangton(HDC memDC, ScreenData* data, int width, int height, const REC
         }
     }
 
-    PresentScaledPixels(memDC, 0, 0, cols * cellSize, rows * cellSize, data->pixels.data(), cols, rows);
+    PresentScaledPixels(frame, 0, 0, cols * cellSize, rows * cellSize, data->pixels.data(), cols, rows);
 }
 
 REGISTER_SCREENSAVER(
@@ -92,6 +95,6 @@ REGISTER_SCREENSAVER(
     L"Langton's Ant",
     "ant",
     { "ant", "langton" },
-    WRAP_LEGACY(RenderLangton),
+    WRAP_FRAME(RenderLangton),
     GetAntSettings()
 );

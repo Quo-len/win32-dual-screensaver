@@ -346,8 +346,8 @@ void RenderSource(HDC memDC, ScreenData* data, int width, int height, const RECT
         s.lineChanged = true;
     }
 
-    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
-    const bool full = s.needFull || data->fullRedraw || !s.canvas.IsDirect();
+    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    const bool full = s.needFull || data->fullRedraw;
     const int currentRow = static_cast<int>(s.lines.size());  // row 0 is the tab bar
 
     if (full) {
@@ -372,7 +372,6 @@ void RenderSource(HDC memDC, ScreenData* data, int width, int height, const RECT
     } else {
         data->MarkClean();
     }
-    s.canvas.End(memDC);
 
     s.needFull = false;
     s.lineChanged = false;

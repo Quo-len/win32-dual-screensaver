@@ -6,6 +6,7 @@
 #include "Benchmark.h"
 #include "utils/SystemMetrics.h"
 #include "utils/PixelCanvas.h"
+#include "utils/BackBuffer.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -483,9 +484,10 @@ static void RenderFrame(const FrameJob& job)
 	const int width = job.rect.right - job.rect.left;
 	const int height = job.rect.bottom - job.rect.top;
 	int savedDC = SaveDC(memDC);
+	const Frame frame = FrameFromDC(memDC);
 
 	if (!job.def || !job.def->skipsClear) {
-		ClearBackBuffer(memDC, job.rect);
+		ClearFrame(frame, ToIRect(job.rect));
 	}
 	SetBkMode(memDC, OPAQUE);
 	SetBkColor(memDC, RGB(0, 0, 0));
@@ -496,6 +498,7 @@ static void RenderFrame(const FrameJob& job)
 	ctx.width = width;
 	ctx.height = height;
 	ctx.rect = job.rect;
+	ctx.frame = frame;
 
 	if (data->cachedCharWidth > 0 && data->cachedCharHeight > 0) {
 		ctx.charWidth = data->cachedCharWidth;

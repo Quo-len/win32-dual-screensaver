@@ -227,10 +227,16 @@ frames unchanged (or changed only within the documented tolerance).
 4. `just cmake-build` / `just cmake-test`. The vcxproj stays for now; remove it once all work
    happens through CMake (Visual Studio opens the CMake folder directly).
 
-### Step 2: Frame and Canvas (Windows only)
-1. Introduce `Frame`, port `PixelCanvas`/`TrailBuffer` onto it.
-2. Change the renderer signature; the Win32 host creates the `Frame` from its DIB section.
-3. Port the 19 already-portable renderers (mechanical: they only used `PixelCanvas`).
+### Step 2: Frame and Canvas (Windows only) — done
+1. `utils/Frame.h` defines `Frame` and `IRect`. `PixelCanvas`, `TrailBuffer` and the present/fade
+   helpers in `utils/PixelCanvas.*` work on a `Frame` and no longer include `windows.h`.
+2. Windows-only back-buffer code moved to `utils/BackBuffer.*` (`CreateBackBuffer`,
+   `FrameFromDC`). Hosts put the frame in `RenderContext::frame`; `ScreensaverRegistry::Execute`
+   calls `GdiFlush()` first so queued GDI fills land before pixels are written.
+3. Portable signature `void Render(const Frame&, ScreenData*)` registered with `WRAP_FRAME`.
+   22 pixel renderers use it, plus Graph Algorithms through `ctx.frame`. Renderers that still
+   draw text with GDI call `FrameFromDC(memDC)` at the point where they start writing pixels.
+4. Golden frames unchanged, benchmark 44/44 PASS with 0 GDI leaks.
 
 ### Step 3: Replace GDI shapes and text in renderers (Windows only)
 1. Implement `Canvas` primitives (§4.2) and `GdiTextRenderer` (§4.3) wrapping today's `GlyphAtlas`.

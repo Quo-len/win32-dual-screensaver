@@ -176,7 +176,9 @@ static void TouchLine(TrailBuffer& trail, float x0, float y0, float x1, float y1
 
 } // namespace
 
-void RenderPendulum(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderPendulum(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
     auto& s = data->GetCustomState<PendulumState>(PENDULUM_ID);
 
@@ -221,31 +223,29 @@ void RenderPendulum(HDC memDC, ScreenData* data, int width, int height, const RE
         }
     }
 
-    RECT shown = s.trail.PresentAndFade(memDC, rect.left, rect.top, data->fullRedraw);
+    IRect shown = s.trail.PresentAndFade(frame, 0, 0, data->fullRedraw);
 
-    int bw = 0, bh = 0;
-    uint32_t* back = g_PendulumShowArms ? GetBackBufferPixels(memDC, bw, bh) : nullptr;
-    if (back) {
-        const size_t stride = static_cast<size_t>(bw);
-        const float ox = static_cast<float>(rect.left), oy = static_cast<float>(rect.top);
+    if (g_PendulumShowArms && frame.px) {
+        uint32_t* back = frame.px;
+        const size_t stride = static_cast<size_t>(frame.stride);
+        const int bw = frame.width, bh = frame.height;
         // Draw only every few pendulums' arms; with dozens of them the rods would hide the trails.
         const int every = (std::max)(1, static_cast<int>(s.pendulums.size()) / 5);
         for (size_t i = 0; i < s.pendulums.size(); i += every) {
             const Pendulum& p = s.pendulums[i];
             const float ex = cx + arm * static_cast<float>(sin(p.t1));
             const float ey = cy + arm * static_cast<float>(cos(p.t1));
-            SolidLine(back, stride, bw, bh, ox + cx, oy + cy, ox + ex, oy + ey, 0xB4B9C8);
-            SolidLine(back, stride, bw, bh, ox + ex, oy + ey, ox + p.tipX, oy + p.tipY, 0xB4B9C8);
-            SolidDot(back, stride, bw, bh, ox + ex, oy + ey, 3, 0xE6E8F0);
-            SolidDot(back, stride, bw, bh, ox + p.tipX, oy + p.tipY, 4, p.color);
+            SolidLine(back, stride, bw, bh, cx, cy, ex, ey, 0xB4B9C8);
+            SolidLine(back, stride, bw, bh, ex, ey, p.tipX, p.tipY, 0xB4B9C8);
+            SolidDot(back, stride, bw, bh, ex, ey, 3, 0xE6E8F0);
+            SolidDot(back, stride, bw, bh, p.tipX, p.tipY, 4, p.color);
         }
-        SolidDot(back, stride, bw, bh, ox + cx, oy + cy, 4, 0xFFFFFF);
-        const RECT armRect = {
-            rect.left + static_cast<LONG>(cx - 2 * arm - 8), rect.top + static_cast<LONG>(cy - 2 * arm - 8),
-            rect.left + static_cast<LONG>(cx + 2 * arm + 8), rect.top + static_cast<LONG>(cy + 2 * arm + 8)
+        SolidDot(back, stride, bw, bh, cx, cy, 4, 0xFFFFFF);
+        const IRect armRect = {
+            static_cast<int>(cx - 2 * arm - 8), static_cast<int>(cy - 2 * arm - 8),
+            static_cast<int>(cx + 2 * arm + 8), static_cast<int>(cy + 2 * arm + 8)
         };
-        UnionRect(&shown, &shown, &armRect);
-        IntersectRect(&shown, &shown, &rect);
+        shown = IntersectRects(UnionRects(shown, armRect), frame.Bounds());
     }
 
     if (!data->fullRedraw) {
@@ -259,7 +259,7 @@ REGISTER_SCREENSAVER(
     L"Double Pendulum Chaos",
     "pendulum",
     { "pendulum", "chaos" },
-    WRAP_LEGACY(RenderPendulum),
+    WRAP_FRAME(RenderPendulum),
     GetPendulumSettings(),
     true
 );

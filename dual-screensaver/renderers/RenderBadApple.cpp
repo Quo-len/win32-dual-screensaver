@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include "../settings/BadAppleSettings.h"
 #include "ColorTheme.h"
@@ -297,7 +298,7 @@ void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RE
     int startX = (std::max)(0, (width - totalW) / 2);
     int startY = (std::max)(0, (height - totalH) / 2);
 
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
     const uint8_t* frameBuf = state.frameBuffer.data();
     for (int y = 0; y < rows; ++y) {
         const uint8_t* rowSrc = frameBuf + (y * cols);
@@ -315,7 +316,6 @@ void RenderBadApple(HDC memDC, ScreenData* data, int width, int height, const RE
             state.atlas.Draw(state.canvas, startX + x * state.charW, py, c - ' ', col);
         }
     }
-    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

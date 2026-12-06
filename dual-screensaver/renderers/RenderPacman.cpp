@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include <vector>
 #include <cmath>
 #include <cstdlib>
@@ -1430,7 +1431,9 @@ static void RenderPacmanBoard(PacmanState& s) {
 // ============================================================================
 // MAIN SCREENSAVER ENTRY POINT
 // ============================================================================
-void RenderPacman(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderPacman(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& s = data->GetCustomState<PacmanState>(29);
@@ -1470,7 +1473,7 @@ void RenderPacman(HDC memDC, ScreenData* data, int width, int height, const RECT
 
     RenderPacmanBoard(s);
 
-    PresentScaledPixels(memDC, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
+    PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 // Register as Screensaver ID 29
@@ -1479,7 +1482,7 @@ REGISTER_SCREENSAVER(
     L"Pac-Man",
     "pacman",
     { "pacman", "pac-man", "pac" },
-    WRAP_LEGACY(RenderPacman),
+    WRAP_FRAME(RenderPacman),
     {},
     true
 );

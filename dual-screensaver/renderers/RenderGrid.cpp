@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "GlyphAtlas.h"
 #include "Random.h"
@@ -103,7 +104,7 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
     const int startX = (width - gridW) / 2;
     const int startY = (height - gridH) / 2;
 
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     // Outer corner brackets (2px thick, 0x00B4FF)
     constexpr uint32_t COL_OUTER = 0x00B4FF;
@@ -191,7 +192,6 @@ void RenderGrid(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         }
     }
 
-    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

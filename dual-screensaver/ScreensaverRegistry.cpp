@@ -71,6 +71,8 @@ const ScreensaverDef* FindByAlias(const char* alias) {
 void Execute(int id, const RenderContext& ctx) {
     const auto* def = GetById(id);
     if (def && def->render) {
+        // Pixel renderers write the frame directly, so GDI drawing still queued must land first.
+        GdiFlush();
         def->render(ctx);
     }
 }

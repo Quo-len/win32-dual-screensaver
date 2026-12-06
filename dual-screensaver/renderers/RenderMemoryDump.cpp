@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "GlyphAtlas.h"
 
@@ -63,7 +64,7 @@ void RenderMemoryDump(HDC memDC, ScreenData* data, int width, int height, const 
     uint32_t seed = (uint32_t)(state.baseAddress ^ (state.baseAddress >> 32));
     uint64_t currentAddr = state.baseAddress;
 
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     for (int i = 0; i < lines; i++) {
         int yPos = (lines > 1) ? (i * (height - cHeight) / (lines - 1)) : 0;
@@ -91,7 +92,6 @@ void RenderMemoryDump(HDC memDC, ScreenData* data, int width, int height, const 
         currentAddr += 16;
     }
 
-    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include <algorithm>
 #include "Random.h"
 
@@ -16,7 +17,9 @@ static const uint32_t COL_DYING = 0xFF2244AA; // blue
 
 static const int BB_CELL = 3; // pixels per cell
 
-void RenderBriansBrain(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderBriansBrain(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     int cols = width  / BB_CELL;
@@ -90,7 +93,7 @@ void RenderBriansBrain(HDC memDC, ScreenData* data, int width, int height, const
         data->pixels.assign(pxSz, COL_OFF);
     }
 
-    PresentScaledPixels(memDC, 0, 0, cols * BB_CELL, rows * BB_CELL, data->pixels.data(), cols, rows);
+    PresentScaledPixels(frame, 0, 0, cols * BB_CELL, rows * BB_CELL, data->pixels.data(), cols, rows);
 }
 
-REGISTER_SCREENSAVER(18, L"Brian's Brain", "brain", { "brain", "brian" }, WRAP_LEGACY(RenderBriansBrain), {});
+REGISTER_SCREENSAVER(18, L"Brian's Brain", "brain", { "brain", "brian" }, WRAP_FRAME(RenderBriansBrain), {});

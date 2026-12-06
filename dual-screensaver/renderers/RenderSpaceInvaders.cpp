@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include <vector>
 #include <cstdlib>
 #include <cmath>
@@ -1241,7 +1242,9 @@ static void RenderArcadeFrame(InvadersState& s) {
 // MAIN SCREENSAVER ENTRY POINT
 // ============================================================================
 
-void RenderSpaceInvaders(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderSpaceInvaders(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& s = data->GetCustomState<InvadersState>(28);
@@ -1279,7 +1282,7 @@ void RenderSpaceInvaders(HDC memDC, ScreenData* data, int width, int height, con
     RenderArcadeFrame(s);
 
     // Fullscreen Pixel-Perfect Stretched Blit
-    PresentScaledPixels(memDC, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
+    PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 } // namespace SpaceInvaders
@@ -1290,7 +1293,7 @@ REGISTER_SCREENSAVER(
     L"Space Invaders",
     "invaders",
     { "invaders", "space", "galaga", "spaceinvaders" },
-    WRAP_LEGACY(SpaceInvaders::RenderSpaceInvaders),
+    WRAP_FRAME(SpaceInvaders::RenderSpaceInvaders),
     {},
     true
 );

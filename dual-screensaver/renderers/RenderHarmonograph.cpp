@@ -168,8 +168,9 @@ void InitHarmo(HarmonographState& state)
 } // namespace
 
 // ---------------------------------------------------------------------------
-void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, const RECT& rect)
-{
+void RenderHarmonograph(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& state = data->GetCustomState<HarmonographState>(22);
@@ -287,11 +288,11 @@ void RenderHarmonograph(HDC memDC, ScreenData* data, int width, int height, cons
     // -------------------------------------------------------------------
     // Blit the still-glowing tiles to screen, then fade them for the next frame
     // -------------------------------------------------------------------
-    const RECT shown = state.trail.PresentAndFade(memDC, rect.left, rect.top, data->fullRedraw);
+    const IRect shown = state.trail.PresentAndFade(frame, 0, 0, data->fullRedraw);
     if (!data->fullRedraw) {
         data->MarkClean();
         data->MarkDirty(shown);
     }
 }
 
-REGISTER_SCREENSAVER(22, L"Harmonograph", "harmonograph", { "harmonograph", "harmo" }, WRAP_LEGACY(RenderHarmonograph), {}, true);
+REGISTER_SCREENSAVER(22, L"Harmonograph", "harmonograph", { "harmonograph", "harmo" }, WRAP_FRAME(RenderHarmonograph), {}, true);

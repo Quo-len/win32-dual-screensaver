@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "../settings/MazeSettings.h"
 #include <vector>
@@ -29,7 +30,9 @@ struct MazeStateLegacy {
     int waitTimer = 0;
 };
 
-void RenderMazeLegacy(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderMazeLegacy(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& state = data->GetCustomState<MazeStateLegacy>(34);
@@ -228,7 +231,7 @@ void RenderMazeLegacy(HDC memDC, ScreenData* data, int width, int height, const 
     }
 
     // 5. Blast the final image to the screen in a single command
-    PresentPixels(memDC, 0, 0, data->pixels.data(), width, height);
+    PresentPixels(frame, 0, 0, data->pixels.data(), width, height);
 }
 
 } // namespace MazeLegacy
@@ -239,7 +242,7 @@ REGISTER_SCREENSAVER(
     L"Maze Generator (Legacy)",
     "maze-legacy",
     { "maze-legacy", "legacy-maze", "maze-old" },
-    WRAP_LEGACY(MazeLegacy::RenderMazeLegacy),
+    WRAP_FRAME(MazeLegacy::RenderMazeLegacy),
     GetMazeSettings(),
     true
 );

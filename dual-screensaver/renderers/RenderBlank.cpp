@@ -178,11 +178,11 @@ void RenderBlank(HDC memDC, ScreenData* data, int width, int height, const RECT&
     IntersectRect(&artRect, &artRect, &rect);
 
     if (full) {
-        ClearBackBuffer(memDC, rect);
+        ClearFrame(FrameFromDC(memDC), ToIRect(rect));
     } else {
         RECT changed;
         UnionRect(&changed, &s.artRect, &artRect);
-        ClearBackBuffer(memDC, changed);
+        ClearFrame(FrameFromDC(memDC), ToIRect(changed));
         data->MarkClean();
         data->MarkDirty(changed);
     }

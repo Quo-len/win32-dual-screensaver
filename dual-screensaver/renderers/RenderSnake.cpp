@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include <vector>
 #include <cstdlib>
 #include <cmath>
@@ -1106,7 +1107,9 @@ static void RenderArcadeFrame(SnakeState& s) {
 // MAIN SCREENSAVER ENTRY POINT
 // ============================================================================
 
-void RenderSnake(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderSnake(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& s = data->GetCustomState<SnakeState>(27);
@@ -1177,7 +1180,7 @@ void RenderSnake(HDC memDC, ScreenData* data, int width, int height, const RECT&
     RenderArcadeFrame(s);
 
     // Pixel-Perfect Stretched Blit (Fills 100% of the display with zero black bars)
-    PresentScaledPixels(memDC, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
+    PresentScaledPixels(frame, 0, 0, width, height, s.fb.data(), s.virtualW, s.virtualH);
 }
 
 // Register as Screensaver ID 27
@@ -1186,7 +1189,7 @@ REGISTER_SCREENSAVER(
     L"Self-Playing Snake",
     "snake",
     { "snake", "ouroboros" },
-    WRAP_LEGACY(RenderSnake),
+    WRAP_FRAME(RenderSnake),
     {},
     true
 );

@@ -210,7 +210,9 @@ static void Ignite(SandState& s) {
 
 } // namespace
 
-void RenderSand(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderSand(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
     auto& s = data->GetCustomState<SandState>(SAND_ID);
 
@@ -241,7 +243,7 @@ void RenderSand(HDC memDC, ScreenData* data, int width, int height, const RECT& 
     if (s.filled * 100 >= s.capacity * std::clamp(g_SandResetFill, 50, 100)) Reset(s);
 
     // Paint each cell as a grain x grain block; one row of cells at a time.
-    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    s.canvas.Begin(frame, 0, 0, width, height);
     for (int y = 0; y < s.gh; ++y) {
         const int py = y * grain;
         if (py >= height) break;
@@ -260,7 +262,6 @@ void RenderSand(HDC memDC, ScreenData* data, int width, int height, const RECT& 
             std::copy(row, row + width, s.canvas.Row(py + k));
         }
     }
-    s.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(
@@ -268,6 +269,6 @@ REGISTER_SCREENSAVER(
     L"Falling Sand",
     "sand",
     { "sand", "falling-sand" },
-    WRAP_LEGACY(RenderSand),
+    WRAP_FRAME(RenderSand),
     GetSandSettings()
 );

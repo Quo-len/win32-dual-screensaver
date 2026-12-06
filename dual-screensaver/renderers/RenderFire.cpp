@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include "../settings/FireSettings.h"
 #include <algorithm>
@@ -87,7 +88,7 @@ void RenderFire(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         state.atlas.Build(memDC, data->hFont, L' ', 95);
         state.atlasFont = data->hFont;
     }
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     for (int i = 0; i < size - 1; i++) {
         int heat = state.grid[i];
@@ -106,7 +107,6 @@ void RenderFire(HDC memDC, ScreenData* data, int width, int height, const RECT& 
         }
     }
 
-    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

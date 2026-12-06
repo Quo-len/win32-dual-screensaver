@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "../settings/JuliaSettings.h"
 #include "ColorTheme.h"
@@ -78,7 +79,7 @@ void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT&
         state.atlasFont = data->hFont;
     }
     state.layout.Update(memDC, rect, W, H);
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     const int charW = tm.tmAveCharWidth;
     const int charH = tm.tmHeight;
@@ -99,7 +100,6 @@ void RenderJulia(HDC memDC, ScreenData* data, int width, int height, const RECT&
             state.atlas.Draw(state.canvas, state.layout.x + x * charW, state.layout.y + y * charH, c - ' ', col);
         }
     }
-    state.canvas.End(memDC);
 
     state.A += g_ASpeed * 0.5f * std::clamp(g_JuliaSpeed, 0.2f, 4.0f);
 }

@@ -4,6 +4,7 @@
 #include <string>
 #include <cstdint>
 #include "settings/SettingItem.h"
+#include "utils/Frame.h"
 
 struct ScreenData;
 
@@ -14,6 +15,9 @@ struct RenderContext {
     int width = 0;
     int height = 0;
     RECT rect = { 0, 0, 0, 0 };
+
+    // The back buffer's pixels, the same surface `hdc` draws into.
+    Frame frame;
 
     // Pre-calculated terminal font metrics (Consolas)
     int charWidth = 0;
@@ -34,6 +38,11 @@ typedef void (*RenderCtxFn)(const RenderContext& ctx);
 typedef void (*RenderLegacyFn)(HDC memDC, ScreenData* data, int width, int height, const RECT& rect);
 
 #define WRAP_LEGACY(fn) [](const RenderContext& ctx) { fn(ctx.hdc, ctx.data, ctx.width, ctx.height, ctx.rect); }
+
+// Portable render function: draws into the frame's pixels only, no GDI.
+typedef void (*RenderFrameFn)(const Frame& frame, ScreenData* data);
+
+#define WRAP_FRAME(fn) [](const RenderContext& ctx) { fn(ctx.frame, ctx.data); }
 
 // Metadata & execution descriptor for a screensaver
 struct ScreensaverDef {

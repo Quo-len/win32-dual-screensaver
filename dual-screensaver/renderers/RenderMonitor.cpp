@@ -407,8 +407,8 @@ void RenderMonitor(HDC memDC, ScreenData* data, int width, int height, const REC
         s.lastSampleTick = first ? now - static_cast<ULONGLONG>(std::clamp(g_MonitorRefresh, 250, 2000)) + 250 : now;
     }
 
-    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
-    const bool redraw = refresh || data->fullRedraw || !s.drawn || s.drawnW != width || s.drawnH != height || !s.canvas.IsDirect();
+    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
+    const bool redraw = refresh || data->fullRedraw || !s.drawn || s.drawnW != width || s.drawnH != height;
     if (redraw) {
         s.canvas.Clear(0x000000);
         Draw(s, width, height);
@@ -418,7 +418,6 @@ void RenderMonitor(HDC memDC, ScreenData* data, int width, int height, const REC
     } else {
         data->MarkClean();
     }
-    s.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

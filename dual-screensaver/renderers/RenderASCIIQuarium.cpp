@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include "../settings/AquariumSettings.h"
 #include <vector>
@@ -867,7 +868,7 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
         s.atlasFont = data->hFont;
     }
 
-    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
     s.canvas.Clear(((COL_WATER_BG & 0xFF) << 16) | (COL_WATER_BG & 0xFF00) | ((COL_WATER_BG >> 16) & 0xFF));
 
     for (int y = 0; y < rows; ++y) {
@@ -880,7 +881,6 @@ void RenderASCIIQuarium(HDC memDC, ScreenData* data, int width, int height, cons
         }
     }
 
-    s.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

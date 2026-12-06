@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "../settings/GolSettings.h"
 #include "Random.h"
@@ -10,7 +11,9 @@ struct GolState {
     DWORD lastUpdate = 0;
 };
 
-void RenderGoL(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderGoL(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     auto& state = data->GetCustomState<GolState>(1);
 
     int targetCols = width / g_GolCellSize;
@@ -96,7 +99,7 @@ void RenderGoL(HDC memDC, ScreenData* data, int width, int height, const RECT& r
         }
     }
 
-    PresentScaledPixels(memDC, 0, 0, width, height, data->pixels.data(), data->cols, data->rows);
+    PresentScaledPixels(frame, 0, 0, width, height, data->pixels.data(), data->cols, data->rows);
 }
 
 REGISTER_SCREENSAVER(
@@ -104,7 +107,7 @@ REGISTER_SCREENSAVER(
     L"Game of Life",
     "gol",
     { "gol", "life", "gameoflife" },
-    WRAP_LEGACY(RenderGoL),
+    WRAP_FRAME(RenderGoL),
     GetGolSettings(),
     true
 );

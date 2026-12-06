@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include <math.h>
 #include "Clock.h"
@@ -150,7 +151,7 @@ void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const 
         state.atlas.Build(memDC, data->hFont, L' ', 95);
         state.atlasFont = data->hFont;
     }
-    state.canvas.Begin(memDC, 0, 0, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     for (int row = 0; row < rows; row++) {
         double im  = y0 + row * dy;
@@ -201,7 +202,6 @@ void RenderMandelbrot(HDC memDC, ScreenData* data, int width, int height, const 
             state.atlas.Draw(state.canvas, col * cw, row * ch, c - ' ', mandColor(t));
         }
     }
-    state.canvas.End(memDC);
 
     // Switch to next target when double precision gives out
     if (state.mandScale < TARGETS[state.mandTargetIdx].minScale) {

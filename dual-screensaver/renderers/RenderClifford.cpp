@@ -186,7 +186,9 @@ static inline float LerpF(float a, float b, float t) {
 
 } // namespace
 
-void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RECT& rect) {
+void RenderClifford(const Frame& frame, ScreenData* data) {
+    const int width = frame.width;
+    const int height = frame.height;
     if (width <= 0 || height <= 0) return;
 
     auto& state = data->GetCustomState<CliffordState>(20);
@@ -344,11 +346,11 @@ void RenderClifford(HDC memDC, ScreenData* data, int width, int height, const RE
         state.y[k] = oy[k];
     }
 
-    const RECT shown = state.trail.PresentAndFade(memDC, rect.left, rect.top, data->fullRedraw);
+    const IRect shown = state.trail.PresentAndFade(frame, 0, 0, data->fullRedraw);
     if (!data->fullRedraw) {
         data->MarkClean();
         data->MarkDirty(shown);
     }
 }
 
-REGISTER_SCREENSAVER(20, L"Clifford Attractor", "clifford", { "clifford", "attractor" }, WRAP_LEGACY(RenderClifford), {}, true);
+REGISTER_SCREENSAVER(20, L"Clifford Attractor", "clifford", { "clifford", "attractor" }, WRAP_FRAME(RenderClifford), {}, true);

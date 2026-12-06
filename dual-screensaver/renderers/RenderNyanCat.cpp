@@ -9,6 +9,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include "../assets/NyanCatFrames.h"
 #include <vector>
@@ -373,7 +374,7 @@ void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const REC
         return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
     };
 
-    s.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    s.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
     s.canvas.Clear(toRgb(COL_SPACE_BG));
 
     const int cellW = 2 * cW;
@@ -392,7 +393,6 @@ void RenderNyanCat(HDC memDC, ScreenData* data, int width, int height, const REC
         }
     }
 
-    s.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(

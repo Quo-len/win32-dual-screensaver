@@ -2,7 +2,7 @@
 #include "ScreenData.h"
 #include "dual-screensaver.h"
 #include "utils/SystemMetrics.h"
-#include "utils/PixelCanvas.h"
+#include "utils/BackBuffer.h"
 
 #include <iostream>
 #include <fstream>
@@ -155,6 +155,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		ctx.width = width;
 		ctx.height = height;
 		ctx.rect = rect;
+		ctx.frame = FrameFromDC(memDC);
 		if (data->hFont) {
 			TEXTMETRIC tm;
 			HGDIOBJ oldF = SelectObject(memDC, data->hFont);
@@ -489,6 +490,7 @@ int RunGolden(const std::wstring& file, bool update)
 		ctx.width = GOLDEN_W;
 		ctx.height = GOLDEN_H;
 		ctx.rect = rect;
+		ctx.frame = FrameFromDC(memDC);
 		if (data->hFont) {
 			TEXTMETRIC tm;
 			HGDIOBJ oldF = SelectObject(memDC, data->hFont);

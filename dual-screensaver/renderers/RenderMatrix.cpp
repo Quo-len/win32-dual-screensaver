@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "PixelCanvas.h"
 #include "Settings.h"
 #include "../settings/MatrixSettings.h"
 #include "ColorTheme.h"
@@ -78,7 +79,7 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
         state.atlasFontSize = m_fontSize;
     }
 
-    state.canvas.Begin(memDC, rect.left, rect.top, width, height);
+    state.canvas.Begin(FrameFromDC(memDC), 0, 0, width, height);
 
     for (int y = 0; y < m_rows; y++) {
         for (int x = 0; x < m_cols; x++) {
@@ -97,7 +98,6 @@ void RenderMatrix(HDC memDC, ScreenData* data, int width, int height, const RECT
         }
     }
 
-    state.canvas.End(memDC);
 }
 
 REGISTER_SCREENSAVER(
