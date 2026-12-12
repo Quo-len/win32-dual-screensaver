@@ -9,6 +9,21 @@
 HBITMAP CreateBackBuffer(HDC refDC, int w, int h);
 void DeleteBackBuffer(HBITMAP bmp);
 
+// A memory DC with a back buffer selected into it.
+struct DibSurface {
+    HDC dc = NULL;
+    HBITMAP bmp = NULL;
+    HGDIOBJ oldBmp = NULL;
+    int w = 0;
+    int h = 0;
+
+    bool Matches(int width, int height) const { return dc && w == width && h == height; }
+    // Makes the surface width x height, recreating it only when the size changed.
+    // Returns true when it was recreated (its pixels are then undefined).
+    bool Ensure(HDC refDC, int width, int height);
+    void Release();
+};
+
 // Pixels of the back buffer selected into `dc` (pending GDI drawing is flushed first).
 // Returns nullptr when the DC holds any other bitmap.
 uint32_t* GetBackBufferPixels(HDC dc, int& w, int& h);

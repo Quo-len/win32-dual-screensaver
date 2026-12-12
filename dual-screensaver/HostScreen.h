@@ -4,46 +4,30 @@
 #include "utils/BackBuffer.h"
 #include "utils/FontGdi.h"
 
-struct ID3D11Device;
-struct ID3D11DeviceContext;
-struct IDXGISwapChain;
-struct ID3D11Texture2D;
-struct IDXGISurface1;
-
 // A window's ScreenData plus the Win32 resources the host keeps for it.
 struct HostScreen : ScreenData {
+    HostScreen() = default;
+    HostScreen(const HostScreen&) = delete;
+    HostScreen& operator=(const HostScreen&) = delete;
+    ~HostScreen() {
+        back.Release();
+        ReleaseHudResources();
+        if (hFont) DeleteObject(hFont);
+    }
+
     // termFont as a GDI handle, for host-side text
     HFONT hFont = NULL;
 
-    // Persistent off-screen back buffer, recreated only when the window size changes
-    HDC backDC = NULL;
-    HBITMAP backBmp = NULL;
-    HGDIOBJ backOldBmp = NULL;
-    int backW = 0;
-    int backH = 0;
-
-    void ReleaseBackBuffer() {
-        if (backDC) {
-            SelectObject(backDC, backOldBmp);
-            DeleteDC(backDC);
-            backDC = NULL;
-        }
-        if (backBmp) {
-            DeleteBackBuffer(backBmp);
-            backBmp = NULL;
-        }
-        backOldBmp = NULL;
-        backW = backH = 0;
+    void SetTerminalFont(const FontSpec& spec) {
+        if (hFont) DeleteObject(hFont);
+        termFont = spec;
+        hFont = CreateGdiFont(spec);
     }
 
-    bool hudShown = false;
+    // Persistent off-screen back buffer, recreated only when the window size changes
+    DibSurface back;
 
-    // Direct3D 11 Interop context
-    ID3D11Device* pDevice = nullptr;
-    ID3D11DeviceContext* pContext = nullptr;
-    IDXGISwapChain* pSwapChain = nullptr;
-    ID3D11Texture2D* pBackBuffer = nullptr;
-    IDXGISurface1* pSurface = nullptr;
+    bool hudShown = false;
 
     // Live Diagnostics & Performance HUD
     double lastRenderTimeMs = 0.0;

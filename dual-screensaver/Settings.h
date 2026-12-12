@@ -31,3 +31,11 @@ extern const wchar_t* g_modeNames[];
 
 void LoadSettings();
 void SaveSettings();
+
+// One bit per registered screensaver, the layout of g_RandomPool.
+uint64_t AllSaversMask();
+bool InRandomPool(int id);
+
+// In random mode, picks each display's saver from the random pool (from every saver when the
+// pool is empty). Draws Rand() for the primary display first, then the secondary.
+void PickRandomModes();

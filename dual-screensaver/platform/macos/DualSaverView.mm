@@ -26,18 +26,7 @@ void LoadSharedSettings() {
     loaded = true;
     SeedRand(static_cast<uint32_t>(std::time(nullptr)));
     LoadSettings();
-    if (g_RandomMode) {
-        std::vector<int> pool;
-        const int count = ScreensaverRegistry::GetCount();
-        for (int i = 0; i < count; ++i) {
-            if (g_RandomPool & (1ULL << i)) pool.push_back(i);
-        }
-        if (pool.empty()) {
-            for (int i = 0; i < count; ++i) pool.push_back(i);
-        }
-        g_ModePrimary = pool[Rand() % pool.size()];
-        g_ModeSecondary = pool[Rand() % pool.size()];
-    }
+    PickRandomModes();
 }
 
 NSString* ToNSString(const wchar_t* text) {
@@ -116,14 +105,9 @@ NSString* ToNSString(const wchar_t* text) {
     ctx.height = h;
     ctx.frame = frame;
     const FontMetrics fm = MeasureFont(_data->termFont);
-    if (fm.charWidth > 0 && fm.height > 0) {
-        ctx.charWidth = fm.charWidth;
-        ctx.charHeight = fm.height;
-        ctx.termCols = w / fm.charWidth;
-        ctx.termRows = h / fm.height;
-    }
+    ctx.SetCell(fm.charWidth, fm.height);
     const uint64_t now = NowMs();
-    ctx.deltaTime = _lastFrameMs ? std::fmin(std::fmax(static_cast<float>(now - _lastFrameMs) / 1000.0f, 0.001f), 0.2f) : 0.033f;
+    ctx.deltaTime = _lastFrameMs ? FrameDelta(static_cast<double>(now - _lastFrameMs) / 1000.0) : 0.033f;
     _lastFrameMs = now;
     ctx.totalTime = static_cast<double>(now - _data->startTime) / 1000.0;
     ctx.frameIndex = _data->frameCounter;

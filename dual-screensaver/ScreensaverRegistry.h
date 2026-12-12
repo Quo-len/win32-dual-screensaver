@@ -22,6 +22,16 @@ struct RenderContext {
     int termCols = 0;
     int termRows = 0;
 
+    // Sets the terminal cell size and the grid it gives at width x height; ignored unless both
+    // are positive, so set width and height first.
+    void SetCell(int cellW, int cellH) {
+        if (cellW <= 0 || cellH <= 0) return;
+        charWidth = cellW;
+        charHeight = cellH;
+        termCols = width / cellW;
+        termRows = height / cellH;
+    }
+
     // Smooth frame timing
     float deltaTime = 0.033f;
     double totalTime = 0.0;

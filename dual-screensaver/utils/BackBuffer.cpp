@@ -27,6 +27,29 @@ void DeleteBackBuffer(HBITMAP bmp) {
     DeleteObject(bmp);
 }
 
+bool DibSurface::Ensure(HDC refDC, int width, int height) {
+    if (Matches(width, height)) return false;
+    Release();
+    dc = CreateCompatibleDC(refDC);
+    bmp = CreateBackBuffer(refDC, width, height);
+    oldBmp = SelectObject(dc, bmp);
+    w = width;
+    h = height;
+    return true;
+}
+
+void DibSurface::Release() {
+    if (dc) {
+        SelectObject(dc, oldBmp);
+        DeleteDC(dc);
+        dc = NULL;
+    }
+    DeleteBackBuffer(bmp);
+    bmp = NULL;
+    oldBmp = NULL;
+    w = h = 0;
+}
+
 uint32_t* GetBackBufferPixels(HDC dc, int& w, int& h) {
     HGDIOBJ bmp = GetCurrentObject(dc, OBJ_BITMAP);
     if (!bmp || std::find(s_backBuffers.begin(), s_backBuffers.end(), bmp) == s_backBuffers.end()) return nullptr;

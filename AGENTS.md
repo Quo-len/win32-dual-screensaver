@@ -43,7 +43,8 @@ dual-screensaver/                 # app sources
 ├── settings/*Settings.h/.cpp     # per-saver settings tables (portable)
 ├── utils/                        # shared code, see §3.4 for which files are portable
 ├── assets/                       # embedded data (bad_apple.bin, headers, icons)
-├── dual-screensaver.cpp          # Win32 host: windows per monitor, message loop
+├── dual-screensaver.cpp          # Win32 entry point: command line, picks what to run
+├── host/                         # Win32 host: monitor windows, frame loop, window proc, F5 HUD
 ├── platform/sdl/HostSdl.cpp      # SDL3 host: the Linux/macOS app `dualsaver`
 ├── HostScreen.h                  # Win32-only per-monitor state (HostScreen : ScreenData)
 ├── ScreenData.h                  # portable per-monitor state + custom state cache
@@ -62,9 +63,9 @@ CMakeLists.txt, CMakePresets.json # CMake build (Windows app + portable targets 
 justfile                          # task runner (PowerShell)
 ```
 
-The vcxproj compiles `renderers\*.cpp`, `settings\*.cpp` and `utils\*.cpp` by wildcard, so new
-files there need no project edit. It excludes `utils\*Posix.cpp`, `*Linux.cpp` and `*Mac.cpp`;
-the Windows CMake build filters the same names.
+The vcxproj compiles `renderers\*.cpp`, `settings\*.cpp`, `utils\*.cpp`, `config\*.cpp` and
+`host\*.cpp` by wildcard, so new files there need no project edit. It excludes
+`utils\*Posix.cpp`, `*Linux.cpp` and `*Mac.cpp`; the Windows CMake build filters the same names.
 
 ---
 

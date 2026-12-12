@@ -2,12 +2,13 @@
 // Shared state and helpers of the Win32 settings window (ConfigUI.h is its public entry point).
 #include "framework.h"
 #include "ScreensaverRegistry.h"
+#include "HostScreen.h"
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
-struct HostScreen;
 namespace Gdiplus { class Graphics; }
 
 namespace config {
@@ -130,18 +131,12 @@ struct ConfigState {
     Snapshot saved;
 
     // Back buffer for flicker-free painting
-    HDC backDC = nullptr;
-    HBITMAP backBmp = nullptr;
-    HGDIOBJ backOld = nullptr;
-    int backW = 0, backH = 0;
+    DibSurface back;
 
     // Live preview of the selected screensaver
-    HostScreen* preview = nullptr;
+    std::unique_ptr<HostScreen> preview;
     int previewMode = -1;
-    HDC pvDC = nullptr;
-    HBITMAP pvBmp = nullptr;
-    HGDIOBJ pvOld = nullptr;
-    int pvW = 0, pvH = 0;
+    DibSurface pv;
     RECT pvRect = {};
     LARGE_INTEGER pvLast = {};
 
@@ -162,8 +157,6 @@ int DetailViewportH(const ConfigState& st);
 void ClampScroll(ConfigState& st);
 
 // Live preview (ConfigPreview.cpp)
-void DestroyPreviewSurface(ConfigState& st);
-void DestroyPreviewData(ConfigState& st);
 void RestartPreview(ConfigState& st);
 void RenderPreviewFrame(ConfigState& st);
 void PresentPreview(ConfigState& st);

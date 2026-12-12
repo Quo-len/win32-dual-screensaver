@@ -80,12 +80,7 @@ struct HeadlessScreen {
         ctx.height = h;
         ctx.frame = Frame{ pixels.data(), w, h, w };
         const FontMetrics fm = MeasureFont(data.termFont);
-        if (fm.charWidth > 0 && fm.height > 0) {
-            ctx.charWidth = fm.charWidth;
-            ctx.charHeight = fm.height;
-            ctx.termCols = w / fm.charWidth;
-            ctx.termRows = h / fm.height;
-        }
+        ctx.SetCell(fm.charWidth, fm.height);
         ctx.deltaTime = 0.033f;
     }
 

@@ -17,15 +17,14 @@ void PaintSidebar(ConfigState& st, HDC dc) {
     FillRectSolid(dc, side, t.sidebar);
 
     const int count = ScreensaverRegistry::GetCount();
-    const uint64_t allMask = count >= 64 ? ~0ULL : ((1ULL << count) - 1);
     int inPool = 0;
-    for (int i = 0; i < count; ++i) if (g_RandomPool & (1ULL << i)) inPool++;
+    for (int i = 0; i < count; ++i) if (InRandomPool(i)) inPool++;
 
     RECT title = { st.S(20), st.S(18), sw - st.S(110), st.S(40) };
     DrawTextIn(st, dc, L"Screensavers", title, st.fonts.section, t.text, DT_SINGLELINE | DT_VCENTER);
 
     wchar_t sub[96];
-    if ((g_RandomPool & allMask) == 0) swprintf_s(sub, L"Random pool empty: all %d are used", count);
+    if ((g_RandomPool & AllSaversMask()) == 0) swprintf_s(sub, L"Random pool empty: all %d are used", count);
     else swprintf_s(sub, L"%d of %d in the random pool", inPool, count);
     RECT subRc = { st.S(20), st.S(42), sw - st.S(16), st.S(60) };
     DrawTextIn(st, dc, sub, subRc, st.fonts.note, t.muted, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -73,7 +72,7 @@ void PaintSidebar(ConfigState& st, HDC dc) {
         int box = st.S(18);
         int boxTop = (item.top + item.bottom - box) / 2;
         RECT check = { st.S(20), boxTop, st.S(20) + box, boxTop + box };
-        bool inPoolItem = (g_RandomPool & (1ULL << row.id)) != 0;
+        bool inPoolItem = InRandomPool(row.id);
         DrawCheckbox(st, check, inPoolItem, IsHover(st, HitKind::ListCheck, row.id));
 
         int right = item.right - st.S(8);
@@ -162,16 +161,16 @@ void PaintDetail(ConfigState& st, HDC dc) {
     StrokeRound(st, frame, 8.0f * st.scale, t.border);
     int inset = st.S(6);
     st.pvRect = { frame.left + inset, frame.top + inset, frame.right - inset, frame.bottom - inset };
-    if (st.pvDC && st.pvW == st.pvRect.right - st.pvRect.left && st.pvH == st.pvRect.bottom - st.pvRect.top) {
+    if (st.pv.dc && st.pv.w == st.pvRect.right - st.pvRect.left && st.pv.h == st.pvRect.bottom - st.pvRect.top) {
         st.g->Flush(Gdiplus::FlushIntentionSync);
-        BitBlt(dc, st.pvRect.left, st.pvRect.top, st.pvW, st.pvH, st.pvDC, 0, 0, SRCCOPY);
+        BitBlt(dc, st.pvRect.left, st.pvRect.top, st.pv.w, st.pv.h, st.pv.dc, 0, 0, SRCCOPY);
     }
 
     int cx = stacked ? x0 : frame.right + st.S(24);
     int cy = stacked ? frame.bottom + st.S(20) : frame.top;
 
     // Random pool card
-    bool inPool = (g_RandomPool & (1ULL << st.selected)) != 0;
+    bool inPool = InRandomPool(st.selected);
     RECT poolCard = { cx, cy, cx + colW, cy + st.S(64) };
     FillRound(st, poolCard, 8.0f * st.scale, t.card);
     StrokeRound(st, poolCard, 8.0f * st.scale, t.border);
@@ -349,20 +348,8 @@ void Paint(ConfigState& st, HDC target) {
     int ch = ClientHeight(st.hwnd);
     if (cw <= 0 || ch <= 0) return;
 
-    if (!st.backDC || st.backW != cw || st.backH != ch) {
-        if (st.backDC) {
-            SelectObject(st.backDC, st.backOld);
-            DeleteDC(st.backDC);
-            DeleteObject(st.backBmp);
-        }
-        st.backDC = CreateCompatibleDC(target);
-        st.backBmp = CreateCompatibleBitmap(target, cw, ch);
-        st.backOld = SelectObject(st.backDC, st.backBmp);
-        st.backW = cw;
-        st.backH = ch;
-    }
-
-    HDC dc = st.backDC;
+    st.back.Ensure(target, cw, ch);
+    HDC dc = st.back.dc;
     int saved = SaveDC(dc);
     SetBkMode(dc, TRANSPARENT);
     ClampScroll(st);

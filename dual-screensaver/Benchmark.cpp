@@ -114,9 +114,10 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 	}
 
 	HDC screenDC = GetDC(NULL);
-	HDC memDC = CreateCompatibleDC(screenDC);
-	HBITMAP memBmp = CreateBackBuffer(screenDC, width, height);
-	HBITMAP oldBmp = (HBITMAP)SelectObject(memDC, memBmp);
+	DibSurface surface;
+	surface.Ensure(screenDC, width, height);
+	ReleaseDC(NULL, screenDC);
+	HDC memDC = surface.dc;
 
 	RECT rect = { 0, 0, width, height };
 
@@ -145,8 +146,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		HostScreen* data = new HostScreen();
 		data->isPrimary = true;
 		data->isPreview = false;
-		data->termFont = TerminalFont(g_TextSize);
-		data->hFont = CreateGdiFont(data->termFont);
+		data->SetTerminalFont(TerminalFont(g_TextSize));
 		data->startTime = NowMs();
 
 		RenderContext ctx;
@@ -154,17 +154,8 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		ctx.width = width;
 		ctx.height = height;
 		ctx.frame = FrameFromDC(memDC);
-		if (data->hFont) {
-			TEXTMETRIC tm;
-			HGDIOBJ oldF = SelectObject(memDC, data->hFont);
-			if (GetTextMetrics(memDC, &tm) && tm.tmAveCharWidth > 0 && tm.tmHeight > 0) {
-				ctx.charWidth = tm.tmAveCharWidth;
-				ctx.charHeight = tm.tmHeight;
-				ctx.termCols = width / tm.tmAveCharWidth;
-				ctx.termRows = height / tm.tmHeight;
-			}
-			SelectObject(memDC, oldF);
-		}
+		int cellW = 0, cellH = 0;
+		if (GdiCellSize(memDC, data->hFont, cellW, cellH)) ctx.SetCell(cellW, cellH);
 		ctx.deltaTime = 0.033f;
 		ctx.totalTime = 0.0;
 		ctx.frameIndex = 0;
@@ -282,7 +273,6 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		if (curGdi > peakGdiHandles) peakGdiHandles = curGdi;
 
 		// 3. Cleanup HostScreen
-		if (data->hFont) DeleteObject(data->hFont);
 		delete data;
 
 		// Compute metrics
@@ -345,10 +335,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 	QueryPerformanceCounter(&totalEnd);
 	double totalDurationSec = (double)(totalEnd.QuadPart - totalStart.QuadPart) / (double)freq.QuadPart;
 
-	SelectObject(memDC, oldBmp);
-	DeleteBackBuffer(memBmp);
-	DeleteDC(memDC);
-	ReleaseDC(NULL, screenDC);
+	surface.Release();
 
 	if (benchWnd) {
 		if (winHdc) ReleaseDC(benchWnd, winHdc);
@@ -460,9 +447,10 @@ int RunGolden(const std::wstring& file, bool update)
 	}
 
 	HDC screenDC = GetDC(NULL);
-	HDC memDC = CreateCompatibleDC(screenDC);
-	HBITMAP memBmp = CreateBackBuffer(screenDC, GOLDEN_W, GOLDEN_H);
-	HBITMAP oldBmp = (HBITMAP)SelectObject(memDC, memBmp);
+	DibSurface surface;
+	surface.Ensure(screenDC, GOLDEN_W, GOLDEN_H);
+	ReleaseDC(NULL, screenDC);
+	HDC memDC = surface.dc;
 	const RECT rect = { 0, 0, GOLDEN_W, GOLDEN_H };
 
 	std::stringstream out;
@@ -480,8 +468,7 @@ int RunGolden(const std::wstring& file, bool update)
 		SeedRand(1);
 		HostScreen* data = new HostScreen();
 		data->isPrimary = true;
-		data->termFont = TerminalFont(g_TextSize);
-		data->hFont = CreateGdiFont(data->termFont);
+		data->SetTerminalFont(TerminalFont(g_TextSize));
 		data->startTime = NowMs();
 
 		RenderContext ctx;
@@ -489,17 +476,8 @@ int RunGolden(const std::wstring& file, bool update)
 		ctx.width = GOLDEN_W;
 		ctx.height = GOLDEN_H;
 		ctx.frame = FrameFromDC(memDC);
-		if (data->hFont) {
-			TEXTMETRIC tm;
-			HGDIOBJ oldF = SelectObject(memDC, data->hFont);
-			if (GetTextMetrics(memDC, &tm) && tm.tmAveCharWidth > 0 && tm.tmHeight > 0) {
-				ctx.charWidth = tm.tmAveCharWidth;
-				ctx.charHeight = tm.tmHeight;
-				ctx.termCols = GOLDEN_W / tm.tmAveCharWidth;
-				ctx.termRows = GOLDEN_H / tm.tmHeight;
-			}
-			SelectObject(memDC, oldF);
-		}
+		int cellW = 0, cellH = 0;
+		if (GdiCellSize(memDC, data->hFont, cellW, cellH)) ctx.SetCell(cellW, cellH);
 		ctx.deltaTime = 0.033f;
 
 		ClearFrame(ctx.frame, ctx.frame.Bounds());
@@ -531,7 +509,6 @@ int RunGolden(const std::wstring& file, bool update)
 				}
 			}
 		}
-		if (data->hFont) DeleteObject(data->hFont);
 		delete data;
 
 		++checked;
@@ -545,10 +522,7 @@ int RunGolden(const std::wstring& file, bool update)
 	}
 	SetTestClock(false);
 
-	SelectObject(memDC, oldBmp);
-	DeleteBackBuffer(memBmp);
-	DeleteDC(memDC);
-	ReleaseDC(NULL, screenDC);
+	surface.Release();
 
 	if (update) {
 		std::ofstream f(file, std::ios::trunc);

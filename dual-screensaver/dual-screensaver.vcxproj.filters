@@ -83,6 +83,9 @@
     <ClCompile Include="config\*.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="host\*.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ScreensaverRegistry.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

@@ -187,18 +187,7 @@ bool ChooseModes(const Options& o) {
         g_RandomMode = 1;
         g_RandomPool = ~0ULL;
     }
-    if (g_RandomMode) {
-        std::vector<int> pool;
-        const int count = ScreensaverRegistry::GetCount();
-        for (int i = 0; i < count; ++i) {
-            if (g_RandomPool & (1ULL << i)) pool.push_back(i);
-        }
-        if (pool.empty()) {
-            for (int i = 0; i < count; ++i) pool.push_back(i);
-        }
-        g_ModePrimary = pool[Rand() % pool.size()];
-        g_ModeSecondary = pool[Rand() % pool.size()];
-    }
+    PickRandomModes();
     return true;
 }
 
@@ -313,14 +302,9 @@ void DrawScreen(Screen& s) {
     ctx.height = s.height;
     ctx.frame = frame;
     const FontMetrics fm = MeasureFont(s.data.termFont);
-    if (fm.charWidth > 0 && fm.height > 0) {
-        ctx.charWidth = fm.charWidth;
-        ctx.charHeight = fm.height;
-        ctx.termCols = s.width / fm.charWidth;
-        ctx.termRows = s.height / fm.height;
-    }
+    ctx.SetCell(fm.charWidth, fm.height);
     const uint64_t now = SDL_GetTicksNS();
-    ctx.deltaTime = s.lastFrameNs ? std::fmin(std::fmax(static_cast<float>(now - s.lastFrameNs) / 1e9f, 0.001f), 0.2f) : 0.033f;
+    ctx.deltaTime = s.lastFrameNs ? FrameDelta(static_cast<double>(now - s.lastFrameNs) / 1e9) : 0.033f;
     s.lastFrameNs = now;
     ctx.totalTime = static_cast<double>(NowMs() - s.data.startTime) / 1000.0;
     ctx.frameIndex = s.data.frameCounter;

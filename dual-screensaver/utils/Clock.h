@@ -6,6 +6,13 @@
 uint64_t NowMs();
 inline uint32_t NowMs32() { return static_cast<uint32_t>(NowMs()); }
 
+// Seconds since the previous frame as a renderer's deltaTime, clamped to 1-200 ms so a stall
+// (window drag, sleep) doesn't make simulations jump.
+inline float FrameDelta(double seconds) {
+    const float dt = static_cast<float>(seconds);
+    return dt < 0.001f ? 0.001f : (dt > 0.2f ? 0.2f : dt);
+}
+
 // Wall-clock local time, like Win32 GetLocalTime.
 struct LocalTime {
     int year, month, day;   // month 1-12

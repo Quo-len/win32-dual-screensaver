@@ -1,7 +1,9 @@
 #include "Settings.h"
 #include "ScreensaverRegistry.h"
 #include "utils/SettingsStore.h"
+#include "utils/Random.h"
 #include <cstring>
+#include <vector>
 
 constexpr int DEFAULT_MODEPRIMARY = 11;
 constexpr int DEFAULT_MODESECONDARY = 1;
@@ -67,4 +69,30 @@ void SaveSettings()
             store->Write32(item.key, raw);
         }
     }
+}
+
+uint64_t AllSaversMask()
+{
+    const int count = ScreensaverRegistry::GetCount();
+    return count >= 64 ? ~0ULL : ((1ULL << count) - 1);
+}
+
+bool InRandomPool(int id)
+{
+    return id >= 0 && id < 64 && (g_RandomPool & (1ULL << id)) != 0;
+}
+
+void PickRandomModes()
+{
+    if (!g_RandomMode) return;
+    std::vector<int> pool;
+    const int count = ScreensaverRegistry::GetCount();
+    for (int i = 0; i < count; ++i) {
+        if (InRandomPool(i)) pool.push_back(i);
+    }
+    if (pool.empty()) {
+        for (int i = 0; i < count; ++i) pool.push_back(i);
+    }
+    g_ModePrimary = pool[Rand() % pool.size()];
+    g_ModeSecondary = pool[Rand() % pool.size()];
 }

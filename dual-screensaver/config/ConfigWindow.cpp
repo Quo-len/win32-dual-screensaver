@@ -172,10 +172,9 @@ void FinishAndClose(ConfigState& st, bool save) {
 }
 
 void Activate(ConfigState& st, const Hit& hit) {
-    const int count = ScreensaverRegistry::GetCount();
     switch (hit.kind) {
     case HitKind::PoolAll:
-        g_RandomPool = count >= 64 ? ~0ULL : ((1ULL << count) - 1);
+        g_RandomPool = AllSaversMask();
         break;
     case HitKind::PoolNone:
         g_RandomPool = 0;
@@ -432,14 +431,9 @@ LRESULT CALLBACK ConfigWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 }
 
 void ReleaseResources(ConfigState& st) {
-    DestroyPreviewData(st);
-    DestroyPreviewSurface(st);
-    if (st.backDC) {
-        SelectObject(st.backDC, st.backOld);
-        DeleteDC(st.backDC);
-        DeleteObject(st.backBmp);
-        st.backDC = nullptr;
-    }
+    st.preview.reset();
+    st.pv.Release();
+    st.back.Release();
     st.fonts.Destroy();
     if (st.editBrush) DeleteObject(st.editBrush);
     st.editBrush = nullptr;

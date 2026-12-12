@@ -17,6 +17,18 @@ HFONT CreateGdiFont(const FontSpec& spec) {
         QUALITY[static_cast<int>(spec.quality)], FAMILY[static_cast<int>(spec.family)], spec.face);
 }
 
+bool GdiCellSize(HDC dc, HFONT font, int& cellW, int& cellH) {
+    if (!font) return false;
+    TEXTMETRICW tm;
+    const HGDIOBJ old = SelectObject(dc, font);
+    const bool ok = GetTextMetricsW(dc, &tm) && tm.tmAveCharWidth > 0 && tm.tmHeight > 0;
+    SelectObject(dc, old);
+    if (!ok) return false;
+    cellW = tm.tmAveCharWidth;
+    cellH = tm.tmHeight;
+    return true;
+}
+
 namespace {
 
 // A memory DC with the font selected, released on scope exit.
