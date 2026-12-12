@@ -1,7 +1,7 @@
 #include "PixelCanvas.h"
 #include <algorithm>
 #include <cstring>
-#include <emmintrin.h>
+#include "Simd.h"
 
 // Destination of a w x h block at (x, y), or nullptr when the frame does not fully contain it.
 static uint32_t* FrameBlock(const Frame& f, int x, int y, int w, int h) {
@@ -93,35 +93,40 @@ static inline uint32_t FadePixel(uint32_t c, uint32_t amount) {
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
 
+#if DS_HAVE_SSE2
 static inline __m128i FadeMask(uint8_t amount) {
     const uint32_t sub = (static_cast<uint32_t>(amount) << 16) | (static_cast<uint32_t>(amount) << 8) | amount;
     return _mm_set1_epi32(static_cast<int>(sub));
 }
+#endif
 
 void FadePixels(uint32_t* pixels, size_t count, uint8_t amount) {
+    size_t i = 0;
+#if DS_HAVE_SSE2
     const __m128i subV = FadeMask(amount);
     const __m128i alphaV = _mm_set1_epi32(static_cast<int>(0xFF000000u));
-
-    size_t i = 0;
     for (; i + 4 <= count; i += 4) {
         __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pixels + i));
         v = _mm_or_si128(_mm_subs_epu8(v, subV), alphaV);
         _mm_storeu_si128(reinterpret_cast<__m128i*>(pixels + i), v);
     }
+#endif
     for (; i < count; ++i) pixels[i] = FadePixel(pixels[i], amount);
 }
 
 // Copies n pixels from src to dst, then fades src in place.
 static void CopyAndFadeSpan(uint32_t* src, uint32_t* dst, int n, uint8_t amount) {
+    int i = 0;
+#if DS_HAVE_SSE2
     const __m128i subV = FadeMask(amount);
     const __m128i alphaV = _mm_set1_epi32(static_cast<int>(0xFF000000u));
-    int i = 0;
     for (; i + 4 <= n; i += 4) {
         __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i));
         _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), v);
         v = _mm_or_si128(_mm_subs_epu8(v, subV), alphaV);
         _mm_storeu_si128(reinterpret_cast<__m128i*>(src + i), v);
     }
+#endif
     for (; i < n; ++i) {
         dst[i] = src[i];
         src[i] = FadePixel(src[i], amount);
@@ -243,13 +248,17 @@ void PixelCanvas::FillRect(int x, int y, int w, int h, uint32_t rgb) {
     if (x0 >= x1 || y0 >= y1) return;
 
     const uint32_t col = 0xFF000000u | (rgb & 0x00FFFFFFu);
+#if DS_HAVE_SSE2
     const __m128i colV = _mm_set1_epi32(static_cast<int>(col));
+#endif
     for (int row = y0; row < y1; ++row) {
         uint32_t* dst = base + static_cast<size_t>(row) * stride;
         int colIdx = x0;
+#if DS_HAVE_SSE2
         for (; colIdx + 4 <= x1; colIdx += 4) {
             _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + colIdx), colV);
         }
+#endif
         for (; colIdx < x1; ++colIdx) dst[colIdx] = col;
     }
 }

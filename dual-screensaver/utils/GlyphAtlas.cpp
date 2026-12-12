@@ -1,7 +1,7 @@
 #include "GlyphAtlas.h"
 #include <cstring>
 #include <algorithm>
-#include <emmintrin.h>
+#include "Simd.h"
 
 void GlyphAtlas::Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb) const {
     if (index < 0 || index >= glyphCount) return;
@@ -21,6 +21,7 @@ void GlyphAtlas::Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb
     const int stride = cellW;
     const uint32_t* glyph = coverage.data() + static_cast<size_t>(index) * cellW * cellH;
 
+#if DS_HAVE_SSE2
     // Per-channel (coverage * color + 127) / 255, four pixels at a time. For u = v + 127
     // (at most 255 * 255 + 127), u / 255 == (u + 1 + (u >> 8)) >> 8 exactly.
     const __m128i zero = _mm_setzero_si128();
@@ -33,17 +34,20 @@ void GlyphAtlas::Draw(PixelCanvas& canvas, int x, int y, int index, uint32_t rgb
         __m128i u = _mm_add_epi16(_mm_mullo_epi16(cov16, colorV), bias);
         return _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(u, one), _mm_srli_epi16(u, 8)), 8);
     };
+#endif
 
     for (int sy = sy0; sy < sy1; ++sy) {
         const uint32_t* src = glyph + static_cast<size_t>(sy) * stride;
         uint32_t* dst = canvas.Row(originY + sy) + originX;
         int sx = sx0;
+#if DS_HAVE_SSE2
         for (; sx + 4 <= sx1; sx += 4) {
             const __m128i cov = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + sx));
             const __m128i lit = _mm_packus_epi16(scale(_mm_unpacklo_epi8(cov, zero)), scale(_mm_unpackhi_epi8(cov, zero)));
             const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dst + sx));
             _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + sx), _mm_and_si128(_mm_max_epu8(lit, d), rgbMask));
         }
+#endif
         for (; sx < sx1; ++sx) {
             const uint32_t cov = src[sx];
             if ((cov & 0x00FFFFFF) == 0) continue;
@@ -86,6 +90,7 @@ void GlyphAtlas::DrawBlendClipped(PixelCanvas& canvas, int x, int y, int index, 
     const int stride = cellW;
     const uint32_t* glyph = coverage.data() + static_cast<size_t>(index) * cellW * cellH;
 
+#if DS_HAVE_SSE2
     const __m128i zero = _mm_setzero_si128();
     const __m128i colorV = _mm_set_epi16(0, static_cast<short>(cr), static_cast<short>(cg), static_cast<short>(cb),
                                          0, static_cast<short>(cr), static_cast<short>(cg), static_cast<short>(cb));
@@ -99,11 +104,13 @@ void GlyphAtlas::DrawBlendClipped(PixelCanvas& canvas, int x, int y, int index, 
         __m128i u = _mm_add_epi16(num, bias);
         return _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(u, one), _mm_srli_epi16(u, 8)), 8);
     };
+#endif
 
     for (int sy = sy0; sy < sy1; ++sy) {
         const uint32_t* src = glyph + static_cast<size_t>(sy) * stride;
         uint32_t* dst = canvas.Row(originY + sy) + originX;
         int sx = sx0;
+#if DS_HAVE_SSE2
         for (; sx + 4 <= sx1; sx += 4) {
             const __m128i cov = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + sx));
             const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dst + sx));
@@ -111,6 +118,7 @@ void GlyphAtlas::DrawBlendClipped(PixelCanvas& canvas, int x, int y, int index, 
             const __m128i hi = blendHalf(_mm_unpackhi_epi8(cov, zero), _mm_unpackhi_epi8(d, zero));
             _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + sx), _mm_or_si128(_mm_packus_epi16(lo, hi), alphaMask));
         }
+#endif
         for (; sx < sx1; ++sx) {
             const uint32_t cov = src[sx];
             if ((cov & 0x00FFFFFF) == 0) continue;
