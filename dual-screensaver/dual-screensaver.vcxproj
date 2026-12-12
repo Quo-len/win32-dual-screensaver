@@ -166,6 +166,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="Benchmark.h" />
+    <ClInclude Include="config\*.h" />
     <ClInclude Include="dual-screensaver.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="ScreensaverRegistry.h" />
@@ -185,7 +186,7 @@
     <ClCompile Include="settings\*.cpp" />
     <ClCompile Include="utils\*.cpp" Exclude="utils\*Posix.cpp;utils\*Linux.cpp;utils\*Mac.cpp" />
     <ClCompile Include="Settings.cpp" />
-    <ClCompile Include="ConfigUI.cpp" />
+    <ClCompile Include="config\*.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="dual-screensaver.rc" />

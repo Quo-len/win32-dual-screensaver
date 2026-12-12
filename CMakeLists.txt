@@ -78,10 +78,12 @@ if(WIN32)
     file(GLOB RENDERERS CONFIGURE_DEPENDS ${SRC}/renderers/*.cpp)
     file(GLOB SETTINGS  CONFIGURE_DEPENDS ${SRC}/settings/*.cpp)
     file(GLOB UTILS     CONFIGURE_DEPENDS ${SRC}/utils/*.cpp)
+    file(GLOB CONFIG_UI CONFIGURE_DEPENDS ${SRC}/config/*.cpp)
     list(SORT RENDERERS CASE INSENSITIVE)
     list(SORT SETTINGS CASE INSENSITIVE)
     list(FILTER UTILS EXCLUDE REGEX "(Posix|Linux|Mac)\\.cpp$")
     list(SORT UTILS CASE INSENSITIVE)
+    list(SORT CONFIG_UI CASE INSENSITIVE)
 
     # Same source order as the Visual Studio project: with /fp:fast and whole-program
     # optimization the link order can change floating-point results, which the golden
@@ -92,7 +94,7 @@ if(WIN32)
         ${SRC}/ScreensaverRegistry.cpp
         ${RENDERERS} ${SETTINGS} ${UTILS}
         ${SRC}/Settings.cpp
-        ${SRC}/ConfigUI.cpp
+        ${CONFIG_UI}
         ${SRC}/dual-screensaver.rc
     )
     target_include_directories(DualScreenSaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets)

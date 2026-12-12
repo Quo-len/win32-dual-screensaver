@@ -80,7 +80,7 @@
     <ClCompile Include="Settings.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ConfigUI.cpp">
+    <ClCompile Include="config\*.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ScreensaverRegistry.cpp">

@@ -1,7 +1,7 @@
 # AGENTS.md — Guide for AI Agents and Developers Working on DualSaver
 
-DualSaver is a multi-monitor screensaver with 44 modes. It ships as a Win32 app today and is
-being ported to Linux and macOS (plan and progress: `docs/CROSS_PLATFORM.md`). This file says
+DualSaver is a multi-monitor screensaver with 44 modes. It runs on Windows (Win32 app) and on
+Linux and macOS (SDL3 app, XScreenSaver module, macOS `.saver`). This file says
 where code goes, which rules it must follow, and how to prove a change works.
 
 ---
@@ -49,13 +49,13 @@ dual-screensaver/                 # app sources
 ├── ScreenData.h                  # portable per-monitor state + custom state cache
 ├── ScreensaverRegistry.h/.cpp    # REGISTER_SCREENSAVER, aliases, dispatch (portable)
 ├── Settings.h/.cpp               # loads/saves all settings through SettingsStore (portable)
-├── ConfigUI.h/.cpp               # Win32 settings dialog
+├── ConfigUI.h                    # Win32 settings window entry point
+├── config/                       # settings window: model, preview, widgets, paint, window proc
 ├── Benchmark.h/.cpp              # headless benchmark and golden-frame harness (Win32)
 ├── dual-screensaver.rc           # Win32 resources (UTF-16 LE!): dialogs, icons, RCDATA
 └── dual-screensaver.vcxproj      # MSBuild project, wildcard includes
 cmake/EmbedAssets.cmake           # non-Windows asset embedding (.incbin)
 tests/                            # CTest tests, golden hashes, no_windows.h
-docs/CROSS_PLATFORM.md            # porting plan; update it when a step changes
 .github/workflows/build.yml       # Windows app build, benchmark, release artifacts
 .github/workflows/portable.yml    # CMake build + CTest on Windows, Linux, macOS
 CMakeLists.txt, CMakePresets.json # CMake build (Windows app + portable targets + tests)
