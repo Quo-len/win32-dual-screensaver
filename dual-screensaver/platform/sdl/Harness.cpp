@@ -26,8 +26,16 @@ constexpr int GOLDEN_H = 720;
 constexpr int GOLDEN_FRAMES[] = { 1, 30, 90 };
 constexpr uint64_t GOLDEN_CLOCK_START = 1000000;
 
-// Savers that show live data (wall clock, system load) cannot have fixed frames.
-bool GoldenSkips(int mode) { return mode == 11 || mode == 41; }
+// Savers that show live data (wall clock, system load) cannot have fixed frames. Off Windows,
+// glibc picks its libm per CPU (FMA or not), and Curl Noise's chaotic particles amplify those
+// last-bit differences, so its frames depend on the machine.
+bool GoldenSkips(int mode) {
+#ifdef _WIN32
+    return mode == 11 || mode == 41;
+#else
+    return mode == 11 || mode == 21 || mode == 41;
+#endif
+}
 
 uint64_t HashPixels(const uint32_t* px, size_t count) {
     uint64_t h = 1469598103934665603ull;

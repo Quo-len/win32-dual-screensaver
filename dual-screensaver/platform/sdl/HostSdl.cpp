@@ -475,6 +475,8 @@ int main(int argc, char** argv) {
     Options opt;
     if (!ParseArgs(argc, argv, opt)) return 2;
     SeedRand(static_cast<uint32_t>(std::time(nullptr)));
+    // Golden frames use the built-in defaults, never this machine's saved settings.
+    if (opt.golden) return RunGolden(opt.golden, opt.update);
     LoadSettings();
 
     if (opt.xscreensaverConfig) {
@@ -487,7 +489,6 @@ int main(int argc, char** argv) {
         out << xml;
         return out ? 0 : 1;
     }
-    if (opt.golden) return RunGolden(opt.golden, opt.update);
     if (opt.benchmark) return opt.benchmark4k ? RunBenchmark(3840, 2160, 25, 75) : RunBenchmark(1920, 1080, 25, 75);
     if (!opt.config && !ChooseModes(opt)) return 2;
 

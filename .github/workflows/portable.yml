@@ -50,6 +50,17 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
+      # Release builds use /fp:fast and /GL, so float-heavy savers hash differently with each
+      # MSVC version. Record the Win32 app's frames with this runner's compiler, then ctest
+      # checks that they reproduce and that the SDL host draws the same pixels.
+      - name: Record Win32 golden frames
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath build/Release/DualScreenSaver.exe -ArgumentList '--golden tests/golden/windows.txt --update' -Wait -NoNewWindow -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          git diff --stat tests/golden/windows.txt
+
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 

@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 project(DualSaver VERSION 1.3.0 LANGUAGES CXX)
+if(APPLE)
+    # Enabled here, before SDL's subproject enables OBJC, so the top level gets both rule sets.
+    enable_language(OBJC OBJCXX)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -176,7 +180,6 @@ if(DUALSAVER_SDL)
     # macOS: DualSaver.app (the SDL app) and DualSaver.saver (a ScreenSaverView bundle for
     # System Settings). Both are ad-hoc signed by CI; release builds need a Developer ID.
     if(APPLE)
-        enable_language(OBJCXX)
         set(MAC_ICON ${CMAKE_SOURCE_DIR}/packaging/macos/DualSaver.icns)
         set_source_files_properties(${MAC_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
         target_sources(dualsaver PRIVATE ${MAC_ICON})

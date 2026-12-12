@@ -122,8 +122,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 {
 	hInst = hInstance;
 	SeedRand((unsigned int)time(NULL));
-	LoadSettings();
 
+	// Golden frames use the built-in defaults, never this machine's saved settings.
 	if (wcsstr(lpCmdLine, L"--golden"))
 	{
 		int argc = 0;
@@ -137,6 +137,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		LocalFree(argv);
 		return RunGolden(file, update);
 	}
+	LoadSettings();
 
 	if (wcsstr(lpCmdLine, L"/benchmark") || wcsstr(lpCmdLine, L"--benchmark") || wcsstr(lpCmdLine, L"/bench") || wcsstr(lpCmdLine, L"-bench"))
 	{
