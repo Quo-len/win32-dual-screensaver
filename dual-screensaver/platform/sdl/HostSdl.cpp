@@ -1,11 +1,11 @@
 // SDL3 host: runs the screensavers on Linux and macOS (and on Windows, for comparison with the
 // Win32 host). One fullscreen window per display, rendered in parallel.
 //
-//   dualsaver [mode [mode2]] [--random] [--window] [--frames N]
+//   dualsaver [mode [mode2]] [--random] [--window] [--frames N]   F5 toggles the performance HUD
 //   dualsaver --xscreensaver          draw into $XSCREENSAVER_WINDOW (or -window-id ID)
 //   dualsaver --xscreensaver-config [FILE]   write the XScreenSaver module description
 //   dualsaver --config                settings screen
-//   dualsaver --golden FILE [--update] | --benchmark [4k]
+//   dualsaver --golden FILE [--update] | --benchmark [visual] [4k]
 //   dualsaver --smoke [--shots DIR]   render every mode in a hidden window, optionally saving
 //                                     each mode's last frame as DIR/<mode>.png
 #include "ConfigScreen.h"
@@ -17,14 +17,18 @@
 #include "Clock.h"
 #include "PixelCanvas.h"
 #include "Random.h"
+#include "SysInfo.h"
+#include "UiDraw.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <algorithm>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <cwchar>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -49,6 +53,7 @@ struct Options {
     const char* xscreensaverConfigFile = nullptr;
     bool benchmark = false;
     bool benchmark4k = false;
+    bool benchmarkVisual = false;
     bool update = false;
     const char* golden = nullptr;
     const char* shotsDir = nullptr;
@@ -105,10 +110,43 @@ private:
     std::thread thread;
 };
 
+constexpr uint32_t Rgb(int r, int g, int b) {
+    return (static_cast<uint32_t>(r) << 16) | (static_cast<uint32_t>(g) << 8) | static_cast<uint32_t>(b);
+}
+
+// The F5 performance HUD. The main thread updates it between frames, while no screen renders.
+struct HudState {
+    bool visible = false;
+    double cpuPercent = 0.0;  // this process, share of the whole machine
+    double ramMB = 0.0;
+    int screens = 0;
+    uint64_t lastSampleNs = 0;
+    double lastCpuSeconds = 0.0;
+};
+
+HudState g_hud;
+
+// Main thread: refreshes the process figures every half second.
+void UpdateHud(int screens) {
+    g_hud.screens = screens;
+    const uint64_t now = SDL_GetTicksNS();
+    if (g_hud.lastSampleNs && now - g_hud.lastSampleNs < 500'000'000) return;
+    const ProcessUsage usage = ReadProcessUsage();
+    if (g_hud.lastSampleNs) {
+        const double wall = static_cast<double>(now - g_hud.lastSampleNs) / 1e9;
+        const int cores = std::max(1, SDL_GetNumLogicalCPUCores());
+        g_hud.cpuPercent = 100.0 * (usage.cpuSeconds - g_hud.lastCpuSeconds) / wall / cores;
+    }
+    g_hud.ramMB = usage.ramMB;
+    g_hud.lastCpuSeconds = usage.cpuSeconds;
+    g_hud.lastSampleNs = now;
+}
+
 struct Screen {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* texture = nullptr;
+    SDL_DisplayID display = 0;  // fullscreen screens: the display they cover
     std::vector<uint32_t> pixels;
     int width = 0, height = 0;
     int mode = 0;
@@ -117,6 +155,15 @@ struct Screen {
     ScreenData data;
     uint64_t lastFrameNs = 0;
     std::unique_ptr<RenderWorker> worker;
+
+    // F5 HUD figures and font, scaled with the display
+    float scale = 1.0f;
+    double lastRenderMs = 0.0, avgRenderMs = 0.0, fps = 0.0;
+    uint64_t fpsStartNs = 0;
+    int fpsFrames = 0;
+    bool hudShown = false;
+    ui::TextFont hudFont;
+    float hudFontScale = 0.0f;
 
     ~Screen() {
         worker.reset();
@@ -143,8 +190,10 @@ bool ParseArgs(int argc, char** argv, Options& o) {
         }
         else if (is("--benchmark")) {
             o.benchmark = true;
-            if (hasValue && std::strcmp(argv[i + 1], "4k") == 0) {
-                o.benchmark4k = true;
+            for (int extra = 0; extra < 2 && i + 1 < argc; ++extra) {
+                if (std::strcmp(argv[i + 1], "4k") == 0) o.benchmark4k = true;
+                else if (std::strcmp(argv[i + 1], "visual") == 0) o.benchmarkVisual = true;
+                else break;
                 ++i;
             }
         }
@@ -163,7 +212,7 @@ bool ParseArgs(int argc, char** argv, Options& o) {
             std::fprintf(stderr,
                 "usage: dualsaver [mode [mode2]] [--random] [--window] [--frames N]\n"
                 "       dualsaver --config | --xscreensaver | --xscreensaver-config [FILE]\n"
-                "       dualsaver --golden FILE [--update] | --benchmark [4k] | --smoke [--shots DIR]\n");
+                "       dualsaver --golden FILE [--update] | --benchmark [visual] [4k] | --smoke [--shots DIR]\n");
             return false;
         }
     }
@@ -239,6 +288,7 @@ void InitScreenData(Screen& s, bool primary) {
     s.data.startTime = NowMs();
     s.data.termFont = TerminalFont(g_TextSize);
     s.lastFrameNs = 0;
+    s.avgRenderMs = 0.0;
 }
 
 bool FinishScreen(Screen& s, bool primary) {
@@ -283,6 +333,8 @@ bool Resize(Screen& s) {
     s.texture = SDL_CreateTexture(s.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
     if (!s.texture) return false;
     SDL_SetTextureScaleMode(s.texture, SDL_SCALEMODE_NEAREST);
+    const float scale = SDL_GetWindowDisplayScale(s.window);
+    s.scale = scale > 0.0f ? scale : 1.0f;
     s.width = w;
     s.height = h;
     s.pixels.assign(static_cast<size_t>(w) * h, 0xFF000000);
@@ -290,9 +342,51 @@ bool Resize(Screen& s) {
     return true;
 }
 
+// Draws the F5 HUD card over the frame, as the Win32 host's DrawDebugHUD does.
+void DrawHud(Screen& s) {
+    const auto S = [&](int v) { return static_cast<int>(std::lround(v * s.scale)); };
+    if (s.hudFontScale != s.scale) {
+        FontSpec spec = TerminalFont(S(14));
+        spec.weight = 600;
+        s.hudFont.Build(spec);
+        s.hudFontScale = s.scale;
+    }
+    constexpr int kLines = 6;
+    const int lineH = S(20);
+    const ui::Rect box = { s.width - S(330), S(20), s.width - S(20), S(20) + S(18) + kLines * lineH };
+    ui::Painter p;
+    p.Begin({ s.pixels.data(), s.width, s.height, s.width });
+    p.FillRound(box, 4.0f * s.scale, Rgb(15, 20, 28));
+    p.StrokeRound(box, 4.0f * s.scale, Rgb(55, 75, 110), std::max(1.0f, s.scale));
+
+    int y = box.y0 + S(10);
+    const auto line = [&](uint32_t color, const wchar_t* text) {
+        s.hudFont.Draw(p, text, { box.x0 + S(12), y, box.x1 - S(6), y + lineH }, color, ui::kLeft);
+        y += lineH;
+    };
+    const ScreensaverDef* def = ScreensaverRegistry::GetById(s.mode);
+    const double avg = s.avgRenderMs;
+    const uint32_t perf = avg > 16.67 ? Rgb(255, 90, 90) : (avg > 8.0 ? Rgb(255, 180, 50) : Rgb(80, 230, 120));
+    wchar_t buf[128];
+    line(Rgb(255, 205, 50), L"[F5] PERFORMANCE HUD");
+    std::swprintf(buf, 128, L"Mode: %ls (#%02d)", def ? def->name : L"?", s.mode);
+    line(Rgb(220, 230, 245), buf);
+    std::swprintf(buf, 128, L"Render: %.2f ms (Avg: %.2f ms)", s.lastRenderMs, avg);
+    line(perf, buf);
+    std::swprintf(buf, 128, L"FPS: %.0f / 30 (Max: %.0f)", s.fps, avg > 0.001 ? 1000.0 / avg : 9999.0);
+    line(Rgb(180, 200, 220), buf);
+    std::swprintf(buf, 128, L"CPU: %.1f%% | RAM: %.1f MB", g_hud.cpuPercent, g_hud.ramMB);
+    line(Rgb(130, 210, 255), buf);
+    std::swprintf(buf, 128, L"Res: %dx%d | Screens: %d", s.width, s.height, g_hud.screens);
+    line(Rgb(140, 170, 200), buf);
+}
+
 // Renders one frame into the screen's pixels. Touches only `s`, so screens render in parallel.
 void DrawScreen(Screen& s) {
     const ScreensaverDef* def = ScreensaverRegistry::GetById(s.mode);
+    const bool showHud = g_hud.visible;
+    // The HUD is drawn into the saver's pixels; a full redraw paints over it once it is hidden.
+    if (s.hudShown && !showHud) s.data.fullRedraw = true;
     const Frame frame{ s.pixels.data(), s.width, s.height, s.width };
     if (!def || !def->skipsClear) ClearFrame(frame, frame.Bounds());
 
@@ -312,7 +406,21 @@ void DrawScreen(Screen& s) {
     s.data.BeginFrameDamage();
     ScreensaverRegistry::Execute(s.mode, ctx);
     s.data.frameCounter++;
-    s.redrawAll = s.data.dirtyAll || s.data.fullRedraw;
+
+    const uint64_t done = SDL_GetTicksNS();
+    s.lastRenderMs = static_cast<double>(done - now) / 1e6;
+    s.avgRenderMs = s.avgRenderMs > 0.0 ? s.avgRenderMs * 0.9 + s.lastRenderMs * 0.1 : s.lastRenderMs;
+    ++s.fpsFrames;
+    if (!s.fpsStartNs) s.fpsStartNs = done;
+    if (done - s.fpsStartNs >= 500'000'000) {
+        s.fps = s.fpsFrames * 1e9 / static_cast<double>(done - s.fpsStartNs);
+        s.fpsFrames = 0;
+        s.fpsStartNs = done;
+    }
+    if (showHud) DrawHud(s);
+
+    s.redrawAll = s.data.dirtyAll || s.data.fullRedraw || showHud;
+    s.hudShown = showHud;
     s.data.fullRedraw = false;
     s.needsPresent = s.redrawAll || !s.data.dirtyRects.empty();
 }
@@ -361,6 +469,104 @@ int RunSmoke(const char* shotsDir) {
     return 0;
 }
 
+// The first screen renders on the main thread; every other one on its own worker.
+void AssignWorkers(std::vector<std::unique_ptr<Screen>>& screens) {
+    for (size_t i = 0; i < screens.size(); ++i) {
+        if (i == 0) {
+            screens[i]->worker.reset();
+        } else if (!screens[i]->worker) {
+            const uint32_t seed = static_cast<uint32_t>(std::time(nullptr)) ^ (static_cast<uint32_t>(i) * 2654435761u);
+            screens[i]->worker = std::make_unique<RenderWorker>(seed);
+        }
+    }
+}
+
+// Keeps one fullscreen screen per display, as displays are plugged in, removed or rearranged:
+// closes screens whose display is gone, opens screens on new displays, moves the others onto
+// their display, and gives the primary display the primary mode. Main thread, between frames.
+void ReconcileDisplays(std::vector<std::unique_ptr<Screen>>& screens) {
+    int count = 0;
+    SDL_DisplayID* list = SDL_GetDisplays(&count);
+    if (!list) return;
+    const std::vector<SDL_DisplayID> displays(list, list + count);
+    SDL_free(list);
+    if (displays.empty()) return;
+    const SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+
+    std::erase_if(screens, [&](const std::unique_ptr<Screen>& s) {
+        return std::find(displays.begin(), displays.end(), s->display) == displays.end();
+    });
+    for (const SDL_DisplayID id : displays) {
+        SDL_Rect bounds{};
+        if (!SDL_GetDisplayBounds(id, &bounds)) continue;
+        const bool isPrimary = id == primary;
+        const auto it = std::find_if(screens.begin(), screens.end(),
+                                     [id](const std::unique_ptr<Screen>& s) { return s->display == id; });
+        if (it == screens.end()) {
+            auto s = std::make_unique<Screen>();
+            s->display = id;
+            if (OpenScreen(*s, bounds, true, false, isPrimary)) screens.push_back(std::move(s));
+            continue;
+        }
+        Screen& s = **it;
+        SDL_SetWindowPosition(s.window, bounds.x, bounds.y);
+        if (s.data.isPrimary != isPrimary) {
+            InitScreenData(s, isPrimary);
+            s.mode = isPrimary ? g_ModePrimary : g_ModeSecondary;
+            s.data.fullRedraw = true;
+        }
+    }
+    AssignWorkers(screens);
+}
+
+// The benchmark with every frame shown in a window, scaled to fit the display. Esc stops it.
+int RunVisualBenchmark(int width, int height) {
+    float fit = 1.0f;
+    SDL_Rect usable;
+    if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable)) {
+        fit = std::min({ 1.0f, usable.w * 0.9f / width, usable.h * 0.9f / height });
+    }
+    SDL_Window* window = SDL_CreateWindow("DualSaver - Visual Benchmark (Esc to exit)", static_cast<int>(width * fit),
+                                          static_cast<int>(height * fit), 0);
+    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
+    SDL_Texture* texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                                        width, height) : nullptr;
+    if (!texture) {
+        std::fprintf(stderr, "visual benchmark: %s\n", SDL_GetError());
+        if (renderer) SDL_DestroyRenderer(renderer);
+        if (window) SDL_DestroyWindow(window);
+        return 1;
+    }
+    SDL_SetRenderVSync(renderer, 0);
+
+    const auto show = [&](const uint32_t* pixels, int w, int, const std::string& caption) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return false;
+            if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) return false;
+        }
+        SDL_UpdateTexture(texture, nullptr, pixels, w * static_cast<int>(sizeof(uint32_t)));
+        SDL_RenderTexture(renderer, texture, nullptr, nullptr);
+        // Caption card in the top-left corner, in SDL's built-in 8x8 font drawn at twice its size.
+        const float textScale = 2.0f;
+        const float cardW = static_cast<float>(SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE * caption.size() + 24) * textScale;
+        const SDL_FRect card{ 20, 20, cardW, (SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE + 12) * textScale };
+        SDL_SetRenderDrawColor(renderer, 15, 22, 32, 255);
+        SDL_RenderFillRect(renderer, &card);
+        SDL_SetRenderScale(renderer, textScale, textScale);
+        SDL_SetRenderDrawColor(renderer, 100, 230, 140, 255);
+        SDL_RenderDebugText(renderer, card.x / textScale + 12, card.y / textScale + 6, caption.c_str());
+        SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+        SDL_RenderPresent(renderer);
+        return true;
+    };
+    const int result = RunBenchmark(width, height, 25, 75, show);
+    SDL_DestroyTexture(texture);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    return result;
+}
+
 int RunScreens(const Options& opt) {
     std::vector<std::unique_ptr<Screen>> screens;
     const char* envWindow = SDL_getenv("XSCREENSAVER_WINDOW");
@@ -373,26 +579,14 @@ int RunScreens(const Options& opt) {
         auto s = std::make_unique<Screen>();
         if (OpenScreen(*s, SDL_Rect{ 0, 0, 1280, 720 }, false, false, true)) screens.push_back(std::move(s));
     } else {
-        int count = 0;
-        SDL_DisplayID* displays = SDL_GetDisplays(&count);
-        const SDL_DisplayID primary = SDL_GetPrimaryDisplay();
-        for (int i = 0; i < count; ++i) {
-            SDL_Rect bounds{};
-            if (!SDL_GetDisplayBounds(displays[i], &bounds)) continue;
-            auto s = std::make_unique<Screen>();
-            if (OpenScreen(*s, bounds, true, false, displays[i] == primary)) screens.push_back(std::move(s));
-        }
-        SDL_free(displays);
+        ReconcileDisplays(screens);
     }
     if (screens.empty()) {
         std::fprintf(stderr, "no window: %s\n", SDL_GetError());
         return 1;
     }
-    // The first screen renders on this thread; every other one on its own worker.
-    for (size_t i = 1; i < screens.size(); ++i) {
-        const uint32_t seed = static_cast<uint32_t>(std::time(nullptr)) ^ (static_cast<uint32_t>(i) * 2654435761u);
-        screens[i]->worker = std::make_unique<RenderWorker>(seed);
-    }
+    AssignWorkers(screens);
+    const bool followDisplays = !embedded && !opt.windowed;
 
     // Only a standalone screensaver exits on input; XScreenSaver stops its module itself.
     const bool exitOnInput = !opt.windowed && !embedded;
@@ -402,14 +596,22 @@ int RunScreens(const Options& opt) {
     uint64_t next = SDL_GetTicksNS();
     for (long frame = 0; running && (opt.frames < 0 || frame < opt.frames); ++frame) {
         SDL_Event e;
+        bool displaysChanged = false;
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
+            case SDL_EVENT_DISPLAY_ADDED:
+            case SDL_EVENT_DISPLAY_REMOVED:
+            case SDL_EVENT_DISPLAY_MOVED:
+            case SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED:
+                displaysChanged = true;
+                break;
             case SDL_EVENT_QUIT:
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 running = false;
                 break;
             case SDL_EVENT_KEY_DOWN:
-                if (exitOnInput || e.key.key == SDLK_ESCAPE) running = false;
+                if (e.key.key == SDLK_F5) g_hud.visible = !g_hud.visible;
+                else if (exitOnInput || e.key.key == SDLK_ESCAPE) running = false;
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 if (exitOnInput) running = false;
@@ -430,10 +632,17 @@ int RunScreens(const Options& opt) {
             }
         }
 
+        if (displaysChanged && followDisplays) {
+            ReconcileDisplays(screens);
+            if (screens.empty()) break;
+            haveMouse = false;  // windows moved under the pointer; that is not the user moving it
+        }
+
         std::vector<Screen*> ready;
         for (auto& s : screens) {
             if (Resize(*s)) ready.push_back(s.get());
         }
+        if (g_hud.visible) UpdateHud(static_cast<int>(screens.size()));
         for (Screen* s : ready) {
             if (s->worker) s->worker->Start([s] { DrawScreen(*s); });
         }
@@ -473,8 +682,10 @@ int main(int argc, char** argv) {
         out << xml;
         return out ? 0 : 1;
     }
-    if (opt.benchmark) return opt.benchmark4k ? RunBenchmark(3840, 2160, 25, 75) : RunBenchmark(1920, 1080, 25, 75);
-    if (!opt.config && !ChooseModes(opt)) return 2;
+    const int benchW = opt.benchmark4k ? 3840 : 1920;
+    const int benchH = opt.benchmark4k ? 2160 : 1080;
+    if (opt.benchmark && !opt.benchmarkVisual) return RunBenchmark(benchW, benchH, 25, 75);
+    if (!opt.config && !opt.benchmark && !ChooseModes(opt)) return 2;
 
     // Outside a Wayland session (X11 desktops, ssh -X, containers) go straight to X11: probing
     // Wayland there prints "XDG_RUNTIME_DIR is invalid" when that variable is unset. A
@@ -492,7 +703,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     int result = 0;
-    if (opt.smoke) result = RunSmoke(opt.shotsDir);
+    if (opt.benchmark) result = RunVisualBenchmark(benchW, benchH);
+    else if (opt.smoke) result = RunSmoke(opt.shotsDir);
     else if (opt.config) result = RunConfigScreen();
     else result = RunScreens(opt);
     SDL_Quit();

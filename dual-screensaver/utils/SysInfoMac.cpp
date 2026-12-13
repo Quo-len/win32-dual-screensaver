@@ -5,6 +5,7 @@
 #include <libproc.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
+#include <sys/resource.h>
 #include <sys/sysctl.h>
 #include <unordered_map>
 
@@ -131,4 +132,18 @@ SysReadings SysSampler::Sample(bool withGpu, bool withProcesses) {
 
 const std::string& SysSampler::GpuName() const {
     return impl->gpuName;
+}
+
+ProcessUsage ReadProcessUsage() {
+    ProcessUsage u;
+    rusage ru{};
+    if (getrusage(RUSAGE_SELF, &ru) == 0) {
+        u.cpuSeconds = ru.ru_utime.tv_sec + ru.ru_stime.tv_sec + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1e6;
+    }
+    mach_task_basic_info_data_t info{};
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS) {
+        u.ramMB = static_cast<double>(info.resident_size) / (1024.0 * 1024.0);
+    }
+    return u;
 }

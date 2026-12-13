@@ -169,20 +169,22 @@ int RunGolden(const std::string& file, bool update) {
     return fails == 0 ? 0 : 1;
 }
 
-int RunBenchmark(int width, int height, int warmupFrames, int benchFrames) {
+int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, const BenchmarkView& view) {
     std::ofstream report("benchmark_report.txt", std::ios::trunc);
     auto log = [&](const std::string& text) {
         std::fputs(text.c_str(), stdout);
         report << text;
     };
     char line[256];
-    std::snprintf(line, sizeof(line), "DualSaver benchmark %dx%d, %d warm-up + %d measured frames\n\n"
-                  "%-4s %-28s %10s %10s %10s  %s\n", width, height, warmupFrames, benchFrames,
+    std::snprintf(line, sizeof(line), "DualSaver %sbenchmark %dx%d, %d warm-up + %d measured frames\n\n"
+                  "%-4s %-28s %10s %10s %10s  %s\n", view ? "visual " : "", width, height, warmupFrames, benchFrames,
                   "ID", "Screensaver", "Avg ms", "P95 ms", "Max FPS", "Status");
     log(line);
 
-    int warnings = 0;
+    int warnings = 0, run = 0;
+    bool stopped = false;
     for (const ScreensaverDef& def : ScreensaverRegistry::GetAll()) {
+        if (stopped) break;
         SeedRand(1);
         HeadlessScreen screen(width, height);
         std::vector<double> times;
@@ -191,8 +193,21 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames) {
             const auto t0 = std::chrono::steady_clock::now();
             screen.Render(def, static_cast<uint64_t>(f));
             const auto t1 = std::chrono::steady_clock::now();
-            if (f >= warmupFrames) times.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
+            const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+            if (f >= warmupFrames) times.push_back(ms);
+            if (view) {
+                char caption[160];
+                std::snprintf(caption, sizeof(caption), "[%02d/%02d] %s | Frame: %.2f ms%s | Esc to exit", def.id,
+                              ScreensaverRegistry::GetCount() - 1, NarrowName(def.name).c_str(), ms,
+                              f < warmupFrames ? " (warm-up)" : "");
+                if (!view(screen.pixels.data(), width, height, caption)) {
+                    stopped = true;
+                    break;
+                }
+            }
         }
+        if (stopped) break;
+        ++run;
         double total = 0;
         for (double t : times) total += t;
         const double avg = times.empty() ? 0.0 : total / static_cast<double>(times.size());
@@ -204,7 +219,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames) {
                       avg, p95, avg > 0.0001 ? 1000.0 / avg : 99999.0, slow ? "WARN (>60fps)" : "PASS");
         log(line);
     }
-    std::snprintf(line, sizeof(line), "\n%d savers, %d slower than 60 FPS\n", ScreensaverRegistry::GetCount(), warnings);
+    std::snprintf(line, sizeof(line), "\n%d savers, %d slower than 60 FPS%s\n", run, warnings, stopped ? " (stopped early)" : "");
     log(line);
     return 0;
 }

@@ -20,6 +20,14 @@ struct SysReadings {
     std::vector<SysProcess> processes;  // busiest first, at most 15
 };
 
+// CPU time used so far and resident memory of this process.
+struct ProcessUsage {
+    double cpuSeconds = 0.0;
+    double ramMB = 0.0;
+};
+
+ProcessUsage ReadProcessUsage();
+
 // Reads CPU, memory, GPU and process figures. Usage figures compare against the previous
 // call, so the first reading reports zero load.
 class SysSampler {

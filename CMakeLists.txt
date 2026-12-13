@@ -66,7 +66,7 @@ if(NOT WIN32)
         ${SYSINFO_SOURCE}
     )
     target_include_directories(dualsaver_platform PUBLIC ${SRC}/utils ${CMAKE_BINARY_DIR}/generated)
-    target_link_libraries(dualsaver_platform PUBLIC dualsaver_portable)
+    target_link_libraries(dualsaver_platform PUBLIC dualsaver_portable ${CMAKE_DL_LIBS})
 
     add_executable(platform_services_test tests/platform_services_test.cpp)
     target_link_libraries(platform_services_test PRIVATE dualsaver_platform)

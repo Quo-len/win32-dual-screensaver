@@ -46,7 +46,7 @@ dual-screensaver/                 # app sources
 ├── assets/                       # embedded data (bad_apple.bin, headers, icons)
 ├── dual-screensaver.cpp          # Win32 entry point: command line, picks what to run
 ├── host/                         # Win32 host: monitor windows, frame loop, window proc, F5 HUD
-├── platform/sdl/HostSdl.cpp      # SDL3 host: the Linux/macOS app `dualsaver`
+├── platform/sdl/HostSdl.cpp      # SDL3 host: the Linux/macOS app `dualsaver`, displays, F5 HUD, visual benchmark
 ├── platform/sdl/ConfigScreen.cpp # SDL settings window, same layout as config/; painted with UiDraw.*
 ├── HostScreen.h                  # Win32-only per-monitor state (HostScreen : ScreenData)
 ├── ScreenData.h                  # portable per-monitor state + custom state cache
@@ -206,7 +206,7 @@ backends `*Win32.cpp`, `*Posix.cpp`, `*Linux.cpp` or `*Mac.cpp` so the build fil
 | Linux app build + tests / Linux packages, in Docker from any OS | `just linux-test` / `just linux-package` |
 | Linux/macOS: run one mode in a window | `dualsaver <alias> --window` |
 | Linux/macOS: render every mode, save PNGs | `dualsaver --smoke --shots DIR` |
-| Benchmark 1080p / 4K | `DualScreenSaver.exe --benchmark` / `--benchmark 4k` |
+| Benchmark 1080p / 4K / on screen | `DualScreenSaver.exe --benchmark` / `--benchmark 4k` / `--benchmark visual` (same flags for `dualsaver`) |
 | Run one mode in a window | `DualScreenSaver.exe <alias>` |
 
 MSBuild directly:

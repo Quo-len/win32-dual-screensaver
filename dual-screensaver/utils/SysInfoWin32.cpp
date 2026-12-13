@@ -6,6 +6,7 @@
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <dxgi.h>
+#include <psapi.h>
 #include <algorithm>
 #include <cstring>
 #include <unordered_map>
@@ -205,4 +206,18 @@ SysReadings SysSampler::Sample(bool withGpu, bool withProcesses) {
 
 const std::string& SysSampler::GpuName() const {
     return impl->gpuName;
+}
+
+ProcessUsage ReadProcessUsage() {
+    ProcessUsage u;
+    FILETIME created, exited, kernel, user;
+    if (GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) {
+        const auto ticks = [](const FILETIME& t) { return (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+        u.cpuSeconds = static_cast<double>(ticks(kernel) + ticks(user)) / 1e7;
+    }
+    PROCESS_MEMORY_COUNTERS pmc = { sizeof(pmc) };
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+        u.ramMB = static_cast<double>(pmc.WorkingSetSize) / (1024.0 * 1024.0);
+    }
+    return u;
 }

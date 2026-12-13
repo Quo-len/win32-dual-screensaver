@@ -1,12 +1,17 @@
-// Linux backend of SysInfo.h: /proc for CPU, memory and processes; amdgpu sysfs for GPU load.
+// Linux backend of SysInfo.h: /proc for CPU, memory and processes. GPU load comes from the
+// amdgpu sysfs counters, NVIDIA's NVML library (loaded at run time, so there is no build or
+// package dependency on it), or for Intel from the share of time the GPU was not idle (RC6).
 #include "SysInfo.h"
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
+#include <dlfcn.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 namespace {
@@ -38,6 +43,87 @@ bool ReadFileNumber(const std::filesystem::path& file, double& value) {
     return static_cast<bool>(in >> value);
 }
 
+// The parts of NVIDIA's NVML API used here (nvml.h), resolved from libnvidia-ml.so.1.
+class Nvml {
+public:
+    ~Nvml() {
+        if (shutdown) shutdown();
+        if (lib) dlclose(lib);
+    }
+
+    // Opens the first GPU; false without the NVIDIA driver.
+    bool Open(std::string& name) {
+        lib = dlopen("libnvidia-ml.so.1", RTLD_LAZY | RTLD_LOCAL);
+        if (!lib) return false;
+        const auto init = reinterpret_cast<int (*)()>(dlsym(lib, "nvmlInit_v2"));
+        const auto byIndex = reinterpret_cast<int (*)(unsigned, Device*)>(dlsym(lib, "nvmlDeviceGetHandleByIndex_v2"));
+        const auto getName = reinterpret_cast<int (*)(Device, char*, unsigned)>(dlsym(lib, "nvmlDeviceGetName"));
+        utilization = reinterpret_cast<int (*)(Device, Utilization*)>(dlsym(lib, "nvmlDeviceGetUtilizationRates"));
+        memory = reinterpret_cast<int (*)(Device, Memory*)>(dlsym(lib, "nvmlDeviceGetMemoryInfo"));
+        if (!init || !byIndex || !getName || !utilization || !memory || init() != 0) return false;
+        shutdown = reinterpret_cast<int (*)()>(dlsym(lib, "nvmlShutdown"));
+        if (byIndex(0, &device) != 0) return false;
+        char text[96] = {};
+        name = getName(device, text, sizeof(text)) == 0 ? text : "NVIDIA GPU";
+        return true;
+    }
+
+    void Read(SysReadings& r) const {
+        Utilization u{};
+        if (utilization(device, &u) != 0) return;
+        r.gpuValid = true;
+        r.gpuLoad = u.gpu / 100.0;
+        Memory m{};
+        if (memory(device, &m) == 0) {
+            r.vramUsedGB = static_cast<double>(m.used) / (1024.0 * 1024.0 * 1024.0);
+            r.vramTotalGB = static_cast<double>(m.total) / (1024.0 * 1024.0 * 1024.0);
+        }
+    }
+
+private:
+    using Device = struct NvmlDevice*;
+    struct Utilization { unsigned gpu, memory; };
+    struct Memory { unsigned long long total, free, used; };
+
+    void* lib = nullptr;
+    Device device = nullptr;
+    int (*shutdown)() = nullptr;
+    int (*utilization)(Device, Utilization*) = nullptr;
+    int (*memory)(Device, Memory*) = nullptr;
+};
+
+// Intel GPUs report no load, but count the milliseconds they spent idle in RC6; the load is
+// the rest of the time between two samples.
+struct IntelIdle {
+    std::filesystem::path file;
+    double lastIdleMs = -1.0;
+    std::chrono::steady_clock::time_point lastTime;
+
+    // Finds the idle counter of an i915 or xe card.
+    static std::filesystem::path Find(const std::filesystem::path& card) {
+        for (const char* rel : { "gt/gt0/rc6_residency_ms", "power/rc6_residency_ms", "device/tile0/gt0/gtidle/idle_residency_ms" }) {
+            std::error_code ec;
+            if (std::filesystem::exists(card / rel, ec)) return card / rel;
+        }
+        return {};
+    }
+
+    void Read(SysReadings& r) {
+        double idleMs = 0.0;
+        if (!ReadFileNumber(file, idleMs)) return;
+        const auto now = std::chrono::steady_clock::now();
+        double load = 0.0;
+        if (lastIdleMs >= 0.0) {
+            const double wallMs = std::chrono::duration<double, std::milli>(now - lastTime).count();
+            if (wallMs > 0.0) load = std::clamp(1.0 - (idleMs - lastIdleMs) / wallMs, 0.0, 1.0);
+        }
+        lastIdleMs = idleMs;
+        lastTime = now;
+        r.gpuValid = true;
+        r.gpuLoad = load;
+    }
+};
+
 } // namespace
 
 struct SysSampler::Impl {
@@ -45,7 +131,10 @@ struct SysSampler::Impl {
     unsigned long long lastTotal = 0;
     std::unordered_map<int, unsigned long long> lastProcTicks;
     std::string gpuName;
-    std::filesystem::path gpuDevice;
+    std::filesystem::path amdDevice;
+    Nvml nvml;
+    bool haveNvml = false;
+    IntelIdle intel;
     bool gpuSearched = false;
 
     void ReadMemory(SysReadings& r) {
@@ -62,25 +151,55 @@ struct SysSampler::Impl {
         r.memUsedGB = (total - available) / (1024.0 * 1024.0);
     }
 
-    void ReadGpu(SysReadings& r) {
-        if (!gpuSearched) {
-            gpuSearched = true;
-            std::error_code ec;
-            for (const auto& card : std::filesystem::directory_iterator("/sys/class/drm", ec)) {
-                const auto device = card.path() / "device";
-                if (std::filesystem::exists(device / "gpu_busy_percent")) {
-                    gpuDevice = device;
-                    gpuName = "AMD GPU";
-                    break;
-                }
+    // Picks the first GPU with a load reading: amdgpu sysfs, then NVML, then an Intel idle counter.
+    void FindGpu() {
+        gpuSearched = true;
+        std::vector<std::filesystem::path> cards;
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator("/sys/class/drm", ec)) {
+            const std::string name = entry.path().filename().string();
+            // card0, card1...; connectors such as card0-HDMI-A-1 are not GPUs.
+            if (name.rfind("card", 0) == 0 && name.find('-') == std::string::npos) cards.push_back(entry.path());
+        }
+        std::sort(cards.begin(), cards.end());
+        for (const auto& card : cards) {
+            if (std::filesystem::exists(card / "device" / "gpu_busy_percent", ec)) {
+                amdDevice = card / "device";
+                gpuName = "AMD GPU";
+                return;
             }
         }
+        if (nvml.Open(gpuName)) {
+            haveNvml = true;
+            return;
+        }
+        for (const auto& card : cards) {
+            const std::string driver = std::filesystem::read_symlink(card / "device" / "driver", ec).filename().string();
+            if (driver != "i915" && driver != "xe") continue;
+            intel.file = IntelIdle::Find(card);
+            if (!intel.file.empty()) {
+                gpuName = "Intel GPU";
+                return;
+            }
+        }
+    }
+
+    void ReadGpu(SysReadings& r) {
+        if (!gpuSearched) FindGpu();
+        if (haveNvml) {
+            nvml.Read(r);
+            return;
+        }
+        if (!intel.file.empty()) {
+            intel.Read(r);
+            return;
+        }
         double busy = 0, used = 0, total = 0;
-        if (gpuDevice.empty() || !ReadFileNumber(gpuDevice / "gpu_busy_percent", busy)) return;
+        if (amdDevice.empty() || !ReadFileNumber(amdDevice / "gpu_busy_percent", busy)) return;
         r.gpuValid = true;
         r.gpuLoad = busy / 100.0;
-        if (ReadFileNumber(gpuDevice / "mem_info_vram_used", used) &&
-            ReadFileNumber(gpuDevice / "mem_info_vram_total", total)) {
+        if (ReadFileNumber(amdDevice / "mem_info_vram_used", used) &&
+            ReadFileNumber(amdDevice / "mem_info_vram_total", total)) {
             r.vramUsedGB = used / (1024.0 * 1024.0 * 1024.0);
             r.vramTotalGB = total / (1024.0 * 1024.0 * 1024.0);
         }
@@ -165,4 +284,18 @@ SysReadings SysSampler::Sample(bool withGpu, bool withProcesses) {
 
 const std::string& SysSampler::GpuName() const {
     return impl->gpuName;
+}
+
+ProcessUsage ReadProcessUsage() {
+    ProcessUsage u;
+    rusage ru{};
+    if (getrusage(RUSAGE_SELF, &ru) == 0) {
+        u.cpuSeconds = ru.ru_utime.tv_sec + ru.ru_stime.tv_sec + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1e6;
+    }
+    long long pages = 0, resident = 0;
+    std::ifstream statm("/proc/self/statm");
+    if (statm >> pages >> resident) {
+        u.ramMB = static_cast<double>(resident) * static_cast<double>(sysconf(_SC_PAGESIZE)) / (1024.0 * 1024.0);
+    }
+    return u;
 }

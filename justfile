@@ -105,6 +105,11 @@ bench-visual res="": build
     Start-Process -FilePath "{{bin}}" -ArgumentList ("--benchmark visual " + "{{res}}").Trim() -Wait -NoNewWindow
     @Get-Content benchmark_report.txt
 
+[unix]
+bench-visual res="": build
+    {{app}} --benchmark visual {{res}}
+    @cat benchmark_report.txt
+
 # Alias for bench
 [windows]
 test res="": (bench res)

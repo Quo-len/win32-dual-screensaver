@@ -65,7 +65,7 @@ so it needs no GPU.
 | 38  | **Graph Algorithms** | Random graphs animate BFS, DFS, bidirectional BFS, Dijkstra, A*, and Kruskal in shuffled order |
 | 39  | **Falling Sand** | Sand, water and fire pour from drifting emitters, pile up on stone ledges and slide off slopes |
 | 40  | **Scrolling Source Code** | Types out the screensaver's own C++ renderers with syntax colors, line numbers and the odd typo |
-| 41  | **System Monitor** | Live htop-style screen with real per-core CPU, memory, GPU, a history graph and the busiest processes |
+| 41  | **System Monitor** | Live htop-style screen with real per-core CPU, memory, GPU, a history graph and the busiest processes (GPU load on Windows, and on Linux for AMD, NVIDIA and Intel GPUs) |
 | 42  | **Double Pendulum Chaos** | Pendulums start almost identical, then chaos splits them apart into glowing trails |
 | 43  | **Rubik's Cube Solver** | 3D cube scrambles itself, then solves layer by layer (cross, corners, middle, last layer) with the moves shown |
 
@@ -233,8 +233,9 @@ the random pool, **←/→** move the last-used slider (hold **Shift** for ten s
 | `<mode1> [mode2]`         | Launch immediately with specific modes by name                     | `DualScreenSaver.exe matrix earth`          |
 
 > [!TIP]
-> **Live Diagnostics HUD**: Press **`F5`** while the Windows screensaver runs to toggle the Performance HUD (frame time,
-> FPS capacity, GDI handle count and memory usage).
+> **Live Diagnostics HUD**: Press **`F5`** while the screensaver runs to toggle the Performance HUD (frame time,
+> FPS capacity, CPU and memory usage; on Windows also the GDI handle count). On Linux and macOS it is in the
+> `dualsaver` app, not in the macOS screen saver.
 
 ### Linux and macOS (`dualsaver`; on macOS `DualSaver.app/Contents/MacOS/DualSaver`)
 
@@ -247,7 +248,8 @@ the random pool, **←/→** move the last-used slider (hold **Shift** for ten s
 | `--config` | Settings window | `dualsaver --config` |
 | `--xscreensaver` | Draw into XScreenSaver's window (used by the module) | `dualsaver --xscreensaver` |
 | `--xscreensaver-config [FILE]` | Write the XScreenSaver options page | `dualsaver --xscreensaver-config dualsaver.xml` |
-| `--benchmark` | Headless benchmark of every mode, writes `benchmark_report.txt` | `dualsaver --benchmark` |
+| `--benchmark [4k]` | Headless benchmark of every mode (1080p or 4K), writes `benchmark_report.txt` | `dualsaver --benchmark 4k` |
+| `--benchmark visual [4k]` | The same benchmark with every frame shown in a window; Esc stops it | `dualsaver --benchmark visual` |
 | `--smoke [--shots DIR]` | Render a few frames of every mode, optionally saving PNGs | `dualsaver --smoke --shots shots` |
 
 ### Mode Names
