@@ -1,6 +1,8 @@
 // Linux and macOS backend of Font.h and GlyphAtlas::Build: glyphs come from the bundled
 // DejaVu Sans Mono (assets/fonts), rasterized with stb_truetype, so text looks the same on every
-// machine. DUALSAVER_FONT / DUALSAVER_FONT_BOLD name other font files to use instead.
+// machine. DUALSAVER_FONT / DUALSAVER_FONT_BOLD name other font files to use instead. Characters
+// the font lacks come from a bundled katakana subset of M PLUS 1 Code (the Matrix rain), and
+// anything neither font has is left blank instead of drawn as a box.
 #include "Font.h"
 #include "GlyphAtlas.h"
 #include "AssetsEmbedded.h"
@@ -28,7 +30,7 @@ struct LoadedFont {
 
 LoadedFont LoadFont(const char* envName, const uint8_t* begin, const uint8_t* end) {
     LoadedFont f;
-    if (const char* path = std::getenv(envName); path && *path) {
+    if (const char* path = envName ? std::getenv(envName) : nullptr; path && *path) {
         std::ifstream in(path, std::ios::binary);
         f.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
@@ -38,23 +40,41 @@ LoadedFont LoadFont(const char* envName, const uint8_t* begin, const uint8_t* en
     return f;
 }
 
-const LoadedFont& FontFor(const FontSpec& spec) {
+struct Fonts {
+    LoadedFont regular, bold, kana;
+};
+
+const Fonts& LoadedFonts() {
     static std::once_flag once;
-    static LoadedFont regular, bold;
+    static Fonts fonts;
     std::call_once(once, [] {
-        regular = LoadFont("DUALSAVER_FONT", ds_font_regular_begin, ds_font_regular_end);
-        bold = LoadFont("DUALSAVER_FONT_BOLD", ds_font_bold_begin, ds_font_bold_end);
+        fonts.regular = LoadFont("DUALSAVER_FONT", ds_font_regular_begin, ds_font_regular_end);
+        fonts.bold = LoadFont("DUALSAVER_FONT_BOLD", ds_font_bold_begin, ds_font_bold_end);
+        fonts.kana = LoadFont(nullptr, ds_font_kana_begin, ds_font_kana_end);
     });
-    return (spec.weight >= 600 && bold.ok) ? bold : regular;
+    return fonts;
 }
+
+const LoadedFont& FontFor(const FontSpec& spec) {
+    const Fonts& fonts = LoadedFonts();
+    return (spec.weight >= 600 && fonts.bold.ok) ? fonts.bold : fonts.regular;
+}
+
+// Where a character's glyph comes from; `info` is null when no bundled font has it.
+struct GlyphSource {
+    const stbtt_fontinfo* info = nullptr;
+    float scale = 0.0f;
+};
 
 // Font scaled to a FontSpec, with metrics rounded to whole pixels the way GDI reports them.
 struct ScaledFont {
     const LoadedFont* font = nullptr;
+    const LoadedFont* fallback = nullptr;
     float scale = 0.0f;
+    float fallbackScale = 0.0f;  // same em size as `font`
     FontMetrics metrics;
 
-    explicit ScaledFont(const FontSpec& spec) : font(&FontFor(spec)) {
+    explicit ScaledFont(const FontSpec& spec) : font(&FontFor(spec)), fallback(&LoadedFonts().kana) {
         const int requested = spec.height == 0 ? 16 : spec.height;
         if (!font->ok) {
             const int h = std::abs(requested);
@@ -71,14 +91,24 @@ struct ScaledFont {
         // Em height in pixels: scale divided by the scale of a 1-pixel em.
         const int em = static_cast<int>(std::lround(scale / stbtt_ScaleForMappingEmToPixels(&font->info, 1.0f)));
         metrics.internalLeading = std::max(0, metrics.height - em);
+        if (fallback->ok) {
+            fallbackScale = stbtt_ScaleForMappingEmToPixels(&fallback->info, scale / stbtt_ScaleForMappingEmToPixels(&font->info, 1.0f));
+        }
         metrics.charWidth = Advance('x');
     }
 
+    GlyphSource Source(int codepoint) const {
+        if (font->ok && stbtt_FindGlyphIndex(&font->info, codepoint) != 0) return { &font->info, scale };
+        if (fallback->ok && stbtt_FindGlyphIndex(&fallback->info, codepoint) != 0) return { &fallback->info, fallbackScale };
+        return {};
+    }
+
     int Advance(int codepoint) const {
-        if (!font->ok) return metrics.charWidth;
+        const GlyphSource src = Source(codepoint);
+        if (!src.info) return metrics.charWidth;
         int advance = 0, lsb = 0;
-        stbtt_GetCodepointHMetrics(&font->info, codepoint, &advance, &lsb);
-        return static_cast<int>(std::lround(advance * scale));
+        stbtt_GetCodepointHMetrics(src.info, codepoint, &advance, &lsb);
+        return static_cast<int>(std::lround(advance * src.scale));
     }
 };
 
@@ -138,12 +168,14 @@ void GlyphAtlas::Build(const FontSpec& spec, wchar_t first, int count) {
 
     std::vector<unsigned char> mask;
     for (int g = 0; g < count; ++g) {
+        const GlyphSource src = f.Source(first + g);
+        if (!src.info) continue;
         int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-        stbtt_GetCodepointBitmapBox(&f.font->info, first + g, f.scale, f.scale, &x0, &y0, &x1, &y1);
+        stbtt_GetCodepointBitmapBox(src.info, first + g, src.scale, src.scale, &x0, &y0, &x1, &y1);
         const int gw = x1 - x0, gh = y1 - y0;
         if (gw <= 0 || gh <= 0) continue;
         mask.assign(static_cast<size_t>(gw) * gh, 0);
-        stbtt_MakeCodepointBitmap(&f.font->info, mask.data(), gw, gh, gw, f.scale, f.scale, first + g);
+        stbtt_MakeCodepointBitmap(src.info, mask.data(), gw, gh, gw, src.scale, src.scale, first + g);
 
         uint32_t* tile = coverage.data() + static_cast<size_t>(g) * tilePixels;
         Bounds b = { cellW, cellH, 0, 0 };

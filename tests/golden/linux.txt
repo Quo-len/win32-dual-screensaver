@@ -1,7 +1,7 @@
 # Golden frame hashes: mode frame1 frame30 frame90 at 1280x720, seed 1, 33 ms per frame. Regenerate with --golden <file> --update.
 0 d79be3d26b784f83 af04c8d4e3fc5f83 b95e6f0f1bbc7683
 1 83c4c83499fc2783 271367e9a9a30f83 5bd17f89d5a7f383
-2 f70cf801b44e786b 106ee4dd9b38364f 7be272dcde4e372b
+2 3ebd69331d12f230 da255e50192eb41b 1c064cf277a64e7d
 3 ed07843248fcec83 00e4f0cc05c3a983 ac7778f9bdbf4d83
 4 4b9a58364a6d11fb 4b9a58364a6d11fb 909781e2344d3845
 5 9aa761df3a2897da 8bf6a1e7f601ef8d aee17e2dfc3a3c28

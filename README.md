@@ -1,23 +1,26 @@
-# Dual Screensaver
+# DualSaver
 
-A high-performance, native Win32 C++20 multi-monitor screensaver engine for Windows featuring 40 procedural and retro arcade visual modes, 4K rendering with zero GPU overhead, per-monitor mode assignment, and customizable randomizer pools.
+A multi-monitor screensaver in C++20 with 44 procedural, ASCII-art and self-playing retro arcade modes. It runs natively on
+**Windows** (a Win32 `.scr`), **Linux** (an SDL3 app and XScreenSaver module, packaged as `.deb`, `.rpm` and `.tar.gz`) and
+**macOS** (a `.saver` bundle plus an app). Every display can show a different mode, and all drawing is done in software,
+so it needs no GPU.
 
-> 📚 **Navigation**: [Features](#features) • [Visual Modes](#visual-modes-40-built-in) • [Installation](#installation-windows-built-in-screensaver) • [CLI & Hotkeys](#command-line-flags--controls) • [🎬 Video Converter Guide](scripts/README.md)
+> 📚 **Navigation**: [Features](#features) • [Visual Modes](#visual-modes-44-built-in) • [Windows](#installation-windows) • [Linux](#installation-linux) • [macOS](#installation-macos) • [Settings](#configuration--settings) • [Command Line](#command-line) • [Building](#building-from-source) • [🎬 Video Converter Guide](scripts/README.md)
 
 ---
 
 ## Features
 
-- **Multi-Monitor Support**: Spans across all detected monitors seamlessly.
-- **Per-Monitor Mode Selection**: Assign different animations and seasonal themes to your primary and secondary displays.
-- **Randomizer with Custom Pool**: Automatically randomize modes on launch from a custom checklist of your favorite animations.
-- **Zero GPU Overhead & 4K Ready**: Lightweight software rasterization engine using Win32 GDI with downscaled 4K presentation support.
-- **Command-line Controls**: Full support for Windows screensaver standards (`/s`, `/c`, `/p`), 4K simulation (`just run 4k <mode>`), and direct mode launches (e.g., `dual-screensaver.exe matrix earth`).
-- **Zero Heavy Dependencies**: Pure Win32 C++20 and GDI with instant startup and minimal RAM usage (< 25 MB).
+- **Multi-Monitor Support**: Covers every connected monitor, at any resolution and aspect ratio.
+- **Per-Monitor Mode Selection**: Assign different animations and seasonal themes to the primary and the other displays.
+- **Randomizer with Custom Pool**: Pick random modes on every launch from a checklist of your favorite animations.
+- **Cross-Platform**: The same renderers run on Windows, Linux (X11 and Wayland) and macOS (Apple Silicon and Intel).
+- **Zero GPU Overhead & 4K Ready**: A software rasterizer draws each frame in under 10 ms at 1080p, with 4K support.
+- **Light**: Instant startup, typically < 25 MB of RAM, no runtime dependencies to install.
 
 ---
 
-## Visual Modes (40 Built-in)
+## Visual Modes (44 Built-in)
 
 | #   | Mode                     | Description                                                                |
 | --- | ------------------------ | -------------------------------------------------------------------------- |
@@ -68,116 +71,132 @@ A high-performance, native Win32 C++20 multi-monitor screensaver engine for Wind
 
 ---
 
-## Installation (Windows Built-in Screensaver)
+## Downloads
 
-To have **DualSaver** appear in the official Windows Screen Saver dropdown alongside built-in screensavers (Mystify, Ribbons, etc.):
+Every [GitHub Release](https://github.com/Quo-len/win32-dual-screensaver/releases) carries the files below
+(Linux and macOS from v1.3.0 on). Builds of the latest commit are also attached to each run of the
+[*Portable build & tests*](https://github.com/Quo-len/win32-dual-screensaver/actions/workflows/portable.yml) workflow
+(artifacts **DualSaver-Linux** and **DualSaver-macOS**).
 
-### Option A: Download Pre-built Release
+| OS | File | Contents |
+| --- | --- | --- |
+| Windows 10/11 (x64) | `DualScreenSaver.scr`, `DualScreenSaver-x64.zip` | the screensaver (`.scr`), plus the same program as `.exe` |
+| Debian, Ubuntu, Mint | `dualsaver_<version>_amd64.deb` | app, XScreenSaver module, menu entries |
+| Fedora, openSUSE, RHEL | `dualsaver-<version>-1.x86_64.rpm` | same as the `.deb` |
+| Other Linux (x86_64) | `dualsaver-<version>-Linux.tar.gz` | same files under `usr/` |
+| macOS 12+ (universal) | `DualSaver-macOS.dmg` | `DualSaver.saver` and `DualSaver.app` |
 
-Download `DualScreenSaver.scr` directly from the [GitHub Releases](https://github.com/Quo-len/win32-dual-screensaver/releases) page. Right-click the `.scr` file and click **Install**.
+---
 
-### Option B: Build from Source
+## Installation (Windows)
 
-You can build using Visual Studio (**Ctrl + Shift + B**), or use [`just`](https://github.com/casey/just) for quick developer tasks:
+1. Download `DualScreenSaver.scr`, right-click it and choose **Install**. This sets it as the active screensaver.
+2. Or copy it into `System32` from an **Administrator** PowerShell:
 
-```powershell
-just build               # Build Release (x64) and create DualScreenSaver.scr
-just debug               # Build Debug (x64)
-just run                 # Launch screensaver in fullscreen (/s)
-just run 4k              # Launch screensaver in 4K resolution (/s /4k)
-just run <mode>          # Launch specific mode (e.g., just run matrix)
-just run 4k <mode>       # Launch specific mode in 4K (e.g., just run 4k bonsai)
-just modes               # List all available animation modes
-just bench               # Run headless benchmark at 1080p
-just bench 4k            # Run headless benchmark in 4K (3840x2160)
-just bench-visual        # Run visual on-screen showcase benchmark (1080p)
-just bench-visual 4k     # Run visual on-screen showcase benchmark in 4K
-just config              # Launch configuration settings dialog (/c)
-just clean               # Clean intermediate build files
-```
-
-Or via MSBuild directly:
-
-```powershell
-msbuild dual-screensaver.slnx /p:Configuration=Release /p:Platform=x64 /v:minimal
-```
-
-The build automatically generates both `DualScreenSaver.exe` and `DualScreenSaver.scr` in `dual-screensaver\x64\Release\`.
-
-### Step 2: Copy as `.scr` into `System32` (or Right-Click Install)
-
-You can either:
-
-- **Right-click** `dual-screensaver\x64\Release\DualScreenSaver.scr` and select **Install**.
-- Or run PowerShell **as Administrator** to copy into `System32`:
-
-```powershell
-Copy-Item ".\dual-screensaver\x64\Release\DualScreenSaver.scr" "C:\Windows\System32\DualScreenSaver.scr" -Force
-```
-
-### Step 3: Select in Windows
-
-1. Press `Win + R`, type:
-   ```cmd
-   control desk.cpl,,@screensaver
+   ```powershell
+   Copy-Item .\DualScreenSaver.scr C:\Windows\System32\DualScreenSaver.scr -Force
    ```
-   and press **Enter**.
-2. Open the **Screen saver** drop-down menu.
-3. Select **DualSaver** (or **DualScreenSaver**).
-4. Click **Settings...** to configure your monitors, speeds, and random pool.
-5. Click **Apply** &rarr; **OK**.
 
-> [!TIP]
-> You can also right-click any `.scr` file in File Explorer and select **Install** to set it as your active screensaver immediately.
+3. Open the screensaver settings (`Win + R`, then `control desk.cpl,,@screensaver`), pick **DualSaver** in the
+   **Screen saver** list, click **Settings...** to choose modes and the random pool, then **Apply** → **OK**.
+
+To uninstall, choose another screensaver and delete `DualScreenSaver.scr` (from `System32` if you copied it there).
+
+---
 
 ## Installation (Linux)
 
-Download `dualsaver_<version>_amd64.deb`, `dualsaver-<version>-1.x86_64.rpm` or the `.tar.gz` from the
-latest release (or the **DualSaver-Linux** artifact of the *Portable build & tests* workflow).
+### 1. Install the package
 
 ```bash
-sudo apt install ./dualsaver_*_amd64.deb      # Debian, Ubuntu
-sudo dnf install ./dualsaver-*.x86_64.rpm      # Fedora, openSUSE
+sudo apt install ./dualsaver_*_amd64.deb        # Debian, Ubuntu, Mint
+sudo dnf install ./dualsaver-*.x86_64.rpm       # Fedora, RHEL
+sudo zypper install ./dualsaver-*.x86_64.rpm    # openSUSE
 ```
 
-- **Standalone:** `dualsaver` runs fullscreen on every monitor and exits on input;
-  `dualsaver matrix fire` picks the modes, `dualsaver --window matrix` runs in a window.
-- **Settings:** `dualsaver --config` (also in the application menu as *DualSaver Settings*).
-- **XScreenSaver (X11):** the package installs the module and its config. Add this line to the
-  `programs:` list in `~/.xscreensaver`, then pick **DualSaver** in `xscreensaver-settings`:
-  `"DualSaver" dualsaver --xscreensaver \n`
-- **Wayland:** start it from an idle tool, e.g. `swayidle -w timeout 300 'dualsaver'`.
+On other distributions, unpack the tarball over `/usr` (or run `usr/bin/dualsaver` straight from the unpacked folder):
+
+```bash
+tar -xzf dualsaver-*-Linux.tar.gz
+sudo cp -r dualsaver-*-Linux/usr/. /usr/
+```
+
+The package installs:
+
+| Path | Purpose |
+| --- | --- |
+| `/usr/bin/dualsaver` | the app (X11 and Wayland) |
+| `/usr/libexec/xscreensaver/dualsaver` | link to the app, so XScreenSaver finds it as a module |
+| `/usr/share/xscreensaver/config/dualsaver.xml` | the module's options page in XScreenSaver |
+| `/usr/share/applications/dualsaver*.desktop` | menu entries *DualSaver* and *DualSaver Settings* |
+
+### 2. Try it
+
+```bash
+dualsaver                  # fullscreen on every monitor; any key or mouse move exits
+dualsaver matrix fire      # matrix on the primary display, fire on the others
+dualsaver --window tetris  # in a window; Esc closes it
+dualsaver --config         # settings screen (also in the application menu)
+```
+
+### 3. Use it as the screensaver
+
+- **XScreenSaver (X11):** add this line to the `programs:` list in `~/.xscreensaver`, then pick **DualSaver** in
+  `xscreensaver-settings`. Its options page chooses between your saved settings, a random mode or one fixed mode.
+
+  ```text
+  "DualSaver"  dualsaver --xscreensaver \n\
+  ```
+
+- **Wayland (sway, Hyprland, river...):** start it from your idle daemon, e.g. with swayidle:
+
+  ```bash
+  swayidle -w timeout 300 'dualsaver' timeout 600 'swaylock -f'
+  ```
+
+- **GNOME and KDE** have no screensaver hooks for third-party programs; run `dualsaver` from a shortcut or an idle
+  tool instead.
+
+Settings are stored in `~/.config/dualsaver/settings.ini` (or `$XDG_CONFIG_HOME/dualsaver/settings.ini`).
+To uninstall: `sudo apt remove dualsaver` or `sudo dnf remove dualsaver`.
+
+---
 
 ## Installation (macOS)
 
-Download `DualSaver-macOS.dmg` (universal: Apple Silicon and Intel, macOS 12+).
+Requires macOS 12 Monterey or later; one universal build runs on Apple Silicon and Intel Macs.
 
-- Double-click **DualSaver.saver** to install it, then choose it in **System Settings → Screen Saver**.
-  *Options* picks the savers for the main and other displays.
-- **DualSaver.app** runs the savers fullscreen; `open -a DualSaver --args --config` changes
-  per-saver settings, which the screen saver shares.
-- Builds are ad-hoc signed, not notarized: the first time, right-click the app and choose **Open**,
-  or allow it in **System Settings → Privacy & Security**.
+1. Open `DualSaver-macOS.dmg`.
+2. Double-click **DualSaver.saver** and choose whether to install it for you or for all users.
+3. Open **System Settings → Screen Saver** and select **DualSaver**. **Options...** picks the saver for the main
+   display and for the other displays.
+4. Optionally drag **DualSaver.app** to **Applications**. It runs the savers fullscreen on demand, and
+   `open -a DualSaver --args --config` opens the per-saver settings (speeds, sizes, themes), which the
+   screen saver shares.
+
+> [!NOTE]
+> The builds are ad-hoc signed but not notarized, so Gatekeeper blocks them the first time. Right-click the app and
+> choose **Open**, or click **Open Anyway** in **System Settings → Privacy & Security**. For the screen saver, run
+> `xattr -dr com.apple.quarantine ~/Library/Screen\ Savers/DualSaver.saver` if macOS refuses to load it.
+
+Settings are stored in `~/Library/Application Support/DualSaver/settings.ini`. To uninstall, right-click
+**DualSaver** in the Screen Saver list and choose **Delete**, and move `DualSaver.app` to the Trash.
 
 ---
 
 ## Configuration & Settings
 
-Settings are managed via a dedicated graphical window and saved to the registry:
-`HKEY_CURRENT_USER\Software\DualSaver`
+| | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| Open settings | **Settings...** in the screensaver dialog, right-click the `.scr` → **Configure**, or `DualScreenSaver.exe /c` | `dualsaver --config` or *DualSaver Settings* in the menu | `open -a DualSaver --args --config`; displays in **Options...** of the screen saver |
+| Stored in | `HKEY_CURRENT_USER\Software\DualSaver` | `~/.config/dualsaver/settings.ini` | `~/Library/Application Support/DualSaver/settings.ini` |
 
-### Opening Settings
-
-- **From Windows Screen Saver dialog**: Click the **Settings...** button.
-- **From Command Line / Run dialog**:
-  ```cmd
-  DualScreenSaver.exe /c
-  ```
-- **From File Explorer**: Right-click the `.scr` file and select **Configure**.
+On Linux and macOS the settings screen is keyboard driven: **↑/↓** select a row, **←/→** or **Space** change it
+(hold **Shift** for ten steps), **D** resets it to its default, **Enter** saves and **Esc** closes without saving.
 
 ### Configurable Options
 
-- **Per-Animation Parameters**:
+- **Per-Animation Parameters**, for example:
   - Donut: A rotation speed, B rotation speed, torus radius, distance, text size
   - Game of Life: Cell size (px), tick interval (ms)
   - Earth: Spin velocity
@@ -186,17 +205,17 @@ Settings are managed via a dedicated graphical window and saved to the registry:
   - Perlin: Scale, particle velocity
   - Langton's Ant: Ant set count, simulation speed (ops/frame)
   - Tetris: Initial falling speed (with auto-scaling progression rate and maximum speed cap)
-- **Display Routing**:
-  - Assign any mode independently to **Primary** and **Secondary** monitors.
+- **Display Routing**: Assign any mode independently to the **Primary** and **Secondary** monitors.
 - **Randomizer & Pool**:
   - Toggle **"Randomize every launch"** for spontaneous variety.
-  - Click **"Random Pool..."** (or launch with `/pool`) to check/uncheck exactly which animations are allowed to appear in the rotation. Includes **Select All** and **Deselect All** buttons.
+  - On Windows, **"Random Pool..."** (or `/pool`) chooses exactly which animations may appear, with **Select All** and
+    **Deselect All** buttons.
 
 ---
 
-## Command-Line Arguments
+## Command Line
 
-The screensaver executable supports standard Windows screensaver flags as well as custom switches:
+### Windows (`DualScreenSaver.exe` / `.scr`)
 
 | Flag                      | Purpose                                                            | Example                                     |
 | ------------------------- | ------------------------------------------------------------------ | ------------------------------------------- |
@@ -211,33 +230,109 @@ The screensaver executable supports standard Windows screensaver flags as well a
 | `<mode1> [mode2]`         | Launch immediately with specific modes by name                     | `DualScreenSaver.exe matrix earth`          |
 
 > [!TIP]
-> **Live Diagnostics HUD**: Press **`F5`** at any time while the screensaver is running to toggle the real-time Performance HUD (frame time latency in ms, FPS capacity, GDI handle count, and memory usage).
+> **Live Diagnostics HUD**: Press **`F5`** while the Windows screensaver runs to toggle the Performance HUD (frame time,
+> FPS capacity, GDI handle count and memory usage).
 
-### Supported Mode Names for CLI Launch
+### Linux and macOS (`dualsaver`; on macOS `DualSaver.app/Contents/MacOS/DualSaver`)
 
-`donut`, `gol`, `matrix`, `earth`, `blank`, `julia`, `stars`, `dvd`, `grid`, `pong`, `maze`, `clock`, `perlin`, `fire`, `memory`, `sort`, `ant`, `pipes`, `brain`, `mandelbrot`, `clifford`, `curl`, `harmonograph`, `badapple`, `asciiquarium`, `cbonsai`, `nyancat`, `snake`, `invaders`, `pacman`, `tetris`, `graph`.
+| Flag | Purpose | Example |
+| --- | --- | --- |
+| *(none)* | Fullscreen on every monitor with the saved modes; exits on input | `dualsaver` |
+| `<mode1> [mode2]` | Primary display mode, other displays mode | `dualsaver matrix earth` |
+| `--random` | Random modes from the pool | `dualsaver --random` |
+| `--window` | Run in a resizable window instead of fullscreen | `dualsaver --window donut` |
+| `--config` | Settings screen | `dualsaver --config` |
+| `--xscreensaver` | Draw into XScreenSaver's window (used by the module) | `dualsaver --xscreensaver` |
+| `--xscreensaver-config [FILE]` | Write the XScreenSaver options page | `dualsaver --xscreensaver-config dualsaver.xml` |
+| `--benchmark` | Headless benchmark of every mode, writes `benchmark_report.txt` | `dualsaver --benchmark` |
+| `--smoke [--shots DIR]` | Render a few frames of every mode, optionally saving PNGs | `dualsaver --smoke --shots shots` |
+
+### Mode Names
+
+`donut`, `gol`, `matrix`, `earth`, `blank`, `julia`, `stars`, `dvd`, `grid`, `pong`, `maze`, `clock`, `perlin`, `fire`,
+`memory`, `sort`, `ant`, `pipes`, `brain`, `mandelbrot`, `clifford`, `curl`, `harmonograph`, `badapple`, `asciiquarium`,
+`cbonsai`, `nyancat`, `snake`, `invaders`, `pacman`, `tetris`, `invaders-legacy`, `pong-legacy`, `sort-legacy`,
+`maze-legacy`, `arkanoid`, `asteroids`, `dungeon`, `graph`, `sand`, `source`, `monitor`, `pendulum`, `rubik`.
+
+Aliases also work, e.g. `bonsai`, `tree`, `aquarium`, `fish`, `nyan`, `pac`, `blocks`, `space`, `breakout`, `rocks`,
+`cube`, `chaos`, `code`, `top`. `just modes` lists them all.
 
 ---
 
 ## Building from Source
 
-### Requirements
+The renderers are shared by every OS; only the hosts differ. CMake fetches SDL3 and stb automatically when they
+are not installed.
 
-- Windows 10/11 (x64)
-- Visual Studio 2022 / 2026 with **Desktop development with C++** (MSVC toolset, Windows 10/11 SDK).
+### Windows
 
-### Build Instructions
+Requires Visual Studio 2022 / 2026 with **Desktop development with C++**.
 
-1. Open `dual-screensaver.slnx` (or `dual-screensaver.vcxproj`) in Visual Studio.
-2. Select **Configuration** (`Release` or `Debug`) and **Platform** (`x64`).
-3. Press **Ctrl + Shift + B** to build.
-4. Output binaries will be located under `dual-screensaver\x64\Release\` (or `Debug\`).
+1. Open `dual-screensaver.slnx` in Visual Studio, select `Release` / `x64` and press **Ctrl + Shift + B**.
+   `DualScreenSaver.exe` and `DualScreenSaver.scr` are written to `dual-screensaver\x64\Release\`.
+2. Or use [`just`](https://github.com/casey/just):
+
+```powershell
+just build               # Build Release (x64) and create DualScreenSaver.scr
+just debug               # Build Debug (x64)
+just run                 # Launch screensaver in fullscreen (/s)
+just run 4k              # Launch screensaver in 4K resolution (/s /4k)
+just run <mode>          # Launch specific mode (e.g., just run matrix)
+just run 4k <mode>       # Launch specific mode in 4K (e.g., just run 4k bonsai)
+just modes               # List all available animation modes
+just bench               # Run headless benchmark at 1080p
+just bench 4k            # Run headless benchmark in 4K (3840x2160)
+just bench-visual        # Run visual on-screen showcase benchmark (1080p)
+just config              # Launch configuration settings dialog (/c)
+just golden              # Check every mode against the golden frame hashes
+just package             # DualScreenSaver.scr and DualScreenSaver-x64.zip into dist/
+just cmake-test          # CMake build + CTest
+just linux-test          # Linux build + tests in Docker
+just linux-package       # Linux .deb, .rpm and .tar.gz into dist/, built in Docker
+just clean               # Clean intermediate build files
+```
+
+### Linux
+
+Requires CMake 3.21+, a C++20 compiler (GCC or Clang), Ninja, pkg-config and the X11/Wayland development
+headers SDL3 needs (without pkg-config, SDL3 is built without Wayland). On Debian/Ubuntu:
+
+```bash
+sudo apt install g++ cmake ninja-build pkg-config libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev \
+  libxss-dev libxfixes-dev libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols \
+  libegl1-mesa-dev libdecor-0-dev
+cmake --preset linux-release
+cmake --build --preset linux-release
+ctest --preset linux-release
+sudo cmake --install build/linux-release --prefix /usr   # or: cd build/linux-release && cpack -G DEB
+```
+
+With [`just`](https://github.com/casey/just) installed, the same steps are `just build`, `just test`, `just package`
+(`.deb`, `.tar.gz` and, if `rpmbuild` is installed, `.rpm` into `dist/`) and `just install`. From Windows or macOS,
+`just linux-package` builds the three Linux packages in an Ubuntu container (needs Docker).
+
+### macOS
+
+Requires Xcode Command Line Tools (`xcode-select --install`), CMake 3.21+ and Ninja (`brew install cmake ninja`).
+
+```bash
+cmake --preset macos-release
+cmake --build --preset macos-release
+ctest --preset macos-release
+cp -R build/macos-release/DualSaver.saver ~/Library/Screen\ Savers/
+```
+
+The build produces `DualSaver.app` and `DualSaver.saver` in `build/macos-release/`, both universal (arm64 + x86_64).
+With `just`: `just build`, `just test`, `just install` (the `.saver` for this user) and `just package`
+(`dist/DualSaver-macOS.dmg`).
+
+Contributors: see [AGENTS.md](AGENTS.md) for the architecture, coding rules and how to verify a change.
 
 ---
 
 ## Documentation & Related Guides
 
-- 📖 **[Main Project Guide](README.md)** — Core setup, installation, CLI flags, and build instructions.
+- 🤖 **[AGENTS.md](AGENTS.md)** — Architecture, hard rules, adding a screensaver, build and test commands.
 - 🎬 **[ASCII Video Converter Pipeline](scripts/README.md)** — Step-by-step guide to convert any video into an ASCII screensaver binary stream (`.bin`).
 
 ---
@@ -246,4 +341,6 @@ The screensaver executable supports standard Windows screensaver flags as well a
 
 - 🐮 **[cowsay](https://github.com/tnalpgge/rank-amateur-cowsay)** by Tony Monroe — The cow and the `dragon-and-cow` artwork in the `Blank` screensaver.
 - 🌳 **[PyBonsai](https://github.com/Ben-Edwards44/PyBonsai)** by [Ben Edwards](https://github.com/Ben-Edwards44) — Procedural fractal bonsai generation algorithms and tree branching models (Classic, Fibonacci, Offset Fibonacci, and Random Offset Fibonacci) in the `cbonsai` screensaver.
-
+- 🔤 **[DejaVu Fonts](https://dejavu-fonts.github.io/)** — Terminal font embedded in the Linux and macOS builds.
+- 🈂️ **[M PLUS 1 Code](https://github.com/coz-m/MPLUS_FONTS)** by the M+ FONTS Project (SIL Open Font License) — Katakana subset for the Matrix rain in the Linux and macOS builds.
+- 🧩 **[SDL3](https://libsdl.org/)** and **[stb_truetype](https://github.com/nothings/stb)** — Windowing, input and font rasterizing on Linux and macOS.

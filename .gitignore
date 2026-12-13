@@ -39,4 +39,5 @@ packages/
 benchmark_report.txt
 golden_diff/
 build/
+dist/
 TODO.md

@@ -233,7 +233,7 @@ if(DUALSAVER_SDL)
         install(FILES packaging/linux/dualsaver.desktop packaging/linux/dualsaver-settings.desktop
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
         install(FILES packaging/dualsaver.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
-        install(FILES README.md ${SRC}/assets/fonts/LICENSE-DejaVu.txt DESTINATION ${CMAKE_INSTALL_DOCDIR})
+        install(FILES README.md ${SRC}/assets/fonts/LICENSE-DejaVu.txt ${SRC}/assets/fonts/LICENSE-MPLUS.txt DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
         set(CPACK_PACKAGE_NAME dualsaver)
         set(CPACK_PACKAGE_VENDOR DualSaver)

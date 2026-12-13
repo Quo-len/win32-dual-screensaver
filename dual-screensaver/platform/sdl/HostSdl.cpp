@@ -476,7 +476,17 @@ int main(int argc, char** argv) {
     if (opt.benchmark) return opt.benchmark4k ? RunBenchmark(3840, 2160, 25, 75) : RunBenchmark(1920, 1080, 25, 75);
     if (!opt.config && !ChooseModes(opt)) return 2;
 
-    if (opt.xscreensaver) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
+    // Outside a Wayland session (X11 desktops, ssh -X, containers) go straight to X11: probing
+    // Wayland there prints "XDG_RUNTIME_DIR is invalid" when that variable is unset. A
+    // SDL_VIDEO_DRIVER environment variable still overrides this hint.
+#ifdef __linux__
+    const char* waylandDisplay = SDL_getenv("WAYLAND_DISPLAY");
+    const char* x11Display = SDL_getenv("DISPLAY");
+    const bool x11Only = x11Display && *x11Display && !(waylandDisplay && *waylandDisplay);
+#else
+    const bool x11Only = false;
+#endif
+    if (opt.xscreensaver || x11Only) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;

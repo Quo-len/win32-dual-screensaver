@@ -194,10 +194,12 @@ backends `*Win32.cpp`, `*Posix.cpp`, `*Linux.cpp` or `*Mac.cpp` so the build fil
 
 | Task | Command |
 |---|---|
-| Windows Release build (MSBuild) | `just build` |
+| Build: MSBuild on Windows, the OS's CMake preset on Linux/macOS | `just build` |
+| CTest on Linux/macOS | `just test` |
 | CMake build / CMake build + CTest on Windows | `just cmake-build` / `just cmake-test` |
-| Golden-frame check / accept intended changes | `just golden` / `just golden-update` |
-| Linux app build + tests in Docker | `just linux-test` |
+| Golden-frame check / accept intended changes (Windows, Linux) | `just golden` / `just golden-update` |
+| Release files into `dist/` for this OS (.scr + zip, deb/rpm/tgz, dmg) | `just package` |
+| Linux app build + tests / Linux packages, in Docker from any OS | `just linux-test` / `just linux-package` |
 | Linux/macOS: run one mode in a window | `dualsaver <alias> --window` |
 | Linux/macOS: render every mode, save PNGs | `dualsaver --smoke --shots DIR` |
 | Benchmark 1080p / 4K | `DualScreenSaver.exe --benchmark` / `--benchmark 4k` |
