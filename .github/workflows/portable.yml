@@ -18,6 +18,8 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # Every OS normally finishes in under 12 minutes; fail a hung compile instead of waiting.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -48,7 +50,9 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.configure }}
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        # A bare --parallel means unlimited `make -j` on macOS, which starts every universal
+        # (two-architecture) compile at once and runs the 3-core runner out of memory.
+        run: cmake --build build --config Release --parallel 4
 
       # Release builds use /fp:fast and /GL, so float-heavy savers hash differently with each
       # MSVC version. Record the Win32 app's frames with this runner's compiler, then ctest
