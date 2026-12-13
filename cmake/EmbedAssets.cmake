@@ -17,13 +17,17 @@ function(embed_assets out_dir src_dir)
     set(files ${src_dir}/assets/bad_apple.bin
         ${src_dir}/assets/fonts/DejaVuSansMono.ttf
         ${src_dir}/assets/fonts/DejaVuSansMono-Bold.ttf
-        ${src_dir}/assets/fonts/MPLUS1Code-Katakana.ttf)
+        ${src_dir}/assets/fonts/MPLUS1Code-Katakana.ttf
+        ${src_dir}/assets/fonts/DejaVuSans-Latin.ttf
+        ${src_dir}/assets/fonts/DejaVuSans-Bold-Latin.ttf)
     set(header "#pragma once\n#include <cstdint>\n\n")
     string(APPEND header "struct EmbeddedRange { const uint8_t* begin; const uint8_t* end; };\n\n")
     string(APPEND header "extern \"C\" const uint8_t ds_bad_apple_begin[], ds_bad_apple_end[];\n")
     string(APPEND header "extern \"C\" const uint8_t ds_font_regular_begin[], ds_font_regular_end[];\n")
     string(APPEND header "extern \"C\" const uint8_t ds_font_bold_begin[], ds_font_bold_end[];\n")
     string(APPEND header "extern \"C\" const uint8_t ds_font_kana_begin[], ds_font_kana_end[];\n")
+    string(APPEND header "extern \"C\" const uint8_t ds_font_ui_begin[], ds_font_ui_end[];\n")
+    string(APPEND header "extern \"C\" const uint8_t ds_font_ui_bold_begin[], ds_font_ui_bold_end[];\n")
     set(asm "")
     set(table "")
     set(index 0)
@@ -36,7 +40,7 @@ function(embed_assets out_dir src_dir)
     endforeach()
     string(APPEND header "\nconstexpr int kRendererSourceCount = ${index};\nextern const EmbeddedRange kRendererSources[kRendererSourceCount];\n")
 
-    set(symbols ds_bad_apple ds_font_regular ds_font_bold ds_font_kana)
+    set(symbols ds_bad_apple ds_font_regular ds_font_bold ds_font_kana ds_font_ui ds_font_ui_bold)
     foreach(i RANGE 0 ${index})
         if(i LESS index)
             list(APPEND symbols ds_source${i})

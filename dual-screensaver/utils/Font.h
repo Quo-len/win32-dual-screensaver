@@ -31,6 +31,24 @@ inline FontSpec TerminalFont(int height) {
     return f;
 }
 
+// Proportional sans-serif face for app UI text: Segoe UI on Windows, the bundled DejaVu Sans elsewhere.
+#ifdef _WIN32
+constexpr const char* kUiFontFace = "Segoe UI";
+#else
+constexpr const char* kUiFontFace = "DejaVu Sans";
+#endif
+
+// UI font with `px` pixel em height; weight 600 and up is bold.
+inline FontSpec UiFont(int px, int weight = 400) {
+    FontSpec f;
+    f.height = -px;
+    f.weight = weight;
+    f.quality = FontQuality::Antialiased;
+    f.family = FontFamily::Swiss;
+    f.face = kUiFontFace;
+    return f;
+}
+
 struct FontMetrics {
     int charWidth = 0;       // average character width
     int height = 0;          // cell height

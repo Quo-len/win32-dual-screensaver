@@ -3,6 +3,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "HostScreen.h"
+#include "settings/SettingsModel.h"
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -13,49 +14,10 @@ namespace Gdiplus { class Graphics; }
 
 namespace config {
 
-// ---------------------------------------------------------------------------
-// Screensaver catalog: sidebar grouping and descriptions (ConfigModel.cpp)
-// ---------------------------------------------------------------------------
-
-enum Category { CatSimulations, CatMath, CatArcade, CatRetro, CatLegacy, CatCount };
-
-extern const wchar_t* const kCategoryNames[CatCount];
-
-struct SaverInfo {
-    const char* code;
-    Category category;
-    const wchar_t* description;
-};
-
-const SaverInfo* FindSaverInfo(const ScreensaverDef& def);
-
 // Follows the Windows app light/dark mode and accent color.
 struct Theme {
     bool dark = false;
     COLORREF bg, sidebar, card, hover, selected, border, text, muted, subtle, rail, accent, accentHover, onAccent;
-};
-
-// ---------------------------------------------------------------------------
-// Setting values and the snapshot used for Cancel (ConfigModel.cpp)
-// ---------------------------------------------------------------------------
-
-double GetValue(const SettingItem& item);
-void SetValue(const SettingItem& item, double v);
-std::wstring FormatValue(const SettingItem& item);
-std::wstring FormatDisplayValue(const SettingItem& item);
-std::wstring DisplayLabel(const SettingItem& item);
-double StepOf(const SettingItem& item);
-
-struct Snapshot {
-    int primary = 0;
-    int secondary = 0;
-    int randomMode = 0;
-    uint64_t pool = 0;
-    std::vector<double> values;
-
-    static Snapshot Capture();
-    void Restore() const;
-    bool Matches(const Snapshot& o) const;
 };
 
 // ---------------------------------------------------------------------------

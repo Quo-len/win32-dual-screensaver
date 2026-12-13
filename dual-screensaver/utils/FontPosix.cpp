@@ -2,13 +2,15 @@
 // DejaVu Sans Mono (assets/fonts), rasterized with stb_truetype, so text looks the same on every
 // machine. DUALSAVER_FONT / DUALSAVER_FONT_BOLD name other font files to use instead. Characters
 // the font lacks come from a bundled katakana subset of M PLUS 1 Code (the Matrix rain), and
-// anything neither font has is left blank instead of drawn as a box.
+// anything neither font has is left blank instead of drawn as a box. FontSpecs naming kUiFontFace
+// get a bundled Latin subset of DejaVu Sans instead, for the settings window.
 #include "Font.h"
 #include "GlyphAtlas.h"
 #include "AssetsEmbedded.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <mutex>
@@ -41,7 +43,7 @@ LoadedFont LoadFont(const char* envName, const uint8_t* begin, const uint8_t* en
 }
 
 struct Fonts {
-    LoadedFont regular, bold, kana;
+    LoadedFont regular, bold, kana, ui, uiBold;
 };
 
 const Fonts& LoadedFonts() {
@@ -51,13 +53,17 @@ const Fonts& LoadedFonts() {
         fonts.regular = LoadFont("DUALSAVER_FONT", ds_font_regular_begin, ds_font_regular_end);
         fonts.bold = LoadFont("DUALSAVER_FONT_BOLD", ds_font_bold_begin, ds_font_bold_end);
         fonts.kana = LoadFont(nullptr, ds_font_kana_begin, ds_font_kana_end);
+        fonts.ui = LoadFont(nullptr, ds_font_ui_begin, ds_font_ui_end);
+        fonts.uiBold = LoadFont(nullptr, ds_font_ui_bold_begin, ds_font_ui_bold_end);
     });
     return fonts;
 }
 
 const LoadedFont& FontFor(const FontSpec& spec) {
     const Fonts& fonts = LoadedFonts();
-    return (spec.weight >= 600 && fonts.bold.ok) ? fonts.bold : fonts.regular;
+    const bool bold = spec.weight >= 600;
+    if (std::strcmp(spec.face, kUiFontFace) == 0 && fonts.ui.ok) return (bold && fonts.uiBold.ok) ? fonts.uiBold : fonts.ui;
+    return (bold && fonts.bold.ok) ? fonts.bold : fonts.regular;
 }
 
 // Where a character's glyph comes from; `info` is null when no bundled font has it.

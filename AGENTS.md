@@ -41,17 +41,19 @@ Break any of these and the change is wrong, even if it builds.
 dual-screensaver/                 # app sources
 ├── renderers/Render*.cpp         # one file per screensaver (portable)
 ├── settings/*Settings.h/.cpp     # per-saver settings tables (portable)
+├── settings/SettingsModel.h/.cpp # what both settings windows show: catalog, value helpers, Cancel snapshot
 ├── utils/                        # shared code, see §3.4 for which files are portable
 ├── assets/                       # embedded data (bad_apple.bin, headers, icons)
 ├── dual-screensaver.cpp          # Win32 entry point: command line, picks what to run
 ├── host/                         # Win32 host: monitor windows, frame loop, window proc, F5 HUD
 ├── platform/sdl/HostSdl.cpp      # SDL3 host: the Linux/macOS app `dualsaver`
+├── platform/sdl/ConfigScreen.cpp # SDL settings window, same layout as config/; painted with UiDraw.*
 ├── HostScreen.h                  # Win32-only per-monitor state (HostScreen : ScreenData)
 ├── ScreenData.h                  # portable per-monitor state + custom state cache
 ├── ScreensaverRegistry.h/.cpp    # REGISTER_SCREENSAVER, aliases, dispatch (portable)
 ├── Settings.h/.cpp               # loads/saves all settings through SettingsStore (portable)
 ├── ConfigUI.h                    # Win32 settings window entry point
-├── config/                       # settings window: model, preview, widgets, paint, window proc
+├── config/                       # Win32 settings window: theme, preview, widgets, paint, window proc
 ├── Benchmark.h/.cpp              # headless benchmark and golden-frame harness (Win32)
 ├── dual-screensaver.rc           # Win32 resources (UTF-16 LE!): dialogs, icons, RCDATA
 └── dual-screensaver.vcxproj      # MSBuild project, wildcard includes
@@ -185,8 +187,10 @@ backends `*Win32.cpp`, `*Posix.cpp`, `*Linux.cpp` or `*Mac.cpp` so the build fil
      `dual-screensaver.rc`. **The .rc file is UTF-16 LE with CRLF**; keep that encoding.
    - Non-Windows builds read the list from `RenderSource.cpp` automatically.
    This changes the Source saver's golden hash (mode 40); update it.
-5. **Docs:** add the alias to `modes:` in `justfile` and a row to the table in `README.md`.
-6. **Golden:** run `just golden-update` to add hashes for the new mode, then `just golden`.
+5. **Settings window:** add the code name, category and one-line description to `kSaverInfo` in
+   `settings/SettingsModel.cpp`; both settings windows read it.
+6. **Docs:** add the alias to `modes:` in `justfile` and a row to the table in `README.md`.
+7. **Golden:** run `just golden-update` to add hashes for the new mode, then `just golden`.
 
 ---
 

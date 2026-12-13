@@ -136,7 +136,7 @@ The package installs:
 dualsaver                  # fullscreen on every monitor; any key or mouse move exits
 dualsaver matrix fire      # matrix on the primary display, fire on the others
 dualsaver --window tetris  # in a window; Esc closes it
-dualsaver --config         # settings screen (also in the application menu)
+dualsaver --config         # settings window (also in the application menu)
 ```
 
 ### 3. Use it as the screensaver
@@ -191,8 +191,11 @@ Settings are stored in `~/Library/Application Support/DualSaver/settings.ini`. T
 | Open settings | **Settings...** in the screensaver dialog, right-click the `.scr` → **Configure**, or `DualScreenSaver.exe /c` | `dualsaver --config` or *DualSaver Settings* in the menu | `open -a DualSaver --args --config`; displays in **Options...** of the screen saver |
 | Stored in | `HKEY_CURRENT_USER\Software\DualSaver` | `~/.config/dualsaver/settings.ini` | `~/Library/Application Support/DualSaver/settings.ini` |
 
-On Linux and macOS the settings screen is keyboard driven: **↑/↓** select a row, **←/→** or **Space** change it
-(hold **Shift** for ten steps), **D** resets it to its default, **Enter** saves and **Esc** closes without saving.
+The settings window looks and works the same on every OS: pick a saver on the left to see its live preview,
+tick the savers the random pool may pick, assign the saver to the primary or secondary display, and adjust its
+settings with sliders, switches or by typing a value. Keyboard: **↑/↓** select a saver, **Space** toggles it in
+the random pool, **←/→** move the last-used slider (hold **Shift** for ten steps), **Enter** saves and closes,
+**Esc** closes without saving. It follows the system light or dark theme.
 
 ### Configurable Options
 
@@ -241,7 +244,7 @@ On Linux and macOS the settings screen is keyboard driven: **↑/↓** select a 
 | `<mode1> [mode2]` | Primary display mode, other displays mode | `dualsaver matrix earth` |
 | `--random` | Random modes from the pool | `dualsaver --random` |
 | `--window` | Run in a resizable window instead of fullscreen | `dualsaver --window donut` |
-| `--config` | Settings screen | `dualsaver --config` |
+| `--config` | Settings window | `dualsaver --config` |
 | `--xscreensaver` | Draw into XScreenSaver's window (used by the module) | `dualsaver --xscreensaver` |
 | `--xscreensaver-config [FILE]` | Write the XScreenSaver options page | `dualsaver --xscreensaver-config dualsaver.xml` |
 | `--benchmark` | Headless benchmark of every mode, writes `benchmark_report.txt` | `dualsaver --benchmark` |
@@ -341,6 +344,6 @@ Contributors: see [AGENTS.md](AGENTS.md) for the architecture, coding rules and 
 
 - 🐮 **[cowsay](https://github.com/tnalpgge/rank-amateur-cowsay)** by Tony Monroe — The cow and the `dragon-and-cow` artwork in the `Blank` screensaver.
 - 🌳 **[PyBonsai](https://github.com/Ben-Edwards44/PyBonsai)** by [Ben Edwards](https://github.com/Ben-Edwards44) — Procedural fractal bonsai generation algorithms and tree branching models (Classic, Fibonacci, Offset Fibonacci, and Random Offset Fibonacci) in the `cbonsai` screensaver.
-- 🔤 **[DejaVu Fonts](https://dejavu-fonts.github.io/)** — Terminal font embedded in the Linux and macOS builds.
+- 🔤 **[DejaVu Fonts](https://dejavu-fonts.github.io/)** — Terminal font (Sans Mono) and settings window font (Sans) embedded in the Linux and macOS builds.
 - 🈂️ **[M PLUS 1 Code](https://github.com/coz-m/MPLUS_FONTS)** by the M+ FONTS Project (SIL Open Font License) — Katakana subset for the Matrix rain in the Linux and macOS builds.
 - 🧩 **[SDL3](https://libsdl.org/)** and **[stb_truetype](https://github.com/nothings/stb)** — Windowing, input and font rasterizing on Linux and macOS.

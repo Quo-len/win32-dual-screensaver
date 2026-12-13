@@ -143,7 +143,8 @@ if(DUALSAVER_SDL)
     set(SDL_HOST_SOURCES
         ${SRC}/platform/sdl/HostSdl.cpp
         ${SRC}/platform/sdl/Harness.cpp
-        ${SRC}/platform/sdl/ConfigScreen.cpp)
+        ${SRC}/platform/sdl/ConfigScreen.cpp
+        ${SRC}/platform/sdl/UiDraw.cpp)
     if(WIN32)
         # Same renderers and Win32 services (GDI fonts, registry, RCDATA) as DualScreenSaver,
         # so its golden frames must match tests/golden/windows.txt.
