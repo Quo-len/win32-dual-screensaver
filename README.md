@@ -170,9 +170,9 @@ Requires macOS 12 Monterey or later; one universal build runs on Apple Silicon a
 2. Double-click **DualSaver.saver** and choose whether to install it for you or for all users.
 3. Open **System Settings → Screen Saver** and select **DualSaver**. **Options...** picks the saver for the main
    display and for the other displays.
-4. Optionally drag **DualSaver.app** to **Applications**. It runs the savers fullscreen on demand, and
-   `open -a DualSaver --args --config` opens the per-saver settings (speeds, sizes, themes), which the
-   screen saver shares.
+4. Drag **DualSaver.app** to **Applications** as well. It runs the savers fullscreen on demand and has the full
+   settings window (speeds, sizes, themes, random pool), which the screen saver shares: open it with
+   **All Settings...** in **Options...**, or `open -a DualSaver --args --config`.
 
 > [!NOTE]
 > The builds are ad-hoc signed but not notarized, so Gatekeeper blocks them the first time. Right-click the app and
@@ -188,7 +188,7 @@ Settings are stored in `~/Library/Application Support/DualSaver/settings.ini`. T
 
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
-| Open settings | **Settings...** in the screensaver dialog, right-click the `.scr` → **Configure**, or `DualScreenSaver.exe /c` | `dualsaver --config` or *DualSaver Settings* in the menu | `open -a DualSaver --args --config`; displays in **Options...** of the screen saver |
+| Open settings | **Settings...** in the screensaver dialog, right-click the `.scr` → **Configure**, or `DualScreenSaver.exe /c` | `dualsaver --config` or *DualSaver Settings* in the menu | **All Settings...** in the screen saver's **Options...**, or `open -a DualSaver --args --config` |
 | Stored in | `HKEY_CURRENT_USER\Software\DualSaver` | `~/.config/dualsaver/settings.ini` | `~/Library/Application Support/DualSaver/settings.ini` |
 
 The settings window looks and works the same on every OS: pick a saver on the left to see its live preview,

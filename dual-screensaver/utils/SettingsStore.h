@@ -3,8 +3,8 @@
 #include <filesystem>
 #include <memory>
 
-// Persistent key/value settings. Values are raw 32- or 64-bit patterns; floats are stored as
-// their bits, exactly as the Windows registry has always held them.
+// Persistent key/value settings: 32- and 64-bit integers, and floats. The Windows registry keeps
+// a float's bits in a DWORD, as it always has; the INI file writes it as a decimal number.
 class SettingsStore {
 public:
     virtual ~SettingsStore() = default;
@@ -14,6 +14,8 @@ public:
     virtual bool Read64(const wchar_t* key, uint64_t& value) = 0;
     virtual void Write32(const wchar_t* key, uint32_t value) = 0;
     virtual void Write64(const wchar_t* key, uint64_t value) = 0;
+    virtual bool ReadFloat(const wchar_t* key, float& value) = 0;
+    virtual void WriteFloat(const wchar_t* key, float value) = 0;
 };
 
 // The platform's settings store, or nullptr when it cannot be opened.

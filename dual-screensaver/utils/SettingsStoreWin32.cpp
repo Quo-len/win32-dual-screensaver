@@ -1,5 +1,6 @@
 #include "SettingsStore.h"
 #include <windows.h>
+#include <cstring>
 
 namespace {
 
@@ -30,6 +31,19 @@ public:
 
     void Write64(const wchar_t* name, uint64_t value) override {
         RegSetValueExW(key, name, 0, REG_QWORD, reinterpret_cast<const BYTE*>(&value), sizeof(value));
+    }
+
+    bool ReadFloat(const wchar_t* name, float& value) override {
+        uint32_t bits = 0;
+        if (!Read32(name, bits)) return false;
+        std::memcpy(&value, &bits, sizeof(value));
+        return true;
+    }
+
+    void WriteFloat(const wchar_t* name, float value) override {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(value));
+        Write32(name, bits);
     }
 
 private:

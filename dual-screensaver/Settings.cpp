@@ -2,7 +2,6 @@
 #include "ScreensaverRegistry.h"
 #include "utils/SettingsStore.h"
 #include "utils/Random.h"
-#include <cstring>
 #include <vector>
 
 constexpr int DEFAULT_MODEPRIMARY = 11;
@@ -30,18 +29,16 @@ void LoadSettings()
     ReadInt(*store, L"RandomMode", g_RandomMode);
     if (!store->Read64(L"RandomPool", g_RandomPool)) g_RandomPool = DEFAULT_RANDOM_POOL;
 
-    // Per-screensaver settings; floats are stored as their bit pattern.
     for (const auto& def : ScreensaverRegistry::GetAll()) {
         for (const auto& item : def.settings) {
+            if (item.type == SettingType::Float) {
+                store->ReadFloat(item.key, *static_cast<float*>(item.valPtr));
+                continue;
+            }
             uint32_t raw = 0;
             if (!store->Read32(item.key, raw)) continue;
-            if (item.type == SettingType::Int) {
-                *static_cast<int*>(item.valPtr) = static_cast<int>(raw);
-            } else if (item.type == SettingType::Float) {
-                std::memcpy(item.valPtr, &raw, sizeof(float));
-            } else if (item.type == SettingType::Bool) {
-                *static_cast<bool*>(item.valPtr) = raw != 0;
-            }
+            if (item.type == SettingType::Int) *static_cast<int*>(item.valPtr) = static_cast<int>(raw);
+            else *static_cast<bool*>(item.valPtr) = raw != 0;
         }
     }
 }
@@ -58,15 +55,13 @@ void SaveSettings()
 
     for (const auto& def : ScreensaverRegistry::GetAll()) {
         for (const auto& item : def.settings) {
-            uint32_t raw = 0;
-            if (item.type == SettingType::Int) {
-                raw = static_cast<uint32_t>(*static_cast<const int*>(item.valPtr));
-            } else if (item.type == SettingType::Float) {
-                std::memcpy(&raw, item.valPtr, sizeof(float));
-            } else if (item.type == SettingType::Bool) {
-                raw = *static_cast<const bool*>(item.valPtr) ? 1u : 0u;
+            if (item.type == SettingType::Float) {
+                store->WriteFloat(item.key, *static_cast<const float*>(item.valPtr));
+            } else if (item.type == SettingType::Int) {
+                store->Write32(item.key, static_cast<uint32_t>(*static_cast<const int*>(item.valPtr)));
+            } else {
+                store->Write32(item.key, *static_cast<const bool*>(item.valPtr) ? 1u : 0u);
             }
-            store->Write32(item.key, raw);
         }
     }
 }

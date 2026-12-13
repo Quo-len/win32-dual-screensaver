@@ -35,6 +35,11 @@ NSString* ToNSString(const wchar_t* text) {
     return [NSString stringWithUTF8String:out.c_str()];
 }
 
+// DualSaver.app, which has the full settings window; nil when it is not installed.
+NSURL* SettingsAppURL() {
+    return [[NSWorkspace sharedWorkspace] URLForApplicationWithBundleIdentifier:@"io.github.dualsaver.app"];
+}
+
 } // namespace
 
 @interface DualSaverView : ScreenSaverView
@@ -164,12 +169,19 @@ NSString* ToNSString(const wchar_t* text) {
         @[ [NSTextField labelWithString:@"Other displays:"], _secondaryPopup ],
         @[ [NSGridCell emptyContentView], _randomCheck ],
     ]];
-    NSTextField* note = [NSTextField wrappingLabelWithString:
-        @"Per-saver settings are shared with DualSaver.app. To change them, run in Terminal:  open -a DualSaver --args --config"];
+    const bool haveApp = SettingsAppURL() != nil;
+    NSTextField* note = [NSTextField wrappingLabelWithString:haveApp
+        ? @"All Settings opens DualSaver.app for speeds, sizes, themes and the random pool; the screen saver shares them."
+        : @"Speeds, sizes, themes and the random pool are set in DualSaver.app. Drag it from the disk image to Applications to change them."];
     NSButton* cancel = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(closeSheet:)];
     NSButton* ok = [NSButton buttonWithTitle:@"OK" target:self action:@selector(saveSheet:)];
     ok.keyEquivalent = @"\r";
-    NSStackView* buttons = [NSStackView stackViewWithViews:@[ cancel, ok ]];
+    NSMutableArray<NSView*>* buttonViews = [NSMutableArray arrayWithObjects:cancel, ok, nil];
+    if (haveApp) {
+        [buttonViews insertObject:[NSButton buttonWithTitle:@"All Settings..." target:self action:@selector(openAllSettings:)]
+                          atIndex:0];
+    }
+    NSStackView* buttons = [NSStackView stackViewWithViews:buttonViews];
     NSStackView* stack = [NSStackView stackViewWithViews:@[ grid, note, buttons ]];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeTrailing;
@@ -190,6 +202,18 @@ NSString* ToNSString(const wchar_t* text) {
     _mode = (_data && !_data->isPrimary) ? g_ModeSecondary : g_ModePrimary;
     if (_data) _data->customState.reset();
     [self closeSheet:sender];
+}
+
+// Keeps the choices made in the sheet, then opens the settings window of DualSaver.app, which
+// reads and writes the same settings file.
+- (void)openAllSettings:(id)sender {
+    [self saveSheet:sender];
+    NSURL* app = SettingsAppURL();
+    if (!app) return;
+    NSWorkspaceOpenConfiguration* config = [NSWorkspaceOpenConfiguration configuration];
+    config.arguments = @[ @"--config" ];
+    config.createsNewApplicationInstance = YES;
+    [[NSWorkspace sharedWorkspace] openApplicationAtURL:app configuration:config completionHandler:nil];
 }
 
 - (void)closeSheet:(id)sender {
