@@ -255,7 +255,7 @@ if(DUALSAVER_SDL)
 
     # Every mode renders a few frames in a hidden window, without a display.
     add_test(NAME sdl_smoke COMMAND dualsaver --smoke)
-    set_tests_properties(sdl_smoke PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_RENDER_DRIVER=software")
+    set_tests_properties(sdl_smoke PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
     if(GOLDEN_FILE)
         add_test(NAME sdl_golden COMMAND dualsaver --golden ${GOLDEN_FILE} WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     endif()
