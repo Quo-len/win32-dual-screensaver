@@ -1,7 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
+#include "RetroCanvas.h"
 #include "../settings/MazeSettings.h"
 #include <vector>
 #include <cstdlib>
@@ -75,53 +75,13 @@ struct MazeStateRetro {
 
     std::vector<MazeSparkle> sparkles;
     bool initialized = false;
+
+    operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
 };
 
 // ============================================================================
 // FAST LOW-LEVEL DRAWING PRIMITIVES
 // ============================================================================
-static inline void PutPixel(MazeStateRetro& s, int x, int y, uint32_t color) {
-    if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
-static void DrawHLine(MazeStateRetro& s, int x1, int x2, int y, uint32_t color) {
-    if (y < 0 || y >= s.virtualH) return;
-    if (x1 > x2) std::swap(x1, x2);
-    x1 = (std::max)(0, x1);
-    x2 = (std::min)(s.virtualW - 1, x2);
-    uint32_t* row = &s.fb[y * s.virtualW];
-    for (int x = x1; x <= x2; ++x) {
-        row[x] = color;
-    }
-}
-
-static void DrawVLine(MazeStateRetro& s, int x, int y1, int y2, uint32_t color) {
-    if (x < 0 || x >= s.virtualW) return;
-    if (y1 > y2) std::swap(y1, y2);
-    y1 = (std::max)(0, y1);
-    y2 = (std::min)(s.virtualH - 1, y2);
-    for (int y = y1; y <= y2; ++y) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
-static void FillRect(MazeStateRetro& s, int x1, int y1, int x2, int y2, uint32_t color) {
-    if (x1 > x2) std::swap(x1, x2);
-    if (y1 > y2) std::swap(y1, y2);
-    x1 = (std::max)(0, x1);
-    y1 = (std::max)(0, y1);
-    x2 = (std::min)(s.virtualW - 1, x2);
-    y2 = (std::min)(s.virtualH - 1, y2);
-    for (int y = y1; y <= y2; ++y) {
-        uint32_t* row = &s.fb[y * s.virtualW];
-        for (int x = x1; x <= x2; ++x) {
-            row[x] = color;
-        }
-    }
-}
-
 // Clean Double-Line Neon Arcade Box (Framing Screen with Sleek Uniform Margins)
 static void DrawArcadeBox(MazeStateRetro& s) {
     int x1 = BOX_MARGIN;
@@ -425,7 +385,7 @@ void RenderMaze(const Frame& frame, ScreenData* data) {
     if (vW > MAX_ARCADE_W) vW = MAX_ARCADE_W;
     if (vW % 2 != 0) vW++; // Ensure even width for crisp DIB row alignment
 
-    if (!s.initialized || s.virtualW != vW || s.fb.size() != (size_t)(vW * vH)) {
+    if (!s.initialized || s.virtualW != vW || s.fb.size() != static_cast<size_t>(vW) * vH) {
         s.virtualW = vW;
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);

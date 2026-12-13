@@ -2,7 +2,6 @@
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
-#include "Settings.h"
 #include "../settings/DonutSettings.h"
 #include <math.h>
 #include <vector>

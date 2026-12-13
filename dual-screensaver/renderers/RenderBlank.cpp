@@ -70,7 +70,7 @@ struct BlankScene {
     bool centered;    // bottom-aligned in the horizontal middle instead of right of center
 };
 
-#define SCENE_FRAMES(a, b) { a, b }, static_cast<int>(sizeof(a) / sizeof(a[0]))
+#define SCENE_FRAMES(a, b) { a, b }, static_cast<int>(sizeof(a) / sizeof((a)[0]))
 
 static const BlankScene SCENES[] = {
     { SCENE_FRAMES(COW, COW), 0, false },

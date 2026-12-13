@@ -6,7 +6,6 @@
 #include "settings/BonsaiSettings.h"
 #include "GlyphAtlas.h"
 #include <vector>
-#include <string>
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
@@ -443,6 +442,7 @@ static std::vector<std::vector<int>> GenerateBranchNumsMatrix(int layers) {
         int base = num_branches / num_parents;
         int diff = num_branches - base * num_parents;
         std::vector<int> current_nums;
+        current_nums.reserve(num_parents);
         for (int x = 0; x < num_parents; ++x) {
             current_nums.push_back((x < diff) ? (base + 1) : base);
         }

@@ -1,6 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
+#include "RetroCanvas.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -118,74 +119,13 @@ struct GraphState {
     std::vector<Frame> frames;
     std::vector<GraphSparkle> sparkles;
     bool initialized = false;
-};
 
-// ============================================================================
-// RETRO 5x7 ARCADE BITMAP FONT
-// ============================================================================
-static const uint8_t* GetGlyph(char c) {
-    static const uint8_t GLYPH_BLANK[7] = { 0 };
-    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-    switch (c) {
-    case '0': { static const uint8_t g[7] = { 0x1F, 0x11, 0x13, 0x15, 0x19, 0x11, 0x1F }; return g; }
-    case '1': { static const uint8_t g[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case '2': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x10, 0x10, 0x1F }; return g; }
-    case '3': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '4': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x01 }; return g; }
-    case '5': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '6': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '7': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }; return g; }
-    case '8': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '9': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case 'A': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'B': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }; return g; }
-    case 'C': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F }; return g; }
-    case 'D': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }; return g; }
-    case 'E': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }; return g; }
-    case 'F': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'G': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0F }; return g; }
-    case 'H': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'I': { static const uint8_t g[7] = { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case 'J': { static const uint8_t g[7] = { 0x01, 0x01, 0x01, 0x01, 0x11, 0x11, 0x0E }; return g; }
-    case 'K': { static const uint8_t g[7] = { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }; return g; }
-    case 'L': { static const uint8_t g[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }; return g; }
-    case 'M': { static const uint8_t g[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }; return g; }
-    case 'N': { static const uint8_t g[7] = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }; return g; }
-    case 'O': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'P': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'Q': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D }; return g; }
-    case 'R': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }; return g; }
-    case 'S': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E }; return g; }
-    case 'T': { static const uint8_t g[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'U': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'V': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }; return g; }
-    case 'W': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }; return g; }
-    case 'X': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }; return g; }
-    case 'Y': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'Z': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }; return g; }
-    case '-': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }; return g; }
-    case '+': { static const uint8_t g[7] = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 }; return g; }
-    case '*': { static const uint8_t g[7] = { 0x00, 0x15, 0x0E, 0x1F, 0x0E, 0x15, 0x00 }; return g; }
-    case ':': { static const uint8_t g[7] = { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 }; return g; }
-    case '.': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C }; return g; }
-    case ',': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x08 }; return g; }
-    case '(': { static const uint8_t g[7] = { 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 }; return g; }
-    case ')': { static const uint8_t g[7] = { 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 }; return g; }
-    case '/': { static const uint8_t g[7] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x00, 0x00 }; return g; }
-    case '!': { static const uint8_t g[7] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 }; return g; }
-    default:  return GLYPH_BLANK;
-    }
-}
+    operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
+};
 
 // ============================================================================
 // CRISP PIXEL-ART PRIMITIVES (Bresenham + Phosphor Glow + Midpoint Circle)
 // ============================================================================
-static inline void PutPixel(GraphState& s, int x, int y, uint32_t color) {
-    if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
 static inline void PutGlowPixel(GraphState& s, int x, int y, uint32_t addCol) {
     if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
         uint32_t& dst = s.fb[y * s.virtualW + x];
@@ -201,36 +141,6 @@ static inline uint32_t ScaleColor(uint32_t col, int num, int den) {
     uint32_t g = (((col >> 8)  & 0xFF) * num) / den;
     uint32_t b = ((col & 0xFF)         * num) / den;
     return 0xFF000000u | (r << 16) | (g << 8) | b;
-}
-
-static void FillRect(GraphState& s, int x1, int y1, int x2, int y2, uint32_t col) {
-    if (x1 > x2) std::swap(x1, x2);
-    if (y1 > y2) std::swap(y1, y2);
-    x1 = (std::max)(0, x1);
-    y1 = (std::max)(0, y1);
-    x2 = (std::min)(s.virtualW - 1, x2);
-    y2 = (std::min)(s.virtualH - 1, y2);
-    for (int y = y1; y <= y2; ++y) {
-        uint32_t* row = &s.fb[y * s.virtualW];
-        for (int x = x1; x <= x2; ++x) row[x] = col;
-    }
-}
-
-static inline void DrawHLine(GraphState& s, int x1, int x2, int y, uint32_t col) {
-    if (y < 0 || y >= s.virtualH) return;
-    if (x1 > x2) std::swap(x1, x2);
-    x1 = (std::max)(0, x1);
-    x2 = (std::min)(s.virtualW - 1, x2);
-    uint32_t* row = &s.fb[y * s.virtualW];
-    for (int x = x1; x <= x2; ++x) row[x] = col;
-}
-
-static inline void DrawVLine(GraphState& s, int x, int y1, int y2, uint32_t col) {
-    if (x < 0 || x >= s.virtualW) return;
-    if (y1 > y2) std::swap(y1, y2);
-    y1 = (std::max)(0, y1);
-    y2 = (std::min)(s.virtualH - 1, y2);
-    for (int y = y1; y <= y2; ++y) s.fb[y * s.virtualW + x] = col;
 }
 
 static void DrawLine(GraphState& s, int x1, int y1, int x2, int y2, uint32_t color) {
@@ -340,25 +250,6 @@ static void DrawPixelRing(GraphState& s, int cx, int cy, int r, uint32_t col) {
             --y;
         }
         ++x;
-    }
-}
-
-static void DrawText(GraphState& s, int x, int y, const char* str, uint32_t color) {
-    int curX = x;
-    while (*str) {
-        if (*str != ' ') {
-            const uint8_t* glyph = GetGlyph(*str);
-            for (int r = 0; r < 7; ++r) {
-                uint8_t rowBits = glyph[r];
-                for (int c = 0; c < 5; ++c) {
-                    if ((rowBits >> (4 - c)) & 1) {
-                        PutPixel(s, curX + c, y + r, color);
-                    }
-                }
-            }
-        }
-        curX += 6;
-        str++;
     }
 }
 
@@ -665,7 +556,7 @@ static void DrawEndpointTag(GraphState& s, int px, int py, const char* tag, uint
     DrawHLine(s, tx - 2, tx + tw + 2, ty + 8, COL_BORDER_OUTER);
     DrawVLine(s, tx - 2, ty - 2, ty + 8, COL_BORDER_OUTER);
     DrawVLine(s, tx + tw + 2, ty - 2, ty + 8, COL_BORDER_OUTER);
-    DrawText(s, tx, ty, tag, color);
+    DrawRetroText(s, tx, ty, tag, color);
 }
 
 static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, double animTime) {
@@ -822,8 +713,8 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
     const int midX = s.virtualW / 2;
 
     // Top Left: Algorithm Name & Complexity Cue
-    DrawText(s, playLeft, 4, ALGO_NAMES[algo], COL_CYAN_NEON);
-    DrawText(s, playLeft, 14, ALGO_CUES[algo], COL_GRAY_LIGHT);
+    DrawRetroText(s, playLeft, 4, ALGO_NAMES[algo], COL_CYAN_NEON);
+    DrawRetroText(s, playLeft, 14, ALGO_CUES[algo], COL_GRAY_LIGHT);
 
     // Top Center: Live Algorithm Metrics
     if (!compact) {
@@ -845,15 +736,15 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
         }
         const int tw = static_cast<int>(std::strlen(topMid)) * 6;
         const int bw = static_cast<int>(std::strlen(botMid)) * 6;
-        DrawText(s, midX - tw / 2, 4, topMid, COL_GOLD);
-        DrawText(s, midX - bw / 2, 14, botMid, COL_WHITE);
+        DrawRetroText(s, midX - tw / 2, 4, topMid, COL_GOLD);
+        DrawRetroText(s, midX - bw / 2, 14, botMid, COL_WHITE);
     }
 
     // Top Right: Step Counter & Current Status
     char stepBuf[32];
     snprintf(stepBuf, sizeof(stepBuf), "STEP: %zu/%zu", index + 1, s.frames.size());
     const int stepW = static_cast<int>(std::strlen(stepBuf)) * 6;
-    DrawText(s, s.virtualW - playLeft - stepW, 4, stepBuf, COL_GREEN_LIME);
+    DrawRetroText(s, s.virtualW - playLeft - stepW, 4, stepBuf, COL_GREEN_LIME);
 
     char statusBuf[32];
     if (finished) {
@@ -865,7 +756,7 @@ static void RenderArcadeFrame(GraphState& s, double playhead, size_t index, doub
     uint32_t statCol = finished ? COL_GREEN_EMERALD :
                        (std::strcmp(f.action, "TRACING") == 0 ? COL_GOLD :
                        (std::strcmp(f.action, "SKIP CYCLE") == 0 ? COL_CRIMSON : COL_WHITE));
-    DrawText(s, s.virtualW - playLeft - statW, 14, statusBuf, statCol);
+    DrawRetroText(s, s.virtualW - playLeft - statW, 14, statusBuf, statCol);
 }
 
 // ============================================================================
@@ -882,14 +773,14 @@ void RenderGraph(const RenderContext& ctx) {
     if (vW > MAX_ARCADE_W) vW = MAX_ARCADE_W;
     if (vW % 2 != 0) vW++;
 
-    const bool resized = !s.initialized || s.virtualW != vW || s.fb.size() != static_cast<size_t>(vW * vH);
+    const bool resized = !s.initialized || s.virtualW != vW || s.fb.size() != static_cast<size_t>(vW) * vH;
     constexpr double step = 0.085;
 
     if (resized || s.frames.empty() || ctx.totalTime - s.began >= s.frames.size() * step + 2.5) {
         if (resized || ++s.round >= s.order.size()) {
             s.virtualW = vW;
             s.virtualH = vH;
-            s.fb.assign(static_cast<size_t>(vW * vH), COL_BLACK);
+            s.fb.assign(static_cast<size_t>(vW) * vH, COL_BLACK);
             s.graph = MakeGraph(s, s.rng);
             std::shuffle(s.order.begin(), s.order.end(), s.rng);
             s.round = 0;

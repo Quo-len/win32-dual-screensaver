@@ -38,6 +38,7 @@ packages/
 *.scr
 benchmark_report.txt
 golden_diff/
+jscpd-report/
 build/
 dist/
 TODO.md

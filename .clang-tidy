@@ -1,0 +1,22 @@
+# Checks for `just lint` (tools/lint.sh): unused includes and declarations, likely bugs, needless copies.
+# Off: integer division and +0.5 rounding are deliberate in the pixel math (changing them changes the
+# golden frames), and pixel-art color tables repeat a color in neighbouring branches. tools/lint.sh keeps only include-cleaner's unused includes, not its reports of headers
+# that arrive indirectly (clang-tidy 18 has no option for that).
+Checks: >
+  -*,
+  misc-include-cleaner,
+  misc-unused-alias-decls,
+  misc-unused-using-decls,
+  misc-redundant-expression,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-integer-division,
+  -bugprone-incorrect-roundings,
+  -bugprone-branch-clone,
+  performance-*,
+  -performance-enum-size
+CheckOptions:
+  # SDL is meant to be included through its umbrella headers (SDL_main.h also renames main on Windows)
+  misc-include-cleaner.IgnoreHeaders: 'SDL3/.*'

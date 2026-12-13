@@ -2,7 +2,6 @@
 #include <algorithm>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
 #include "../settings/PongSettings.h"
 
 namespace PongLegacy {

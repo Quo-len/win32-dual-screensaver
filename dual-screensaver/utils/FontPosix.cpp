@@ -161,7 +161,7 @@ void GlyphAtlas::Build(const FontSpec& spec, wchar_t first, int count) {
         advances[g] = f.Advance(first + g);
         maxW = std::max(maxW, advances[g]);
     }
-    firstChar = first;
+    firstChar = first;  // NOLINT(bugprone-signed-char-misuse): a wchar_t code point, not a char
     pad = f.metrics.height / 4 + 1;
     cellW = maxW + pad * 2;
     cellH = f.metrics.height + pad * 2;

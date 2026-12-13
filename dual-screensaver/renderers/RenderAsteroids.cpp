@@ -1,7 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
+#include "RetroCanvas.h"
 #include "../settings/AsteroidsSettings.h"
 #include <vector>
 #include <cstdlib>
@@ -43,56 +43,6 @@ static constexpr uint32_t COL_GREEN_LIME     = 0xFF00FF66; // Wave clear banner
 static constexpr uint32_t COL_GOLD           = 0xFFFFD700; // High score / Bonus
 static constexpr uint32_t COL_GRAY_LIGHT     = 0xFFCFD8DC; // Medium rock wireframe
 static constexpr uint32_t COL_GRAY_MID       = 0xFF90A4AE; // Large rock wireframe
-
-// ============================================================================
-// RETRO 5x7 ARCADE BITMAP FONT
-// ============================================================================
-static const uint8_t* GetGlyph(char c) {
-    static const uint8_t GLYPH_BLANK[7] = { 0 };
-    switch (c) {
-    case '0': { static const uint8_t g[7] = { 0x1F, 0x11, 0x13, 0x15, 0x19, 0x11, 0x1F }; return g; }
-    case '1': { static const uint8_t g[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case '2': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x10, 0x10, 0x1F }; return g; }
-    case '3': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '4': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x01 }; return g; }
-    case '5': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '6': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '7': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }; return g; }
-    case '8': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '9': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case 'A': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'B': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }; return g; }
-    case 'C': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F }; return g; }
-    case 'D': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }; return g; }
-    case 'E': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }; return g; }
-    case 'F': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'G': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0F }; return g; }
-    case 'H': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'I': { static const uint8_t g[7] = { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case 'J': { static const uint8_t g[7] = { 0x01, 0x01, 0x01, 0x01, 0x11, 0x11, 0x0E }; return g; }
-    case 'K': { static const uint8_t g[7] = { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }; return g; }
-    case 'L': { static const uint8_t g[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }; return g; }
-    case 'M': { static const uint8_t g[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }; return g; }
-    case 'N': { static const uint8_t g[7] = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }; return g; }
-    case 'O': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'P': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'Q': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D }; return g; }
-    case 'R': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }; return g; }
-    case 'S': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E }; return g; }
-    case 'T': { static const uint8_t g[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'U': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'V': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }; return g; }
-    case 'W': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }; return g; }
-    case 'X': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }; return g; }
-    case 'Y': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'Z': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }; return g; }
-    case ':': { static const uint8_t g[7] = { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 }; return g; }
-    case '-': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }; return g; }
-    case '!': { static const uint8_t g[7] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 }; return g; }
-    case '+': { static const uint8_t g[7] = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 }; return g; }
-    default:  return GLYPH_BLANK;
-    }
-}
 
 // ============================================================================
 // SIMULATION DATA STRUCTURES
@@ -210,6 +160,8 @@ struct AsteroidsState {
 
     uint64_t lastTick = 0;
     bool initialized = false;
+
+    operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
 };
 
 // ============================================================================
@@ -240,12 +192,6 @@ static inline float ToroidalDistY(float y1, float y2, float H) {
 // ============================================================================
 // HIGH-PERFORMANCE VECTOR RENDERER & PHOSPHOR BLOOM
 // ============================================================================
-static inline void PutPixel(AsteroidsState& s, int x, int y, uint32_t color) {
-    if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
 static inline void PutGlowPixel(AsteroidsState& s, int x, int y, uint32_t color) {
     if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
         uint32_t& dst = s.fb[y * s.virtualW + x];
@@ -317,24 +263,6 @@ static void DrawVectorPolyWrapped(AsteroidsState& s, const std::vector<std::pair
                 DrawVectorLine(s, x1, y1, x2, y2, color, glow);
             }
         }
-    }
-}
-
-static void DrawGlyphChar(AsteroidsState& s, int px, int py, char c, uint32_t color) {
-    const uint8_t* rows = GetGlyph(c);
-    for (int r = 0; r < 7; ++r) {
-        uint8_t bits = rows[r];
-        for (int col = 0; col < 5; ++col) {
-            if (bits & (0x10 >> col)) PutPixel(s, px + col, py + r, color);
-        }
-    }
-}
-
-static void DrawText(AsteroidsState& s, int px, int py, const char* str, uint32_t color) {
-    while (*str) {
-        DrawGlyphChar(s, px, py, *str, color);
-        px += 6;
-        str++;
     }
 }
 
@@ -551,14 +479,8 @@ static void StepAsteroidsSimulation(AsteroidsState& s) {
         float targetVy = 0.0f;
         bool hasTarget = false;
 
-        // Threat 1: Small Saucer (Extremely high priority sniper)
-        if (s.ufo.active && s.ufo.isSmall) {
-            targetX = s.ufo.x; targetY = s.ufo.y;
-            targetVx = s.ufo.vx; targetVy = s.ufo.vy;
-            hasTarget = true;
-        }
-        // Threat 2: Large Saucer
-        else if (s.ufo.active) {
+        // Threat 1: a saucer, small or large
+        if (s.ufo.active) {
             targetX = s.ufo.x; targetY = s.ufo.y;
             targetVx = s.ufo.vx; targetVy = s.ufo.vy;
             hasTarget = true;
@@ -1074,9 +996,9 @@ static void RenderVectorFrame(AsteroidsState& s) {
         char sBuf[16];
         if (fs.score > 0) {
             snprintf(sBuf, sizeof(sBuf), "+%d", fs.score);
-            DrawText(s, (int)fs.x - 8, (int)fs.y, sBuf, fs.color);
+            DrawRetroText(s, (int)fs.x - 8, (int)fs.y, sBuf, fs.color);
         } else if (fs.score == -1) {
-            DrawText(s, (int)fs.x - 26, (int)fs.y, "SHIP LOST", fs.color);
+            DrawRetroText(s, (int)fs.x - 26, (int)fs.y, "SHIP LOST", fs.color);
         }
     }
 
@@ -1084,14 +1006,14 @@ static void RenderVectorFrame(AsteroidsState& s) {
     // Top Left: Live Score
     char scoreBuf[32];
     snprintf(scoreBuf, sizeof(scoreBuf), "SCORE: %06d", s.score);
-    DrawText(s, 14, 6, scoreBuf, COL_VECTOR_CORE);
+    DrawRetroText(s, 14, 6, scoreBuf, COL_VECTOR_CORE);
 
     // Top Center: High Score
     int midX = s.virtualW / 2;
     char highBuf[32];
     snprintf(highBuf, sizeof(highBuf), "HIGH: %06d", s.highScore);
     int hw = (int)strlen(highBuf) * 6;
-    DrawText(s, midX - hw / 2, 6, highBuf, COL_GOLD);
+    DrawRetroText(s, midX - hw / 2, 6, highBuf, COL_GOLD);
 
     // Top Right: Wave Number & Health Icons (Only mini vector ship icons, no text counter)
     char waveBuf[32];
@@ -1102,7 +1024,7 @@ static void RenderVectorFrame(AsteroidsState& s) {
     int iconsWidth = maxSlots * 12;
     int iconStartX = s.virtualW - 14 - iconsWidth;
 
-    DrawText(s, iconStartX - 16 - ww, 6, waveBuf, COL_VECTOR_CORE);
+    DrawRetroText(s, iconStartX - 16 - ww, 6, waveBuf, COL_VECTOR_CORE);
 
     // Mini vector ship icons showing health (decreases visibly as ships are lost)
     uint32_t livesCol = (s.lives > 1) ? COL_CYAN_CORE : COL_CRIMSON;
@@ -1115,11 +1037,11 @@ static void RenderVectorFrame(AsteroidsState& s) {
     if (s.state == 2) {
         const char* clrTxt = "WAVE CLEAR!";
         int tw = (int)strlen(clrTxt) * 6;
-        DrawText(s, midX - tw / 2, 120, clrTxt, COL_GREEN_LIME);
+        DrawRetroText(s, midX - tw / 2, 120, clrTxt, COL_GREEN_LIME);
     } else if (s.state == 3) {
         const char* goTxt = "GAME OVER";
         int tw = (int)strlen(goTxt) * 6;
-        DrawText(s, midX - tw / 2, 120, goTxt, COL_CRIMSON);
+        DrawRetroText(s, midX - tw / 2, 120, goTxt, COL_CRIMSON);
     }
 }
 
@@ -1139,7 +1061,7 @@ void RenderAsteroids(const Frame& frame, ScreenData* data) {
     if (vW < MIN_ARCADE_W) vW = MIN_ARCADE_W;
     if (vW > MAX_ARCADE_W) vW = MAX_ARCADE_W;
 
-    if (!s.initialized || s.virtualW != vW || s.fb.size() != (size_t)(vW * vH)) {
+    if (!s.initialized || s.virtualW != vW || s.fb.size() != static_cast<size_t>(vW) * vH) {
         s.virtualW = vW;
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);

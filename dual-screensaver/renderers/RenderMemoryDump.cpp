@@ -1,7 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
 #include "GlyphAtlas.h"
 
 struct MemoryDumpState {

@@ -729,6 +729,7 @@ static void UpdateGhostAI(PacmanState& s, int idx) {
                 }
                 break;
             }
+            default: break;
             }
         }
 

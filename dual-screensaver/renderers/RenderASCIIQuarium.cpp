@@ -6,7 +6,6 @@
 #include "GlyphAtlas.h"
 #include "../settings/AquariumSettings.h"
 #include <vector>
-#include <string>
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
@@ -525,11 +524,10 @@ void RenderASCIIQuarium(const Frame& frame, ScreenData* data) {
                 }
                 break;
             }
+            default: break;
         }
 
-        if (goingRight && s.surface.x > cols + 35) {
-            s.surface.active = false;
-        } else if (!goingRight && s.surface.x < -35.0f) {
+        if ((goingRight && s.surface.x > cols + 35) || (!goingRight && s.surface.x < -35.0f)) {
             s.surface.active = false;
         }
     } else if (Rand() % 30 == 0) {

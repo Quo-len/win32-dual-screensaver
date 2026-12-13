@@ -8,7 +8,6 @@
 #include "Assets.h"
 #include <cstring>
 #include <vector>
-#include <string>
 #include <filesystem>
 #include <fstream>
 #include <algorithm>

@@ -3,11 +3,10 @@
 #include "AssetsEmbedded.h"
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
-#else
-#include <unistd.h>
 #endif
 
 AssetView BadAppleAsset() {
+    // cppcheck-suppress comparePointers ; begin and end mark the two ends of one embedded blob
     return { ds_bad_apple_begin, static_cast<size_t>(ds_bad_apple_end - ds_bad_apple_begin) };
 }
 

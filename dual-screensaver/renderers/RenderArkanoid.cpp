@@ -1,7 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
+#include "RetroCanvas.h"
 #include "../settings/BreakoutSettings.h"
 #include <vector>
 #include <cstdlib>
@@ -45,56 +45,6 @@ static constexpr uint32_t COL_BORDER_OUTER   = 0xFF152040;
 static constexpr uint32_t COL_BORDER_INNER   = 0xFF00E5FF;
 static constexpr uint32_t COL_GRID_LINE      = 0xFF0D1526;
 static constexpr uint32_t COL_SILVER         = 0xFFCFD8DC;
-
-// ============================================================================
-// RETRO 5x7 ARCADE BITMAP FONT
-// ============================================================================
-static const uint8_t* GetGlyph(char c) {
-    static const uint8_t GLYPH_BLANK[7] = { 0 };
-    switch (c) {
-    case '0': { static const uint8_t g[7] = { 0x1F, 0x11, 0x13, 0x15, 0x19, 0x11, 0x1F }; return g; }
-    case '1': { static const uint8_t g[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case '2': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x10, 0x10, 0x1F }; return g; }
-    case '3': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '4': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x01 }; return g; }
-    case '5': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '6': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '7': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }; return g; }
-    case '8': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '9': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case 'A': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'B': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }; return g; }
-    case 'C': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F }; return g; }
-    case 'D': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }; return g; }
-    case 'E': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }; return g; }
-    case 'F': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'G': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0F }; return g; }
-    case 'H': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'I': { static const uint8_t g[7] = { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case 'J': { static const uint8_t g[7] = { 0x01, 0x01, 0x01, 0x01, 0x11, 0x11, 0x0E }; return g; }
-    case 'K': { static const uint8_t g[7] = { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }; return g; }
-    case 'L': { static const uint8_t g[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }; return g; }
-    case 'M': { static const uint8_t g[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }; return g; }
-    case 'N': { static const uint8_t g[7] = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }; return g; }
-    case 'O': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'P': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'Q': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D }; return g; }
-    case 'R': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }; return g; }
-    case 'S': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E }; return g; }
-    case 'T': { static const uint8_t g[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'U': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'V': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }; return g; }
-    case 'W': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }; return g; }
-    case 'X': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }; return g; }
-    case 'Y': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'Z': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }; return g; }
-    case ':': { static const uint8_t g[7] = { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 }; return g; }
-    case '-': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }; return g; }
-    case '!': { static const uint8_t g[7] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 }; return g; }
-    case '+': { static const uint8_t g[7] = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 }; return g; }
-    default:  return GLYPH_BLANK;
-    }
-}
 
 // ============================================================================
 // SIMULATION DATA STRUCTURES
@@ -194,65 +144,13 @@ struct ArkanoidState {
     int pauseTimer = 0;
     uint64_t lastTick = 0;
     bool initialized = false;
+
+    operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
 };
 
 // ============================================================================
 // FAST LOW-LEVEL DRAWING PRIMITIVES
 // ============================================================================
-static inline void PutPixel(ArkanoidState& s, int x, int y, uint32_t color) {
-    if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
-static void DrawHLine(ArkanoidState& s, int x1, int x2, int y, uint32_t color) {
-    if (y < 0 || y >= s.virtualH) return;
-    if (x1 > x2) std::swap(x1, x2);
-    x1 = (std::max)(0, x1);
-    x2 = (std::min)(s.virtualW - 1, x2);
-    uint32_t* row = &s.fb[y * s.virtualW];
-    for (int x = x1; x <= x2; ++x) row[x] = color;
-}
-
-static void DrawVLine(ArkanoidState& s, int x, int y1, int y2, uint32_t color) {
-    if (x < 0 || x >= s.virtualW) return;
-    if (y1 > y2) std::swap(y1, y2);
-    y1 = (std::max)(0, y1);
-    y2 = (std::min)(s.virtualH - 1, y2);
-    for (int y = y1; y <= y2; ++y) s.fb[y * s.virtualW + x] = color;
-}
-
-static void FillRect(ArkanoidState& s, int x1, int y1, int x2, int y2, uint32_t color) {
-    if (x1 > x2) std::swap(x1, x2);
-    if (y1 > y2) std::swap(y1, y2);
-    x1 = (std::max)(0, x1);
-    y1 = (std::max)(0, y1);
-    x2 = (std::min)(s.virtualW - 1, x2);
-    y2 = (std::min)(s.virtualH - 1, y2);
-    for (int y = y1; y <= y2; ++y) {
-        uint32_t* row = &s.fb[y * s.virtualW];
-        for (int x = x1; x <= x2; ++x) row[x] = color;
-    }
-}
-
-static void DrawGlyphChar(ArkanoidState& s, int px, int py, char c, uint32_t color) {
-    const uint8_t* rows = GetGlyph(c);
-    for (int r = 0; r < 7; ++r) {
-        uint8_t bits = rows[r];
-        for (int col = 0; col < 5; ++col) {
-            if (bits & (0x10 >> col)) PutPixel(s, px + col, py + r, color);
-        }
-    }
-}
-
-static void DrawText(ArkanoidState& s, int px, int py, const char* str, uint32_t color) {
-    while (*str) {
-        DrawGlyphChar(s, px, py, *str, color);
-        px += 6;
-        str++;
-    }
-}
-
 // 3D Beveled Neon Brick (Authentic Arcade Feel)
 static void DrawBeveledBrick(ArkanoidState& s, int x1, int y1, int x2, int y2, uint32_t baseCol, bool hitFlash) {
     if (x2 < x1 || y2 < y1) return;
@@ -923,7 +821,7 @@ static void RenderArcadeFrame(ArkanoidState& s) {
 
         FillRect(s, px1, py1, px2, py2, pCol);
         DrawHLine(s, px1 + 1, px2 - 1, py1, COL_WHITE);
-        DrawGlyphChar(s, px1 + 3, py1, pChar, COL_WHITE);
+        DrawRetroChar(s, px1 + 3, py1, pChar, COL_WHITE);
     }
 
     // 5. Render Lasers
@@ -978,29 +876,29 @@ static void RenderArcadeFrame(ArkanoidState& s) {
     for (const auto& fs : s.floatingScores) {
         char sBuf[16];
         snprintf(sBuf, sizeof(sBuf), "+%d", fs.score);
-        DrawText(s, (int)fs.x - 10, (int)fs.y, sBuf, fs.color);
+        DrawRetroText(s, (int)fs.x - 10, (int)fs.y, sBuf, fs.color);
     }
 
     // 10. Retro Arcade Top HUD
     int playLeft = 14;
 
     // Top Left: Game Title & Round
-    DrawText(s, playLeft + 2, 4, "ARKANOID NEON", COL_CYAN_NEON);
+    DrawRetroText(s, playLeft + 2, 4, "ARKANOID NEON", COL_CYAN_NEON);
     char roundBuf[32];
     snprintf(roundBuf, sizeof(roundBuf), "ROUND: %02d", s.round);
-    DrawText(s, playLeft + 2, 13, roundBuf, COL_GRAY_LIGHT);
+    DrawRetroText(s, playLeft + 2, 13, roundBuf, COL_GRAY_LIGHT);
 
     // Top Center: Live Score & High Score
     int midX = s.virtualW / 2;
     char scoreBuf[32];
     snprintf(scoreBuf, sizeof(scoreBuf), "SCORE: %06d", s.score);
     int sw = (int)strlen(scoreBuf) * 6;
-    DrawText(s, midX - sw / 2, 4, scoreBuf, COL_GOLD);
+    DrawRetroText(s, midX - sw / 2, 4, scoreBuf, COL_GOLD);
 
     char highBuf[32];
     snprintf(highBuf, sizeof(highBuf), "HIGH: %06d", s.highScore);
     int hw = (int)strlen(highBuf) * 6;
-    DrawText(s, midX - hw / 2, 13, highBuf, COL_WHITE);
+    DrawRetroText(s, midX - hw / 2, 13, highBuf, COL_WHITE);
 
     // Top Right: Power-up Status & Lives
     char pwrBuf[32];
@@ -1009,21 +907,21 @@ static void RenderArcadeFrame(ArkanoidState& s) {
     else if (s.currentPower == POW_MULTI) snprintf(pwrBuf, sizeof(pwrBuf), "POW: MULTI");
     else if (s.currentPower == POW_SLOW) snprintf(pwrBuf, sizeof(pwrBuf), "POW: SLOW");
     else snprintf(pwrBuf, sizeof(pwrBuf), "STATUS: PLAY");
-    DrawText(s, s.virtualW - playLeft - 84, 4, pwrBuf, (s.currentPower != POW_NONE) ? COL_GREEN_LIME : COL_GRAY_LIGHT);
+    DrawRetroText(s, s.virtualW - playLeft - 84, 4, pwrBuf, (s.currentPower != POW_NONE) ? COL_GREEN_LIME : COL_GRAY_LIGHT);
 
     char livesBuf[32];
     snprintf(livesBuf, sizeof(livesBuf), "LIVES: %d", s.lives);
-    DrawText(s, s.virtualW - playLeft - 84, 13, livesBuf, (s.lives > 1) ? COL_GREEN_EMERALD : COL_CRIMSON);
+    DrawRetroText(s, s.virtualW - playLeft - 84, 13, livesBuf, (s.lives > 1) ? COL_GREEN_EMERALD : COL_CRIMSON);
 
     // Center Banners (Clear / Game Over)
     if (s.state == 2) {
         const char* clrTxt = "ROUND CLEAR!";
         int tw = (int)strlen(clrTxt) * 6;
-        DrawText(s, midX - tw / 2, 130, clrTxt, COL_GREEN_LIME);
+        DrawRetroText(s, midX - tw / 2, 130, clrTxt, COL_GREEN_LIME);
     } else if (s.state == 3) {
         const char* goTxt = "GAME OVER";
         int tw = (int)strlen(goTxt) * 6;
-        DrawText(s, midX - tw / 2, 130, goTxt, COL_CRIMSON);
+        DrawRetroText(s, midX - tw / 2, 130, goTxt, COL_CRIMSON);
     }
 }
 
@@ -1043,7 +941,7 @@ void RenderArkanoid(const Frame& frame, ScreenData* data) {
     if (vW < MIN_ARCADE_W) vW = MIN_ARCADE_W;
     if (vW > MAX_ARCADE_W) vW = MAX_ARCADE_W;
 
-    if (!s.initialized || s.virtualW != vW || s.fb.size() != (size_t)(vW * vH)) {
+    if (!s.initialized || s.virtualW != vW || s.fb.size() != static_cast<size_t>(vW) * vH) {
         s.virtualW = vW;
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);

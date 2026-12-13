@@ -1,7 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
+#include "RetroCanvas.h"
 #include "../settings/PongSettings.h"
 #include <vector>
 #include <cstdlib>
@@ -42,55 +42,6 @@ static constexpr uint32_t COL_GRAY_DARK      = 0xFF353545;
 static constexpr uint32_t COL_COURT_DOT      = 0xFF0D1424;
 static constexpr uint32_t COL_BORDER_OUTER   = 0xFF1C2848;
 static constexpr uint32_t COL_BORDER_INNER   = 0xFF00E5FF;
-
-// ============================================================================
-// RETRO 5x7 ARCADE BITMAP FONT
-// ============================================================================
-static const uint8_t* GetGlyph(char c) {
-    static const uint8_t GLYPH_BLANK[7] = { 0 };
-    switch (c) {
-    case '0': { static const uint8_t g[7] = { 0x1F, 0x11, 0x13, 0x15, 0x19, 0x11, 0x1F }; return g; }
-    case '1': { static const uint8_t g[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case '2': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x10, 0x10, 0x1F }; return g; }
-    case '3': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '4': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x01 }; return g; }
-    case '5': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '6': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '7': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }; return g; }
-    case '8': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '9': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case 'A': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'B': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }; return g; }
-    case 'C': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F }; return g; }
-    case 'D': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }; return g; }
-    case 'E': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }; return g; }
-    case 'F': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'G': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0F }; return g; }
-    case 'H': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'I': { static const uint8_t g[7] = { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case 'J': { static const uint8_t g[7] = { 0x01, 0x01, 0x01, 0x01, 0x11, 0x11, 0x0E }; return g; }
-    case 'K': { static const uint8_t g[7] = { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }; return g; }
-    case 'L': { static const uint8_t g[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }; return g; }
-    case 'M': { static const uint8_t g[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }; return g; }
-    case 'N': { static const uint8_t g[7] = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }; return g; }
-    case 'O': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'P': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'Q': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D }; return g; }
-    case 'R': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }; return g; }
-    case 'S': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E }; return g; }
-    case 'T': { static const uint8_t g[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'U': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'V': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }; return g; }
-    case 'W': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }; return g; }
-    case 'X': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }; return g; }
-    case 'Y': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'Z': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }; return g; }
-    case '!': { static const uint8_t g[7] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 }; return g; }
-    case '-': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }; return g; }
-    case ':': { static const uint8_t g[7] = { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 }; return g; }
-    default:  return GLYPH_BLANK;
-    }
-}
 
 // ============================================================================
 // SIMULATION DATA STRUCTURES
@@ -158,17 +109,13 @@ struct PongState {
     std::vector<BallTrailNode> trail;
     std::vector<PongSparkle> sparkles;
     std::vector<PongPopup> popups;
+
+    operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
 };
 
 // ============================================================================
 // FRAMEBUFFER DRAWING UTILITIES
 // ============================================================================
-
-static inline void PutPixel(PongState& s, int x, int y, uint32_t color) {
-    if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
 
 static inline void PutPixelBlend(PongState& s, int x, int y, uint32_t color, float alpha) {
     if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
@@ -187,49 +134,6 @@ static inline void PutPixelBlend(PongState& s, int x, int y, uint32_t color, flo
         uint32_t g = (uint32_t)(g1 * (1.0f - alpha) + g2 * alpha);
         uint32_t b = (uint32_t)(b1 * (1.0f - alpha) + b2 * alpha);
         s.fb[y * s.virtualW + x] = 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
-}
-
-static inline void DrawHLine(PongState& s, int x1, int x2, int y, uint32_t col) {
-    if (y < 0 || y >= s.virtualH) return;
-    if (x1 > x2) std::swap(x1, x2);
-    x1 = (std::max)(0, x1);
-    x2 = (std::min)(s.virtualW - 1, x2);
-    for (int x = x1; x <= x2; ++x) {
-        s.fb[y * s.virtualW + x] = col;
-    }
-}
-
-static inline void DrawVLine(PongState& s, int x, int y1, int y2, uint32_t col) {
-    if (x < 0 || x >= s.virtualW) return;
-    if (y1 > y2) std::swap(y1, y2);
-    y1 = (std::max)(0, y1);
-    y2 = (std::min)(s.virtualH - 1, y2);
-    for (int y = y1; y <= y2; ++y) {
-        s.fb[y * s.virtualW + x] = col;
-    }
-}
-
-static void DrawText(PongState& s, int x, int y, const char* str, uint32_t color, int scale = 1) {
-    int curX = x;
-    while (*str) {
-        if (*str != ' ') {
-            const uint8_t* glyph = GetGlyph(*str);
-            for (int r = 0; r < 7; ++r) {
-                uint8_t rowBits = glyph[r];
-                for (int c = 0; c < 5; ++c) {
-                    if ((rowBits >> (4 - c)) & 1) {
-                        for (int dy = 0; dy < scale; ++dy) {
-                            for (int dx = 0; dx < scale; ++dx) {
-                                PutPixel(s, curX + c * scale + dx, y + r * scale + dy, color);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        curX += 6 * scale;
-        str++;
     }
 }
 
@@ -660,42 +564,42 @@ static void RenderArcadeFrame(PongState& s) {
 
     // 7. Floating Score Popups
     for (const auto& pop : s.popups) {
-        DrawText(s, (int)pop.x, (int)pop.y, pop.text, pop.color);
+        DrawRetroText(s, (int)pop.x, (int)pop.y, pop.text, pop.color);
     }
 
     // 8. Top HUD (Clean Snake & Tetris styling)
     int playLeft = 14;
 
     // Player 1 Header & 2x Score
-    DrawText(s, playLeft + 12, 4, "PLAYER 1", COL_CYAN_NEON);
+    DrawRetroText(s, playLeft + 12, 4, "PLAYER 1", COL_CYAN_NEON);
     char p1Buf[8];
     snprintf(p1Buf, sizeof(p1Buf), "%02d", s.scoreP1);
-    DrawText(s, playLeft + 18, 12, p1Buf, COL_WHITE, 1);
+    DrawRetroText(s, playLeft + 18, 12, p1Buf, COL_WHITE, 1);
 
     // Center Rally Counter
     int midX = s.virtualW / 2;
     char rallyBuf[16];
     snprintf(rallyBuf, sizeof(rallyBuf), "RALLY %d", s.currentRally);
     int rw = (int)strlen(rallyBuf) * 6;
-    DrawText(s, midX - rw / 2, 4, rallyBuf, COL_GOLD);
+    DrawRetroText(s, midX - rw / 2, 4, rallyBuf, COL_GOLD);
 
     char bestBuf[16];
     snprintf(bestBuf, sizeof(bestBuf), "BEST %d", s.maxRally);
     int bw = (int)strlen(bestBuf) * 6;
-    DrawText(s, midX - bw / 2, 13, bestBuf, COL_GRAY_LIGHT);
+    DrawRetroText(s, midX - bw / 2, 13, bestBuf, COL_GRAY_LIGHT);
 
     // Player 2 Header & 2x Score
-    DrawText(s, s.virtualW - playLeft - 56, 4, "PLAYER 2", COL_CRIMSON);
+    DrawRetroText(s, s.virtualW - playLeft - 56, 4, "PLAYER 2", COL_CRIMSON);
     char p2Buf[8];
     snprintf(p2Buf, sizeof(p2Buf), "%02d", s.scoreP2);
-    DrawText(s, s.virtualW - playLeft - 38, 12, p2Buf, COL_WHITE, 1);
+    DrawRetroText(s, s.virtualW - playLeft - 38, 12, p2Buf, COL_WHITE, 1);
 
     // 9. Match Win Banner
     if (s.matchWinTimer > 0) {
         const char* winMsg = (s.matchWinner == 1) ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!";
         uint32_t winCol = (s.matchWinner == 1) ? COL_CYAN_NEON : COL_CRIMSON;
         int mw = (int)strlen(winMsg) * 6;
-        DrawText(s, midX - mw / 2, 116, winMsg, winCol);
+        DrawRetroText(s, midX - mw / 2, 116, winMsg, winCol);
     }
 }
 
@@ -715,7 +619,7 @@ void RenderPong(const Frame& frame, ScreenData* data) {
     if (vW < MIN_ARCADE_W) vW = MIN_ARCADE_W;
     if (vW > MAX_ARCADE_W) vW = MAX_ARCADE_W;
 
-    if (!s.initialized || s.virtualW != vW || s.fb.size() != (size_t)(vW * vH)) {
+    if (!s.initialized || s.virtualW != vW || s.fb.size() != static_cast<size_t>(vW) * vH) {
         s.virtualW = vW;
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);

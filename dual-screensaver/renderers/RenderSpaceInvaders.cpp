@@ -1,6 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
+#include "RetroCanvas.h"
 #include <vector>
 #include <cstdlib>
 #include <cmath>
@@ -44,61 +45,6 @@ static constexpr uint32_t COL_GRAY_LIGHT     = 0xFFB0B0C0;
 static constexpr uint32_t COL_GRAY_DARK      = 0xFF353545;
 static constexpr uint32_t COL_BORDER_OUTER   = 0xFF1C2848;
 static constexpr uint32_t COL_BORDER_INNER   = 0xFF00E5FF;
-
-// ============================================================================
-// RETRO 5x7 ARCADE BITMAP FONT
-// ============================================================================
-static const uint8_t* GetGlyph(char c) {
-    static const uint8_t GLYPH_BLANK[7] = { 0 };
-    switch (c) {
-    case '0': { static const uint8_t g[7] = { 0x1F, 0x11, 0x13, 0x15, 0x19, 0x11, 0x1F }; return g; }
-    case '1': { static const uint8_t g[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case '2': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x10, 0x10, 0x1F }; return g; }
-    case '3': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '4': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x01 }; return g; }
-    case '5': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '6': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '7': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }; return g; }
-    case '8': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '9': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case 'A': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'B': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }; return g; }
-    case 'C': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F }; return g; }
-    case 'D': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }; return g; }
-    case 'E': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }; return g; }
-    case 'F': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'G': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0F }; return g; }
-    case 'H': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'I': { static const uint8_t g[7] = { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case 'J': { static const uint8_t g[7] = { 0x01, 0x01, 0x01, 0x01, 0x11, 0x11, 0x0E }; return g; }
-    case 'K': { static const uint8_t g[7] = { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }; return g; }
-    case 'L': { static const uint8_t g[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }; return g; }
-    case 'M': { static const uint8_t g[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }; return g; }
-    case 'N': { static const uint8_t g[7] = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }; return g; }
-    case 'O': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'P': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'Q': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D }; return g; }
-    case 'R': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }; return g; }
-    case 'S': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E }; return g; }
-    case 'T': { static const uint8_t g[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'U': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'V': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }; return g; }
-    case 'W': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }; return g; }
-    case 'X': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }; return g; }
-    case 'Y': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'Z': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }; return g; }
-    case '<': { static const uint8_t g[7] = { 0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02 }; return g; }
-    case '>': { static const uint8_t g[7] = { 0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08 }; return g; }
-    case '-': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }; return g; }
-    case ':': { static const uint8_t g[7] = { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 }; return g; }
-    case '!': { static const uint8_t g[7] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 }; return g; }
-    case '*': { static const uint8_t g[7] = { 0x00, 0x15, 0x0E, 0x1F, 0x0E, 0x15, 0x00 }; return g; }
-    case '+': { static const uint8_t g[7] = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 }; return g; }
-    case '/': { static const uint8_t g[7] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x00, 0x00 }; return g; }
-    case '.': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C }; return g; }
-    default:  return GLYPH_BLANK;
-    }
-}
 
 // ============================================================================
 // SPRITE DEFINITIONS (Pixel-accurate base geometry masks)
@@ -281,56 +227,13 @@ struct InvadersState {
 
     // Internal Dynamic Framebuffer
     std::vector<uint32_t> fb;
+
+    operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
 };
 
 // ============================================================================
 // BITMAP DRAWING HELPERS
 // ============================================================================
-
-static inline void PutPixel(InvadersState& s, int x, int y, uint32_t color) {
-    if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
-static void DrawChar(InvadersState& s, int x, int y, char c, uint32_t color) {
-    const uint8_t* glyph = GetGlyph(c);
-    for (int r = 0; r < 7; ++r) {
-        uint8_t rowBits = glyph[r];
-        for (int col = 0; col < 5; ++col) {
-            if ((rowBits >> (4 - col)) & 1) {
-                PutPixel(s, x + col, y + r, color);
-            }
-        }
-    }
-}
-
-static void DrawText(InvadersState& s, int x, int y, const char* str, uint32_t color) {
-    int curX = x;
-    while (*str) {
-        DrawChar(s, curX, y, *str, color);
-        curX += 6;
-        str++;
-    }
-}
-
-static void DrawHLine(InvadersState& s, int x1, int x2, int y, uint32_t color) {
-    if (y < 0 || y >= s.virtualH) return;
-    int start = (std::max)(0, (std::min)(x1, x2));
-    int end   = (std::min)(s.virtualW - 1, (std::max)(x1, x2));
-    for (int x = start; x <= end; ++x) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
-static void DrawVLine(InvadersState& s, int x, int y1, int y2, uint32_t color) {
-    if (x < 0 || x >= s.virtualW) return;
-    int start = (std::max)(0, (std::min)(y1, y2));
-    int end   = (std::min)(s.virtualH - 1, (std::max)(y1, y2));
-    for (int y = start; y <= end; ++y) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
 
 // Double-Line Neon Arcade Borders (Snake & Tetris styling)
 static void DrawInvadersBorder(InvadersState& s) {
@@ -1056,10 +959,7 @@ static void UpdateSpaceInvaders(InvadersState& s) {
         }
     } else {
         s.ufoX += s.ufoSpeed;
-        if (s.ufoSpeed > 0 && s.ufoX > (float)s.virtualW) {
-            s.ufoActive = false;
-            s.ufoSpawnTimer = Rand() % 400 + 300;
-        } else if (s.ufoSpeed < 0 && s.ufoX < -20.0f) {
+        if ((s.ufoSpeed > 0 && s.ufoX > (float)s.virtualW) || (s.ufoSpeed < 0 && s.ufoX < -20.0f)) {
             s.ufoActive = false;
             s.ufoSpawnTimer = Rand() % 400 + 300;
         }
@@ -1119,7 +1019,7 @@ static void RenderArcadeFrame(InvadersState& s) {
     } else if (s.ufoScoreTimer > 0) {
         char ufoBuf[8];
         snprintf(ufoBuf, sizeof(ufoBuf), "%d", s.ufoScoreDisplay);
-        DrawText(s, (int)s.ufoScoreX, (int)s.ufoY, ufoBuf, COL_GOLD);
+        DrawRetroText(s, (int)s.ufoScoreX, (int)s.ufoY, ufoBuf, COL_GOLD);
     }
 
     // 5. Alien Invaders Grid with Rich Multi-Tone Textures
@@ -1191,27 +1091,27 @@ static void RenderArcadeFrame(InvadersState& s) {
     for (const auto& pop : s.popups) {
         char buf[16];
         snprintf(buf, sizeof(buf), "+%d", pop.score);
-        DrawText(s, (int)pop.x, (int)pop.y, buf, pop.color);
+        DrawRetroText(s, (int)pop.x, (int)pop.y, buf, pop.color);
     }
 
     // 12. Top HUD (Snake & Tetris styling)
     int playLeft = 14;
-    DrawText(s, playLeft, 4, "SCORE", COL_WHITE);
+    DrawRetroText(s, playLeft, 4, "SCORE", COL_WHITE);
     char scoreBuf[16];
     snprintf(scoreBuf, sizeof(scoreBuf), "%06d", s.score);
-    DrawText(s, playLeft, 13, scoreBuf, COL_WHITE);
+    DrawRetroText(s, playLeft, 13, scoreBuf, COL_WHITE);
 
     int midX = s.virtualW / 2;
-    DrawText(s, midX - 27, 4, "HIGH SCORE", COL_CYAN_NEON);
+    DrawRetroText(s, midX - 27, 4, "HIGH SCORE", COL_CYAN_NEON);
     char highBuf[16];
     snprintf(highBuf, sizeof(highBuf), "%06d", s.highScore);
-    DrawText(s, midX - 18, 13, highBuf, COL_GOLD);
+    DrawRetroText(s, midX - 18, 13, highBuf, COL_GOLD);
 
-    DrawText(s, s.virtualW - playLeft - 30, 4, "FLEET", COL_GRAY_LIGHT);
+    DrawRetroText(s, s.virtualW - playLeft - 30, 4, "FLEET", COL_GRAY_LIGHT);
     char fleetBuf[16];
     snprintf(fleetBuf, sizeof(fleetBuf), "%02d/55", s.aliveCount);
     int fleetW = (int)strlen(fleetBuf) * 6;
-    DrawText(s, s.virtualW - playLeft - fleetW, 13, fleetBuf, COL_GREEN_LIME);
+    DrawRetroText(s, s.virtualW - playLeft - fleetW, 13, fleetBuf, COL_GREEN_LIME);
 
     // 13. Bottom Status Bar & Ground Baseline
     DrawHLine(s, 0, s.virtualW - 1, 238, COL_GREEN_DARK);
@@ -1224,16 +1124,16 @@ static void RenderArcadeFrame(InvadersState& s) {
     // Round / Wave indicator in center
     char roundBuf[16];
     snprintf(roundBuf, sizeof(roundBuf), "WAVE %02d", s.wave);
-    DrawText(s, midX - 21, 244, roundBuf, COL_WHITE);
+    DrawRetroText(s, midX - 21, 244, roundBuf, COL_WHITE);
 
     // Defense Sector tag on right
-    DrawText(s, s.virtualW - 68, 244, "SECTOR 01", COL_GRAY_LIGHT);
+    DrawRetroText(s, s.virtualW - 68, 244, "SECTOR 01", COL_GRAY_LIGHT);
 
     // 14. Game State Banners
     if (s.gameOverTimer > 0) {
-        DrawText(s, s.virtualW / 2 - 27, 110, "GAME OVER", COL_RED);
+        DrawRetroText(s, s.virtualW / 2 - 27, 110, "GAME OVER", COL_RED);
     } else if (s.waveClearTimer > 0) {
-        DrawText(s, s.virtualW / 2 - 36, 110, "STAGE CLEAR!", COL_GOLD);
+        DrawRetroText(s, s.virtualW / 2 - 36, 110, "STAGE CLEAR!", COL_GOLD);
     }
 }
 
@@ -1254,7 +1154,7 @@ void RenderSpaceInvaders(const Frame& frame, ScreenData* data) {
     if (vW < MIN_ARCADE_W) vW = MIN_ARCADE_W;
     if (vW > MAX_ARCADE_W) vW = MAX_ARCADE_W;
 
-    if (!s.initialized || s.virtualW != vW || s.fb.size() != (size_t)(vW * vH)) {
+    if (!s.initialized || s.virtualW != vW || s.fb.size() != static_cast<size_t>(vW) * vH) {
         s.virtualW = vW;
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);

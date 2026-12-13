@@ -3,7 +3,6 @@
 #include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
 #include "../settings/EarthSettings.h"
 #include "ColorTheme.h"
 #include "GlyphAtlas.h"

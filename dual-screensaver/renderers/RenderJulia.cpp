@@ -1,7 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
+#include "../settings/DonutSettings.h"
 #include "../settings/JuliaSettings.h"
 #include "ColorTheme.h"
 #include "GlyphAtlas.h"

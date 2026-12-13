@@ -1,7 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
+#include "../settings/ClockSettings.h"
 #include "../settings/MatrixSettings.h"
 #include "ColorTheme.h"
 #include "GlyphAtlas.h"
@@ -38,7 +38,7 @@ void RenderMatrix(const Frame& frame, ScreenData* data) {
     if (m_cols <= 0) m_cols = 1;
     if (m_rows <= 0) m_rows = 1;
 
-    if (state.drops.size() != (size_t)m_cols || state.glyphs.size() != (size_t)(m_cols * m_rows)) {
+    if (state.drops.size() != (size_t)m_cols || state.glyphs.size() != static_cast<size_t>(m_cols) * m_rows) {
         state.drops.assign(m_cols, 0);
         state.glyphs.assign(m_cols * m_rows, 0);
         state.intensity.assign(m_cols * m_rows, 0);

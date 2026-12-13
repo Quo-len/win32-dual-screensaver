@@ -1,7 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
 #include "../settings/AntSettings.h"
 #include <vector>
 #include <cstdlib> // For Rand()

@@ -55,6 +55,14 @@ linux-test:
 linux-package:
     docker run --rm -v "{{justfile_directory()}}:/src:ro" -v "{{justfile_directory()}}/dist:/out" ubuntu:24.04 bash -c "{{docker_build}} && cd /tmp/b && cpack -G 'DEB;RPM;TGZ' >/dev/null && cp *.deb *.rpm *.tar.gz /out/ && chown --reference=/src /out/* && ls -l /out"
 
+# Find copy-pasted code with jscpd (needs Node; settings in .jscpd.json, HTML report in jscpd-report/)
+dupes:
+    npx -y jscpd@5.4.3
+
+# Static analysis in an Ubuntu container (needs Docker): cppcheck and clang-tidy, see tools/lint.sh
+lint:
+    docker run --rm -v "{{justfile_directory()}}:/src:ro" ubuntu:24.04 bash -c "apt-get update -qq >/dev/null && apt-get install -y -qq {{linux_deps}} cppcheck clang-tidy python3 >/dev/null 2>&1 && bash /src/tools/lint.sh"
+
 # Build Debug (x64)
 [windows]
 debug:

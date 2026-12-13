@@ -1,6 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
-#include "Settings.h"
+#include "../settings/PerlinSettings.h"
 #include "../settings/CurlSettings.h"
 #include "../utils/Perlin.h"
 #include "PixelCanvas.h"

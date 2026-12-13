@@ -1018,7 +1018,7 @@ void RenderSpaceInvadersLegacy(const Frame& frame, ScreenData* data) {
     if (vW < MIN_ARCADE_W) vW = MIN_ARCADE_W;
     if (vW > MAX_ARCADE_W) vW = MAX_ARCADE_W;
 
-    if (!s.initialized || s.virtualW != vW || s.fb.size() != (size_t)(vW * vH)) {
+    if (!s.initialized || s.virtualW != vW || s.fb.size() != static_cast<size_t>(vW) * vH) {
         s.virtualW = vW;
         s.virtualH = vH;
         s.fb.assign(vW * vH, COL_BLACK);

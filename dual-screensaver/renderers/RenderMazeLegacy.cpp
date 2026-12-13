@@ -3,7 +3,7 @@
 #include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
+#include "../settings/ClockSettings.h"
 #include "../settings/MazeSettings.h"
 #include <vector>
 #include "Random.h"
@@ -47,7 +47,7 @@ void RenderMazeLegacy(const Frame& frame, ScreenData* data) {
     if (mRows <= 2) mRows = 3;
 
     // 1. Manage Pixel Buffer Size
-    if (data->pixels.size() != (size_t)(width * height)) {
+    if (data->pixels.size() != static_cast<size_t>(width) * height) {
         data->pixels.assign(width * height, 0x00000000);
     }
     else {

@@ -113,8 +113,8 @@ registers with `skipsClear`. Two patterns cover every saver:
    `atlas.DrawString` into a `PixelCanvas` opened with `canvas.Begin(frame, 0, 0, width, height)`.
    Examples: `RenderMatrix.cpp`, `RenderASCIIQuarium.cpp`, `RenderFire.cpp`.
 
-Colors in settings and themes use the COLORREF layout `0x00BBGGRR`; convert with the helpers in
-`utils/Color.h` (`RgbRef`, `RefR/G/B`), never the Win32 `RGB()` macro.
+Colors in settings and themes use the COLORREF layout `0x00BBGGRR`; build them with `RgbRef` from
+`utils/Color.h`, never the Win32 `RGB()` macro.
 
 ### 3.4 Platform services
 Portable code calls an interface header; each OS provides its own `.cpp`:
@@ -204,6 +204,7 @@ backends `*Win32.cpp`, `*Posix.cpp`, `*Linux.cpp` or `*Mac.cpp` so the build fil
 | Golden-frame check / accept intended changes (Windows, Linux) | `just golden` / `just golden-update` |
 | Release files into `dist/` for this OS (.scr + zip, deb/rpm/tgz, dmg) | `just package` |
 | Linux app build + tests / Linux packages, in Docker from any OS | `just linux-test` / `just linux-package` |
+| Copy-paste check (jscpd via npx, settings in `.jscpd.json`) / static analysis in Docker (cppcheck, clang-tidy) | `just dupes` / `just lint` |
 | Linux/macOS: run one mode in a window | `dualsaver <alias> --window` |
 | Linux/macOS: render every mode, save PNGs | `dualsaver --smoke --shots DIR` |
 | Benchmark 1080p / 4K / on screen | `DualScreenSaver.exe --benchmark` / `--benchmark 4k` / `--benchmark visual` (same flags for `dualsaver`) |

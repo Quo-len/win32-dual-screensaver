@@ -100,20 +100,6 @@ static inline __m128i FadeMask(uint8_t amount) {
 }
 #endif
 
-void FadePixels(uint32_t* pixels, size_t count, uint8_t amount) {
-    size_t i = 0;
-#if DS_HAVE_SSE2
-    const __m128i subV = FadeMask(amount);
-    const __m128i alphaV = _mm_set1_epi32(static_cast<int>(0xFF000000u));
-    for (; i + 4 <= count; i += 4) {
-        __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pixels + i));
-        v = _mm_or_si128(_mm_subs_epu8(v, subV), alphaV);
-        _mm_storeu_si128(reinterpret_cast<__m128i*>(pixels + i), v);
-    }
-#endif
-    for (; i < count; ++i) pixels[i] = FadePixel(pixels[i], amount);
-}
-
 // Copies n pixels from src to dst, then fades src in place.
 static void CopyAndFadeSpan(uint32_t* src, uint32_t* dst, int n, uint8_t amount) {
     int i = 0;

@@ -4,7 +4,6 @@
 #include "GlyphAtlas.h"
 #include "../settings/FireSettings.h"
 #include <algorithm>
-#include <string.h>
 #include "Random.h"
 
 struct FireState {

@@ -1,7 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include <algorithm>
 #include "Random.h"
 
 // States

@@ -1,0 +1,10 @@
+{
+  "path": ["dual-screensaver", "tests"],
+  "format": ["cpp", "cpp-header"],
+  "formatsExts": { "cpp": ["cpp"], "cpp-header": ["h"] },
+  "ignore": ["**/assets/**", "**/build/**", "**/x64/**", "**/*Legacy.cpp"],
+  "minTokens": 70,
+  "reporters": ["console", "html"],
+  "output": "jscpd-report",
+  "noTips": true
+}

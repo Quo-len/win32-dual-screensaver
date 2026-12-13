@@ -1,10 +1,8 @@
 #include "ScreensaverRegistry.h"
-#include "Color.h"
 #include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
-#include <algorithm>
 #include "Random.h"
 
 // Box-drawing chars: 0=empty 1=═ 2=║ 3=╔ 4=╗ 5=╚ 6=╝ 7=╬

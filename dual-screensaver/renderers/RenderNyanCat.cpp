@@ -14,7 +14,6 @@
 #include "GlyphAtlas.h"
 #include "../assets/NyanCatFrames.h"
 #include <vector>
-#include <string>
 #include <cstdio>
 #include <cmath>
 #include <cstdlib>

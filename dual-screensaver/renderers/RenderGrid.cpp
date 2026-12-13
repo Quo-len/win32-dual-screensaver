@@ -2,7 +2,6 @@
 #include <cstdint>
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
 #include "GlyphAtlas.h"
 #include "Random.h"
 #include "Clock.h"

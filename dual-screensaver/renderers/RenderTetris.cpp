@@ -753,6 +753,7 @@ static void UpdateTetrisGame(TetrisState& s) {
             case 2: s.doubleClears++; pts = 300 * s.level; label = "DOUBLE +300"; popCol = 0xFF4DEEEA; break;
             case 3: s.tripleClears++; pts = 500 * s.level; label = "TRIPLE +500"; popCol = 0xFFFFEA00; break;
             case 4: s.tetrisClears++; pts = 800 * s.level; label = "TETRIS!! +800"; popCol = 0xFFFFD700; break;
+            default: break;
             }
 
             s.score += pts;

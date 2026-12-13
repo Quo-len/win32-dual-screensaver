@@ -13,12 +13,8 @@ void ClearFrame(const Frame& f, const IRect& r);
 // Copies a top-down srcW x srcH 0xAARRGGBB buffer, nearest-neighbor scaled to dstW x dstH.
 void PresentScaledPixels(const Frame& f, int dstX, int dstY, int dstW, int dstH, const uint32_t* src, int srcW, int srcH);
 
-// Subtracts `amount` from each RGB channel (clamped at 0) and sets alpha to 0xFF.
-// Used by the trail-fading screensavers.
-void FadePixels(uint32_t* pixels, size_t count, uint8_t amount);
-
-// PresentPixels followed by FadePixels, in a single pass over the buffer. Trail renderers
-// call it at the end of a frame instead of fading at the start of the next one.
+// PresentPixels, then subtracts `amount` from each RGB channel of `pixels` (clamped at 0, alpha
+// set to 0xFF), in a single pass over the buffer. Trail renderers call it at the end of a frame.
 void PresentAndFadePixels(const Frame& f, int x, int y, uint32_t* pixels, int w, int h, uint8_t amount);
 
 // View of a w x h block of a frame. The frame loop clears the frame to black before every

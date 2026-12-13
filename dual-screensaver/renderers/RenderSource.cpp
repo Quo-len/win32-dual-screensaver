@@ -1,6 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
-#include "Settings.h"
+#include "../settings/ClockSettings.h"
 #include "Assets.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"

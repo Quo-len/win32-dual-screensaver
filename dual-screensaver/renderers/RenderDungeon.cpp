@@ -1,7 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
-#include "Settings.h"
 #include "../settings/DungeonSettings.h"
 #include <vector>
 #include <unordered_map>
@@ -748,7 +747,7 @@ void RenderDungeon(const Frame& frame, ScreenData* data) {
     if (vW > MAX_DUNGEON_W) vW = MAX_DUNGEON_W;
     if (vW % 2 != 0) vW++;
 
-    if (!s.initialized || s.virtualW != vW || s.virtualH != vH || s.fb.size() != static_cast<size_t>(vW * vH)) {
+    if (!s.initialized || s.virtualW != vW || s.virtualH != vH || s.fb.size() != static_cast<size_t>(vW) * vH) {
         s.virtualW = vW;
         s.virtualH = vH;
         int tIdx = g_DungeonTheme;

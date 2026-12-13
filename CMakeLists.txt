@@ -29,6 +29,7 @@ add_library(dualsaver_core_check OBJECT
     ${SRC}/utils/GlyphAtlas.cpp
     ${SRC}/utils/Perlin.cpp
     ${SRC}/utils/PixelCanvas.cpp
+    ${SRC}/utils/RetroCanvas.cpp
     ${SRC}/utils/RubikCube.cpp
     ${SRC}/utils/SettingsStoreIni.cpp
     ${SRC}/Settings.cpp
@@ -103,6 +104,10 @@ if(WIN32)
     target_include_directories(DualScreenSaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets)
     target_compile_definitions(DualScreenSaver PRIVATE WIN32 _WINDOWS UNICODE _UNICODE $<$<CONFIG:Release>:NDEBUG>)
     target_link_options(DualScreenSaver PRIVATE /DELAYLOAD:gdiplus.dll /DELAYLOAD:dwmapi.dll)
+    # The resource compiler reports no dependencies: rebuild the resources when a file they embed
+    # changes (the Source saver shows the renderer files, so its golden frames depend on them)
+    set_source_files_properties(${SRC}/dual-screensaver.rc PROPERTIES
+        OBJECT_DEPENDS "${RENDERERS};${SRC}/assets/bad_apple.bin")
     set_target_properties(DualScreenSaver PROPERTIES OUTPUT_NAME_DEBUG DualScreenSaver-Debug)
 
     add_custom_command(TARGET DualScreenSaver POST_BUILD
@@ -170,7 +175,8 @@ if(DUALSAVER_SDL)
             ${SRC}/utils/FontPosix.cpp
             ${SRC}/utils/GlyphAtlas.cpp
             ${SRC}/utils/Perlin.cpp
-            ${SRC}/utils/PixelCanvas.cpp)
+            ${SRC}/utils/PixelCanvas.cpp
+            ${SRC}/utils/RetroCanvas.cpp)
         add_executable(dualsaver ${SDL_HOST_SOURCES} ${PORTABLE_CORE_SOURCES})
         target_include_directories(dualsaver PRIVATE ${stb_SOURCE_DIR})
         target_link_libraries(dualsaver PRIVATE dualsaver_platform SDL3::SDL3)
