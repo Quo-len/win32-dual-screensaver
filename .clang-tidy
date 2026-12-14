@@ -1,7 +1,9 @@
-# Checks for `just lint` (tools/lint.sh): unused includes and declarations, likely bugs, needless copies.
+# Checks for `just lint` (tools/lint.sh, portable and Linux code) and `just lint-windows`
+# (tools/lint-windows.ps1, Win32 code): unused includes and declarations, likely bugs, needless copies.
 # Off: integer division and +0.5 rounding are deliberate in the pixel math (changing them changes the
-# golden frames), and pixel-art color tables repeat a color in neighbouring branches. tools/lint.sh keeps only include-cleaner's unused includes, not its reports of headers
-# that arrive indirectly (clang-tidy 18 has no option for that).
+# golden frames), pixel-art color tables repeat a color in neighbouring branches, and Win32 passes
+# handles and pointers through integers (GetWindowLongPtr, MAKEINTRESOURCE). Both scripts keep only
+# include-cleaner's unused includes, not its reports of headers that arrive indirectly.
 Checks: >
   -*,
   misc-include-cleaner,
@@ -16,7 +18,9 @@ Checks: >
   -bugprone-incorrect-roundings,
   -bugprone-branch-clone,
   performance-*,
-  -performance-enum-size
+  -performance-enum-size,
+  -performance-no-int-to-ptr
 CheckOptions:
-  # SDL is meant to be included through its umbrella headers (SDL_main.h also renames main on Windows)
-  misc-include-cleaner.IgnoreHeaders: 'SDL3/.*'
+  # SDL is meant to be included through its umbrella headers (SDL_main.h also renames main on Windows),
+  # and so are the Windows SDK's (windows.h, gdiplus.h after objidl.h; framework.h wraps windows.h)
+  misc-include-cleaner.IgnoreHeaders: 'SDL3/.*;[Ww]indows\.h;objidl\.h;gdiplus\.h;framework\.h'

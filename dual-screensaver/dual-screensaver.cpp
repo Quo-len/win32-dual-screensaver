@@ -38,7 +38,7 @@ int RunGoldenFromArgs()
 		if (wcscmp(argv[i], L"--golden") == 0 && i + 1 < argc && argv[i + 1][0] != L'-') file = argv[++i];
 		else if (wcscmp(argv[i], L"--update") == 0) update = true;
 	}
-	LocalFree(argv);
+	LocalFree(static_cast<HLOCAL>(argv));
 	return RunGolden(file, update);
 }
 

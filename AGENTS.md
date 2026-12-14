@@ -47,7 +47,7 @@ dual-screensaver/                 # app sources
 ├── dual-screensaver.cpp          # Win32 entry point: command line, picks what to run
 ├── host/                         # Win32 host: monitor windows, frame loop, window proc, F5 HUD
 ├── platform/sdl/HostSdl.cpp      # SDL3 host: the Linux/macOS app `dualsaver`, displays, F5 HUD, visual benchmark
-├── platform/sdl/ConfigScreen.cpp # SDL settings window, same layout as config/; painted with UiDraw.*
+├── platform/sdl/ConfigScreen*.cpp # SDL settings window, same layout and split as config/; painted with UiDraw.*
 ├── HostScreen.h                  # Win32-only per-monitor state (HostScreen : ScreenData)
 ├── ScreenData.h                  # portable per-monitor state + custom state cache
 ├── ScreensaverRegistry.h/.cpp    # REGISTER_SCREENSAVER, aliases, dispatch (portable)
@@ -205,6 +205,7 @@ backends `*Win32.cpp`, `*Posix.cpp`, `*Linux.cpp` or `*Mac.cpp` so the build fil
 | Release files into `dist/` for this OS (.scr + zip, deb/rpm/tgz, dmg) | `just package` |
 | Linux app build + tests / Linux packages, in Docker from any OS | `just linux-test` / `just linux-package` |
 | Copy-paste check (jscpd via npx, settings in `.jscpd.json`) / static analysis in Docker (cppcheck, clang-tidy) | `just dupes` / `just lint` |
+| Static analysis of the Win32-only code (Visual Studio's clang-tidy, MSVC compile database) | `just lint-windows` |
 | Linux/macOS: run one mode in a window | `dualsaver <alias> --window` |
 | Linux/macOS: render every mode, save PNGs | `dualsaver --smoke --shots DIR` |
 | Benchmark 1080p / 4K / on screen | `DualScreenSaver.exe --benchmark` / `--benchmark 4k` / `--benchmark visual` (same flags for `dualsaver`) |
@@ -226,6 +227,8 @@ run CMake from a `vcvars64.bat` environment, as the `just cmake-*` recipes do.
 CTest tests:
 - `rubik_solver`: the Rubik saver's solver returns a solved cube for many scrambles.
 - `settings_store`: INI settings round trip.
+- `retro_canvas`: arcade drawing helpers (clipping, glyphs, neon border, sparkles, popups) and `CatchUpSteps`.
+- `settings_model`: settings window model (value clamp and rounding, labels, Cancel snapshot, sidebar rows).
 - `platform_services` (Linux/macOS): assets, settings path, system readings.
 - `sdl_smoke` (Linux/macOS): every mode renders 8 frames in a hidden SDL window.
 - `golden_frames` (Windows): renders 1280x720, 90 frames per mode, compares hashes of frames
@@ -238,6 +241,7 @@ Run these before calling anything done:
 2. `just golden` passes, or the hash changes are intended and explained.
 3. `--benchmark`: every mode `PASS`, 0 GDI leaks; check `benchmark_report.txt`.
 4. If portable code changed: `just cmake-test`, plus `just linux-test` when Docker is available.
+5. If Win32 code changed (`host/`, `config/`, `*Win32.cpp`, `Benchmark.cpp`): `just lint-windows`.
 
 Don't take over the user's screens to test (no `/s` fullscreen runs) unless asked; use the
 headless benchmark and golden checks.

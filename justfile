@@ -63,6 +63,11 @@ dupes:
 lint:
     docker run --rm -v "{{justfile_directory()}}:/src:ro" ubuntu:24.04 bash -c "apt-get update -qq >/dev/null && apt-get install -y -qq {{linux_deps}} cppcheck clang-tidy python3 >/dev/null 2>&1 && bash /src/tools/lint.sh"
 
+# Static analysis of the Win32-only code with Visual Studio's clang-tidy, see tools/lint-windows.ps1
+[windows]
+lint-windows:
+    powershell -NoProfile -ExecutionPolicy Bypass -File "{{justfile_directory()}}\tools\lint-windows.ps1"; exit $LASTEXITCODE
+
 # Build Debug (x64)
 [windows]
 debug:

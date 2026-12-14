@@ -85,6 +85,8 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
     case WM_NCDESTROY:
         RemoveWindowSubclass(hwnd, EditSubclassProc, 0);
         break;
+    default:
+        break;
     }
     return DefSubclassProc(hwnd, msg, wParam, lParam);
 }
@@ -394,6 +396,7 @@ LRESULT CALLBACK ConfigWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             return 0;
         case VK_RETURN: FinishAndClose(*st, true); return 0;
         case VK_ESCAPE: FinishAndClose(*st, false); return 0;
+        default: break;
         }
         break;
     case WM_KEYUP:
@@ -426,6 +429,8 @@ LRESULT CALLBACK ConfigWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
+    default:
+        break;
     }
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }

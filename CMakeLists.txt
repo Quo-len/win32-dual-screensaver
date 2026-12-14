@@ -49,6 +49,20 @@ add_executable(settings_store_test tests/settings_store_test.cpp)
 target_link_libraries(settings_store_test PRIVATE dualsaver_portable)
 add_test(NAME settings_store COMMAND settings_store_test)
 
+add_executable(retro_canvas_test tests/retro_canvas_test.cpp ${SRC}/utils/RetroCanvas.cpp)
+target_link_libraries(retro_canvas_test PRIVATE dualsaver_portable)
+add_test(NAME retro_canvas COMMAND retro_canvas_test)
+
+# The settings window model with its own fake savers; settings go through the OS store.
+add_executable(settings_model_test tests/settings_model_test.cpp
+    ${SRC}/settings/SettingsModel.cpp ${SRC}/ScreensaverRegistry.cpp ${SRC}/Settings.cpp)
+target_include_directories(settings_model_test PRIVATE ${SRC})
+if(WIN32)
+    target_sources(settings_model_test PRIVATE ${SRC}/utils/SettingsStoreWin32.cpp)
+    target_link_libraries(settings_model_test PRIVATE dualsaver_portable advapi32)
+endif()
+add_test(NAME settings_model COMMAND settings_model_test)
+
 if(NOT WIN32)
     # Linux and macOS backends of the platform services Windows gets from Win32 APIs.
     include(cmake/EmbedAssets.cmake)
@@ -73,6 +87,7 @@ if(NOT WIN32)
 
     add_executable(platform_services_test tests/platform_services_test.cpp)
     target_link_libraries(platform_services_test PRIVATE dualsaver_platform)
+    target_link_libraries(settings_model_test PRIVATE dualsaver_platform)
     add_test(NAME platform_services COMMAND platform_services_test
         ${SRC}/assets/bad_apple.bin ${SRC}/renderers/RenderASCIIQuarium.cpp)
 endif()
@@ -151,6 +166,10 @@ if(DUALSAVER_SDL)
         ${SRC}/platform/sdl/HostSdl.cpp
         ${SRC}/platform/sdl/Harness.cpp
         ${SRC}/platform/sdl/ConfigScreen.cpp
+        ${SRC}/platform/sdl/ConfigScreenModel.cpp
+        ${SRC}/platform/sdl/ConfigScreenPaint.cpp
+        ${SRC}/platform/sdl/ConfigScreenPreview.cpp
+        ${SRC}/platform/sdl/ConfigScreenWidgets.cpp
         ${SRC}/platform/sdl/UiDraw.cpp)
     if(WIN32)
         # Same renderers and Win32 services (GDI fonts, registry, RCDATA) as DualScreenSaver,
@@ -274,7 +293,8 @@ if(MSVC)
     # Same code generation as the Visual Studio project: static runtime, /O2, fast floating
     # point, function-level linking, intrinsics, SDL checks, whole-program optimization.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    foreach(t dualsaver_portable rubik_solver_test settings_store_test DualScreenSaver dualsaver)
+    foreach(t dualsaver_portable rubik_solver_test settings_store_test retro_canvas_test settings_model_test
+            DualScreenSaver dualsaver)
         if(TARGET ${t})
             set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
             target_compile_options(${t} PRIVATE /permissive- /sdl /Zc:inline /GS /FS
@@ -287,7 +307,8 @@ if(MSVC)
         endif()
     endforeach()
 else()
-    foreach(t dualsaver_portable dualsaver_platform rubik_solver_test settings_store_test platform_services_test)
+    foreach(t dualsaver_portable dualsaver_platform rubik_solver_test settings_store_test retro_canvas_test
+            settings_model_test platform_services_test)
         target_compile_options(${t} PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>)
     endforeach()
 endif()

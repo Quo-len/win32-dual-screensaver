@@ -1,6 +1,6 @@
 #include "ConfigState.h"
 #include <dwmapi.h>
-#include <cwchar>
+#include <cwchar>  // NOLINT(misc-include-cleaner): wcscpy_s, declared in an MSVC internal header
 
 namespace config {
 

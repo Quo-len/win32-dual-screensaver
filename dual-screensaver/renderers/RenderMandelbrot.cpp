@@ -65,7 +65,7 @@ static uint32_t mandColor(double t) {
 //   - Character density ramp maps smooth-iteration → ASCII glyph:
 //       space (outer, escaped fast) → dense chars (boundary, escaped slow).
 //   - Colour from the Electric palette + slow palette rotation.
-//   - Time-based (GetTickCount delta) zoom: exactly the same real-world zoom
+//   - Time-based (NowMs delta) zoom: exactly the same real-world zoom
 //     speed regardless of frame rate.
 //   - Cardioid + period-2 bulb pre-rejection skips most interior cells.
 //   - Complex-plane step accounts for character aspect ratio so the fractal
