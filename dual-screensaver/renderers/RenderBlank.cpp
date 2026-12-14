@@ -24,7 +24,8 @@ static const char* const COW[] = {
     R"ART(                ||     ||)ART",
 };
 
-// "dragon-and-cow" from cowsay by Tony Monroe, with the tail of cowsay's "dragon".
+// "dragon-and-cow" from cowsay by Tony Monroe, with the tail of cowsay's "dragon", its tip
+// closed on the bottom line so the cow and the dragon stand on the bottom of the screen.
 static const char* const DRAGON[] = {
     R"ART(                       \                    ^    /^)ART",
     R"ART(                        \                  / \  // \)ART",
@@ -41,8 +42,7 @@ static const char* const DRAGON[] = {
     R"ART(             \____(oo)           *.   }            {                   /      \  \)ART",
     R"ART(             (    (--)          .----~-.\        \-`                 .~        \  `. \^-.)ART",
     R"ART(             //__\\  \__ Ack!   ///.----..<        \             _ -~           `.  ^-`  ^-_)ART",
-    R"ART(            //    \\               ///-._ _ _ _ _ _ _{^ - - - - ~                  ~-- ,.-~)ART",
-    R"ART(                                                                                   /.-~)ART",
+    R"ART(            //    \\               ///-._ _ _ _ _ _ _{^ - - - - ~                  ~-.__,.-~)ART",
 };
 
 static const char* const CAT_A[] = {
