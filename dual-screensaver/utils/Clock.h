@@ -13,6 +13,10 @@ inline float FrameDelta(double seconds) {
     return dt < 0.001f ? 0.001f : (dt > 0.2f ? 0.2f : dt);
 }
 
+// How many fixed 16 ms simulation steps a frame runs, 1 to 4, for the time since lastTick
+// (capped at 200 ms); moves lastTick to now.
+int CatchUpSteps(uint64_t& lastTick);
+
 // Wall-clock local time, like Win32 GetLocalTime.
 struct LocalTime {
     int year, month, day;   // month 1-12

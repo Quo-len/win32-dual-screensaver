@@ -11,14 +11,9 @@
 #include <sstream>
 #include <unordered_map>
 #include <dlfcn.h>
-#include <sys/resource.h>
 #include <unistd.h>
 
 namespace {
-
-struct CpuTicks {
-    unsigned long long busy = 0, total = 0;
-};
 
 std::vector<CpuTicks> ReadCpuTicks() {
     std::vector<CpuTicks> cores;
@@ -241,29 +236,15 @@ struct SysSampler::Impl {
             r.processes.push_back(row);
         }
         lastProcTicks = std::move(ticks);
-        std::sort(r.processes.begin(), r.processes.end(), [](const SysProcess& a, const SysProcess& b) {
-            return a.cpu != b.cpu ? a.cpu > b.cpu : a.memMB > b.memMB;
-        });
-        if (r.processes.size() > 15) r.processes.resize(15);
+        KeepBusiestProcesses(r.processes);
     }
 
     SysReadings Sample(bool withGpu, bool withProcesses) {
         SysReadings r;
         const std::vector<CpuTicks> cores = ReadCpuTicks();
+        SetCoreLoads(r, cores, lastCores);
         unsigned long long total = 0, elapsedTotal = 0;
-        double busySum = 0;
-        for (size_t i = 0; i < cores.size(); ++i) {
-            total += cores[i].total;
-            double load = 0.0;
-            if (i < lastCores.size() && cores[i].total > lastCores[i].total) {
-                load = static_cast<double>(cores[i].busy - lastCores[i].busy) /
-                       static_cast<double>(cores[i].total - lastCores[i].total);
-            }
-            load = std::clamp(load, 0.0, 1.0);
-            r.cores.push_back(load);
-            busySum += load;
-        }
-        if (!cores.empty()) r.total = busySum / static_cast<double>(cores.size());
+        for (const CpuTicks& c : cores) total += c.total;
         if (lastTotal > 0 && total > lastTotal) elapsedTotal = total - lastTotal;
         lastCores = cores;
         lastTotal = total;
@@ -288,10 +269,7 @@ const std::string& SysSampler::GpuName() const {
 
 ProcessUsage ReadProcessUsage() {
     ProcessUsage u;
-    rusage ru{};
-    if (getrusage(RUSAGE_SELF, &ru) == 0) {
-        u.cpuSeconds = ru.ru_utime.tv_sec + ru.ru_stime.tv_sec + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1e6;
-    }
+    u.cpuSeconds = OwnCpuSeconds();
     long long pages = 0, resident = 0;
     std::ifstream statm("/proc/self/statm");
     if (statm >> pages >> resident) {

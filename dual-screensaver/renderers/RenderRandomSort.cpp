@@ -52,14 +52,6 @@ static constexpr uint32_t TET_TIER_COLORS[7] = {
 // ============================================================================
 // SIMULATION DATA STRUCTURES
 // ============================================================================
-struct SortSparkle {
-    float x, y;
-    float vx, vy;
-    int life;
-    int maxLife;
-    uint32_t color;
-};
-
 struct SortState {
     bool initialized = false;
     uint64_t lastTick = 0;
@@ -88,7 +80,7 @@ struct SortState {
     long long sortSwaps = 0;
 
     // Arcade FX
-    std::vector<SortSparkle> sparkles;
+    std::vector<RetroSparkle> sparkles;
 
     operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
 };
@@ -102,28 +94,7 @@ static void DrawArcadeBorder(SortState& s) {
     int y1 = 26;
     int x2 = s.virtualW - 11;
     int y2 = 250;
-
-    // Outer double-line border (deep metallic blue)
-    DrawHLine(s, x1 + 2, x2 - 2, y1, COL_BORDER_OUTER);
-    DrawHLine(s, x1 + 2, x2 - 2, y2, COL_BORDER_OUTER);
-    DrawVLine(s, x1, y1 + 2, y2 - 2, COL_BORDER_OUTER);
-    DrawVLine(s, x2, y1 + 2, y2 - 2, COL_BORDER_OUTER);
-    PutPixel(s, x1 + 1, y1 + 1, COL_BORDER_OUTER);
-    PutPixel(s, x2 - 1, y1 + 1, COL_BORDER_OUTER);
-    PutPixel(s, x1 + 1, y2 - 1, COL_BORDER_OUTER);
-    PutPixel(s, x2 - 1, y2 - 1, COL_BORDER_OUTER);
-
-    // Inner bright neon border (electric cyan)
-    int ix1 = x1 + 2;
-    int iy1 = y1 + 2;
-    int ix2 = x2 - 2;
-    int iy2 = y2 - 2;
-    DrawHLine(s, ix1 + 1, ix2 - 1, iy1, COL_BORDER_INNER);
-    DrawHLine(s, ix1 + 1, ix2 - 1, iy2, COL_BORDER_INNER);
-    DrawVLine(s, ix1, iy1 + 1, iy2 - 1, COL_BORDER_INNER);
-    DrawVLine(s, ix2, iy1 + 1, iy2 - 1, COL_BORDER_INNER);
-
-
+    DrawNeonBorder(s, x1, y1, x2, y2, COL_BORDER_OUTER, COL_BORDER_INNER);
 }
 
 // Background Cyber Equalizer Grid
@@ -497,16 +468,7 @@ static void StepSortingSimulation(SortState& state) {
     }
 
     // Sparkles update
-    for (size_t i = 0; i < state.sparkles.size(); ) {
-        state.sparkles[i].x += state.sparkles[i].vx;
-        state.sparkles[i].y += state.sparkles[i].vy;
-        state.sparkles[i].life++;
-        if (state.sparkles[i].life >= state.sparkles[i].maxLife) {
-            state.sparkles.erase(state.sparkles.begin() + i);
-        } else {
-            ++i;
-        }
-    }
+    UpdateSparkles(state.sparkles);
 }
 
 // ============================================================================
@@ -577,9 +539,7 @@ static void RenderArcadeFrame(SortState& s) {
     }
 
     // 4. Sparkle Particles
-    for (const auto& sp : s.sparkles) {
-        PutPixel(s, (int)sp.x, (int)sp.y, sp.color);
-    }
+    DrawSparkles(s, s.sparkles);
 
     // 5. Retro Arcade Top HUD (Matching Tetris, Space Invaders, Snake)
     int playLeft = 14;
@@ -639,14 +599,7 @@ void RenderRandomSort(const Frame& frame, ScreenData* data) {
         s.initialized = true;
     }
 
-    uint64_t now = NowMs();
-    uint64_t elapsed = now - s.lastTick;
-    if (elapsed > 200) elapsed = 200;
-    s.lastTick = now;
-
-    int subSteps = (int)(elapsed / 16);
-    if (subSteps < 1) subSteps = 1;
-    if (subSteps > 4) subSteps = 4;
+    int subSteps = CatchUpSteps(s.lastTick);
 
     for (int i = 0; i < subSteps; ++i) {
         StepSortingSimulation(s);

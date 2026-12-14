@@ -125,25 +125,7 @@ void ApplyTheme(ConfigState& st) {
 }
 
 void BuildRows(ConfigState& st) {
-    st.rows.clear();
-    int y = 0;
-    const int count = ScreensaverRegistry::GetCount();
-    for (int cat = 0; cat < CatCount; ++cat) {
-        bool headerAdded = false;
-        for (int id = 0; id < count; ++id) {
-            const auto* def = ScreensaverRegistry::GetById(id);
-            if (!def) continue;
-            if (CategoryOf(*def) != cat) continue;
-            if (!headerAdded) {
-                st.rows.push_back({ true, cat, -1, y, st.S(kCategoryH) });
-                y += st.S(kCategoryH);
-                headerAdded = true;
-            }
-            st.rows.push_back({ false, cat, id, y, st.S(kRowH) });
-            y += st.S(kRowH);
-        }
-    }
-    st.listContentH = y + st.S(12);
+    st.listContentH = BuildSaverRows(st.rows, st.S(kCategoryH), st.S(kRowH)) + st.S(12);
 }
 
 int ListViewportH(const ConfigState& st) {

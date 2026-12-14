@@ -32,6 +32,23 @@ void FillRect(RetroCanvas c, int x1, int y1, int x2, int y2, uint32_t color) {
     }
 }
 
+void DrawNeonBorder(RetroCanvas c, int x1, int y1, int x2, int y2, uint32_t outer, uint32_t inner) {
+    DrawHLine(c, x1 + 2, x2 - 2, y1, outer);
+    DrawHLine(c, x1 + 2, x2 - 2, y2, outer);
+    DrawVLine(c, x1, y1 + 2, y2 - 2, outer);
+    DrawVLine(c, x2, y1 + 2, y2 - 2, outer);
+    PutPixel(c, x1 + 1, y1 + 1, outer);
+    PutPixel(c, x2 - 1, y1 + 1, outer);
+    PutPixel(c, x1 + 1, y2 - 1, outer);
+    PutPixel(c, x2 - 1, y2 - 1, outer);
+
+    const int ix1 = x1 + 2, iy1 = y1 + 2, ix2 = x2 - 2, iy2 = y2 - 2;
+    DrawHLine(c, ix1 + 1, ix2 - 1, iy1, inner);
+    DrawHLine(c, ix1 + 1, ix2 - 1, iy2, inner);
+    DrawVLine(c, ix1, iy1 + 1, iy2 - 1, inner);
+    DrawVLine(c, ix2, iy1 + 1, iy2 - 1, inner);
+}
+
 const uint8_t* RetroGlyph(char c) {
     static const uint8_t GLYPH_BLANK[7] = { 0 };
     switch (c) {
@@ -104,4 +121,18 @@ void DrawRetroChar(RetroCanvas c, int x, int y, char ch, uint32_t color, int sca
 
 void DrawRetroText(RetroCanvas c, int x, int y, const char* text, uint32_t color, int scale) {
     for (; *text; ++text, x += 6 * scale) DrawRetroChar(c, x, y, *text, color, scale);
+}
+
+void UpdateSparkles(std::vector<RetroSparkle>& sparkles) {
+    for (size_t i = 0; i < sparkles.size(); ) {
+        RetroSparkle& p = sparkles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (++p.life >= p.maxLife) sparkles.erase(sparkles.begin() + static_cast<std::ptrdiff_t>(i));
+        else ++i;
+    }
+}
+
+void DrawSparkles(RetroCanvas c, const std::vector<RetroSparkle>& sparkles) {
+    for (const RetroSparkle& p : sparkles) PutPixel(c, (int)p.x, (int)p.y, p.color);
 }

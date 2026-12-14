@@ -41,14 +41,6 @@ static constexpr uint32_t COL_DEAD_END_CORE  = 0xFF8E24AA;
 // ============================================================================
 // SIMULATION DATA STRUCTURES
 // ============================================================================
-struct MazeSparkle {
-    float x, y;
-    float vx, vy;
-    int life;
-    int maxLife;
-    uint32_t color;
-};
-
 struct MazeCellRetro {
     bool visited;
     bool wallTop, wallRight, wallBottom, wallLeft;
@@ -73,7 +65,7 @@ struct MazeStateRetro {
     int celebrationTimer = 0;
     uint64_t lastTick = 0;
 
-    std::vector<MazeSparkle> sparkles;
+    std::vector<RetroSparkle> sparkles;
     bool initialized = false;
 
     operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
@@ -88,26 +80,7 @@ static void DrawArcadeBox(MazeStateRetro& s) {
     int y1 = BOX_MARGIN;
     int x2 = s.virtualW - 1 - BOX_MARGIN;
     int y2 = s.virtualH - 1 - BOX_MARGIN;
-
-    // Outer double-line border (deep metallic blue)
-    DrawHLine(s, x1 + 2, x2 - 2, y1, COL_BORDER_OUTER);
-    DrawHLine(s, x1 + 2, x2 - 2, y2, COL_BORDER_OUTER);
-    DrawVLine(s, x1, y1 + 2, y2 - 2, COL_BORDER_OUTER);
-    DrawVLine(s, x2, y1 + 2, y2 - 2, COL_BORDER_OUTER);
-    PutPixel(s, x1 + 1, y1 + 1, COL_BORDER_OUTER);
-    PutPixel(s, x2 - 1, y1 + 1, COL_BORDER_OUTER);
-    PutPixel(s, x1 + 1, y2 - 1, COL_BORDER_OUTER);
-    PutPixel(s, x2 - 1, y2 - 1, COL_BORDER_OUTER);
-
-    // Inner bright neon border (electric cyan)
-    int ix1 = x1 + 2;
-    int iy1 = y1 + 2;
-    int ix2 = x2 - 2;
-    int iy2 = y2 - 2;
-    DrawHLine(s, ix1 + 1, ix2 - 1, iy1, COL_BORDER_INNER);
-    DrawHLine(s, ix1 + 1, ix2 - 1, iy2, COL_BORDER_INNER);
-    DrawVLine(s, ix1, iy1 + 1, iy2 - 1, COL_BORDER_INNER);
-    DrawVLine(s, ix2, iy1 + 1, iy2 - 1, COL_BORDER_INNER);
+    DrawNeonBorder(s, x1, y1, x2, y2, COL_BORDER_OUTER, COL_BORDER_INNER);
 }
 
 // Layout Calculation: Symmetrical Coordinates for Maze inside Box
@@ -161,16 +134,7 @@ static void ResetMaze(MazeStateRetro& s) {
 
 static void StepMazeSimulation(MazeStateRetro& s) {
     // 1. Update Sparkles
-    for (size_t i = 0; i < s.sparkles.size(); ) {
-        s.sparkles[i].x += s.sparkles[i].vx;
-        s.sparkles[i].y += s.sparkles[i].vy;
-        s.sparkles[i].life++;
-        if (s.sparkles[i].life >= s.sparkles[i].maxLife) {
-            s.sparkles.erase(s.sparkles.begin() + i);
-        } else {
-            ++i;
-        }
-    }
+    UpdateSparkles(s.sparkles);
 
     if (s.state == 0) {
         ResetMaze(s);
@@ -364,9 +328,7 @@ static void RenderArcadeFrame(MazeStateRetro& s) {
     }
 
     // 6. Sparkle Particles
-    for (const auto& sp : s.sparkles) {
-        PutPixel(s, (int)sp.x, (int)sp.y, sp.color);
-    }
+    DrawSparkles(s, s.sparkles);
 }
 
 // ============================================================================

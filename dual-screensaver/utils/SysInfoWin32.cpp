@@ -185,10 +185,7 @@ struct SysSampler::Impl {
                     offset += p->NextEntryOffset;
                 }
                 prevProcTime.swap(seen);
-                std::sort(r.processes.begin(), r.processes.end(), [](const SysProcess& a, const SysProcess& b) {
-                    return a.cpu != b.cpu ? a.cpu > b.cpu : a.memMB > b.memMB;
-                });
-                if (r.processes.size() > 15) r.processes.resize(15);
+                KeepBusiestProcesses(r.processes);
             }
         }
 

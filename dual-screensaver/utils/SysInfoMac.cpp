@@ -1,19 +1,13 @@
 // macOS backend of SysInfo.h: Mach host statistics for CPU and memory, libproc for processes.
 // GPU load is not reported.
 #include "SysInfo.h"
-#include <algorithm>
 #include <libproc.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
-#include <sys/resource.h>
 #include <sys/sysctl.h>
 #include <unordered_map>
 
 namespace {
-
-struct CpuTicks {
-    unsigned long long busy = 0, total = 0;
-};
 
 std::vector<CpuTicks> ReadCpuTicks() {
     std::vector<CpuTicks> cores;
@@ -90,27 +84,13 @@ struct SysSampler::Impl {
             r.processes.push_back(row);
         }
         lastProcNs = std::move(times);
-        std::sort(r.processes.begin(), r.processes.end(), [](const SysProcess& a, const SysProcess& b) {
-            return a.cpu != b.cpu ? a.cpu > b.cpu : a.memMB > b.memMB;
-        });
-        if (r.processes.size() > 15) r.processes.resize(15);
+        KeepBusiestProcesses(r.processes);
     }
 
     SysReadings Sample(bool, bool withProcesses) {
         SysReadings r;
         const std::vector<CpuTicks> cores = ReadCpuTicks();
-        double busySum = 0;
-        for (size_t i = 0; i < cores.size(); ++i) {
-            double load = 0.0;
-            if (i < lastCores.size() && cores[i].total > lastCores[i].total) {
-                load = static_cast<double>(cores[i].busy - lastCores[i].busy) /
-                       static_cast<double>(cores[i].total - lastCores[i].total);
-            }
-            load = std::clamp(load, 0.0, 1.0);
-            r.cores.push_back(load);
-            busySum += load;
-        }
-        if (!cores.empty()) r.total = busySum / static_cast<double>(cores.size());
+        SetCoreLoads(r, cores, lastCores);
         lastCores = cores;
 
         const uint64_t now = NowNs();
@@ -136,10 +116,7 @@ const std::string& SysSampler::GpuName() const {
 
 ProcessUsage ReadProcessUsage() {
     ProcessUsage u;
-    rusage ru{};
-    if (getrusage(RUSAGE_SELF, &ru) == 0) {
-        u.cpuSeconds = ru.ru_utime.tv_sec + ru.ru_stime.tv_sec + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1e6;
-    }
+    u.cpuSeconds = OwnCpuSeconds();
     mach_task_basic_info_data_t info{};
     mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
     if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS) {

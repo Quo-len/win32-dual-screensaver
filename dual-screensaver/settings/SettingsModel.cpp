@@ -154,4 +154,25 @@ bool Snapshot::Matches(const Snapshot& o) const {
         pool == o.pool && values == o.values;
 }
 
+int BuildSaverRows(std::vector<ListRow>& rows, int headerH, int rowH) {
+    rows.clear();
+    int y = 0;
+    const int count = ScreensaverRegistry::GetCount();
+    for (int cat = 0; cat < CatCount; ++cat) {
+        bool headerAdded = false;
+        for (int id = 0; id < count; ++id) {
+            const ScreensaverDef* def = ScreensaverRegistry::GetById(id);
+            if (!def || CategoryOf(*def) != cat) continue;
+            if (!headerAdded) {
+                rows.push_back({ true, cat, -1, y, headerH });
+                y += headerH;
+                headerAdded = true;
+            }
+            rows.push_back({ false, cat, id, y, rowH });
+            y += rowH;
+        }
+    }
+    return y;
+}
+
 } // namespace config

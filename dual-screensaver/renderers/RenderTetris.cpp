@@ -1,6 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
+#include "RetroCanvas.h"
 #include <vector>
 #include <cmath>
 #include <cstdlib>
@@ -48,61 +49,6 @@ static constexpr uint32_t TET_COLORS[8] = {
     0xFFD500F9, // 6: T - Electric Purple
     0xFFFF1744  // 7: Z - Crimson Red
 };
-
-// ============================================================================
-// 5x7 RETRO BITMAP FONT
-// ============================================================================
-static const uint8_t* GetTetrisGlyph(char c) {
-    static const uint8_t BLANK[7] = { 0 };
-    switch (c) {
-    case '0': { static const uint8_t g[7] = { 0x1F, 0x11, 0x13, 0x15, 0x19, 0x11, 0x1F }; return g; }
-    case '1': { static const uint8_t g[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case '2': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x10, 0x10, 0x1F }; return g; }
-    case '3': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '4': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x01 }; return g; }
-    case '5': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '6': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '7': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }; return g; }
-    case '8': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '9': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case 'A': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'B': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }; return g; }
-    case 'C': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F }; return g; }
-    case 'D': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }; return g; }
-    case 'E': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }; return g; }
-    case 'F': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'G': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x13, 0x11, 0x11, 0x0F }; return g; }
-    case 'H': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'I': { static const uint8_t g[7] = { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case 'J': { static const uint8_t g[7] = { 0x01, 0x01, 0x01, 0x01, 0x11, 0x11, 0x0E }; return g; }
-    case 'K': { static const uint8_t g[7] = { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }; return g; }
-    case 'L': { static const uint8_t g[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }; return g; }
-    case 'M': { static const uint8_t g[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }; return g; }
-    case 'N': { static const uint8_t g[7] = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }; return g; }
-    case 'O': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'P': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'Q': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x09, 0x16 }; return g; }
-    case 'R': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }; return g; }
-    case 'S': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E }; return g; }
-    case 'T': { static const uint8_t g[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'U': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'V': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }; return g; }
-    case 'W': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }; return g; }
-    case 'X': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }; return g; }
-    case 'Y': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'Z': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }; return g; }
-    case '!': { static const uint8_t g[7] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 }; return g; }
-    case '+': { static const uint8_t g[7] = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 }; return g; }
-    case '-': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }; return g; }
-    case ':': { static const uint8_t g[7] = { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 }; return g; }
-    case '%': { static const uint8_t g[7] = { 0x19, 0x19, 0x02, 0x04, 0x08, 0x13, 0x13 }; return g; }
-    case '/': { static const uint8_t g[7] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x00, 0x00 }; return g; }
-    case '.': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C }; return g; }
-    case '[': { static const uint8_t g[7] = { 0x1E, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1E }; return g; }
-    case ']': { static const uint8_t g[7] = { 0x0F, 0x01, 0x01, 0x01, 0x01, 0x01, 0x0F }; return g; }
-    default:  return BLANK;
-    }
-}
 
 // ============================================================================
 // TETROMINO SHAPES & ROTATIONS (SRS Standard 4x4 Grid)
@@ -242,65 +188,15 @@ struct TetrisState {
     int tetrisClears = 0;
 
     int frameTick = 0;
+
+    operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
 };
 
 // ============================================================================
 // PIXEL HELPERS
 // ============================================================================
-static inline void TetPutPixel(TetrisState& s, int x, int y, uint32_t color) {
-    if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
 static void TetDrawRect(TetrisState& s, int rx, int ry, int rw, int rh, uint32_t color) {
-    for (int y = ry; y < ry + rh; ++y) {
-        for (int x = rx; x < rx + rw; ++x) {
-            TetPutPixel(s, x, y, color);
-        }
-    }
-}
-
-static void TetDrawText(TetrisState& s, int x, int y, const char* str, uint32_t color, int scale = 1) {
-    if (scale <= 1) {
-        int curX = x;
-        while (*str) {
-            if (*str != ' ') {
-                const uint8_t* glyph = GetTetrisGlyph(*str);
-                for (int r = 0; r < 7; ++r) {
-                    uint8_t rowBits = glyph[r];
-                    for (int c = 0; c < 5; ++c) {
-                        if ((rowBits >> (4 - c)) & 1) {
-                            TetPutPixel(s, curX + c, y + r, color);
-                        }
-                    }
-                }
-            }
-            curX += 6;
-            str++;
-        }
-    } else {
-        int curX = x;
-        while (*str) {
-            if (*str != ' ') {
-                const uint8_t* glyph = GetTetrisGlyph(*str);
-                for (int r = 0; r < 7; ++r) {
-                    uint8_t rowBits = glyph[r];
-                    for (int c = 0; c < 5; ++c) {
-                        if ((rowBits >> (4 - c)) & 1) {
-                            for (int dy = 0; dy < scale; ++dy) {
-                                for (int dx = 0; dx < scale; ++dx) {
-                                    TetPutPixel(s, curX + c * scale + dx, y + r * scale + dy, color);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            curX += 6 * scale;
-            str++;
-        }
-    }
+    if (rw > 0 && rh > 0) FillRect(s, rx, ry, rx + rw - 1, ry + rh - 1, color);
 }
 
 // Draw framed retro arcade card/panel with bevel border and title ribbon
@@ -326,7 +222,7 @@ static void TetDrawPanel(TetrisState& s, int x, int y, int w, int h, const char*
         int titleW = titleLen * 6 - 1;
         int titleX = x + (w - titleW) / 2;
         if (titleX < x + 4) titleX = x + 4;
-        TetDrawText(s, titleX, y + 5, title, headerCol);
+        DrawRetroText(s, titleX, y + 5, title, headerCol);
     }
 }
 
@@ -340,10 +236,10 @@ static void DrawBlock(TetrisState& s, int px, int py, int type, bool isGhost = f
         // Subtle dotted wireframe outline for ghost piece
         for (int i = 0; i < BLOCK_SIZE; ++i) {
             if (i % 2 == 0) {
-                TetPutPixel(s, px + i, py, baseCol);
-                TetPutPixel(s, px + i, py + BLOCK_SIZE - 1, baseCol);
-                TetPutPixel(s, px, py + i, baseCol);
-                TetPutPixel(s, px + BLOCK_SIZE - 1, py + i, baseCol);
+                PutPixel(s, px + i, py, baseCol);
+                PutPixel(s, px + i, py + BLOCK_SIZE - 1, baseCol);
+                PutPixel(s, px, py + i, baseCol);
+                PutPixel(s, px + BLOCK_SIZE - 1, py + i, baseCol);
             }
         }
         return;
@@ -370,18 +266,18 @@ static void DrawBlock(TetrisState& s, int px, int py, int type, bool isGhost = f
     // Beveled edges
     for (int i = 0; i < BLOCK_SIZE; ++i) {
         // Top edge
-        TetPutPixel(s, px + i, py, hiCol);
-        TetPutPixel(s, px + i, py + 1, hiCol);
+        PutPixel(s, px + i, py, hiCol);
+        PutPixel(s, px + i, py + 1, hiCol);
         // Left edge
-        TetPutPixel(s, px, py + i, hiCol);
-        TetPutPixel(s, px + 1, py + i, hiCol);
+        PutPixel(s, px, py + i, hiCol);
+        PutPixel(s, px + 1, py + i, hiCol);
 
         // Bottom edge
-        TetPutPixel(s, px + i, py + BLOCK_SIZE - 1, shCol);
-        TetPutPixel(s, px + i, py + BLOCK_SIZE - 2, shCol);
+        PutPixel(s, px + i, py + BLOCK_SIZE - 1, shCol);
+        PutPixel(s, px + i, py + BLOCK_SIZE - 2, shCol);
         // Right edge
-        TetPutPixel(s, px + BLOCK_SIZE - 1, py + i, shCol);
-        TetPutPixel(s, px + BLOCK_SIZE - 2, py + i, shCol);
+        PutPixel(s, px + BLOCK_SIZE - 1, py + i, shCol);
+        PutPixel(s, px + BLOCK_SIZE - 2, py + i, shCol);
     }
 
     // Authentic retro center glossy pip
@@ -784,7 +680,7 @@ static void RenderTetrisFrame(TetrisState& s) {
     // Subtle background grid stars/dots
     for (int y = 8; y < s.virtualH; y += 16) {
         for (int x = 8; x < s.virtualW; x += 16) {
-            TetPutPixel(s, x, y, TET_COL_BG_DOT);
+            PutPixel(s, x, y, TET_COL_BG_DOT);
         }
     }
 
@@ -803,12 +699,12 @@ static void RenderTetrisFrame(TetrisState& s) {
     // Inner subtle playfield grid lines
     for (int r = 1; r < BOARD_ROWS; ++r) {
         for (int c = 0; c < boardW; ++c) {
-            TetPutPixel(s, boardX + c, boardY + r * BLOCK_SIZE, TET_COL_BOARD_GRID);
+            PutPixel(s, boardX + c, boardY + r * BLOCK_SIZE, TET_COL_BOARD_GRID);
         }
     }
     for (int c = 1; c < BOARD_COLS; ++c) {
         for (int r = 0; r < boardH; ++r) {
-            TetPutPixel(s, boardX + c * BLOCK_SIZE, boardY + r, TET_COL_BOARD_GRID);
+            PutPixel(s, boardX + c * BLOCK_SIZE, boardY + r, TET_COL_BOARD_GRID);
         }
     }
 
@@ -906,21 +802,21 @@ static void RenderTetrisFrame(TetrisState& s) {
             int bx = offX + (TETROMINO_SHAPES[pType][0][i].x - minX) * 4;
             int by = offY + (TETROMINO_SHAPES[pType][0][i].y - minY) * 4;
             TetDrawRect(s, bx, by, 4, 4, TET_COLORS[pType]);
-            TetPutPixel(s, bx, by, TET_COL_WHITE);
+            PutPixel(s, bx, by, TET_COL_WHITE);
         }
 
         // Piece letter (scale 2: 14px tall)
-        TetDrawText(s, panelLeftX + 38, rowY + 5, STAT_NAMES[pIdx], TET_COLORS[pType], 2);
+        DrawRetroText(s, panelLeftX + 38, rowY + 5, STAT_NAMES[pIdx], TET_COLORS[pType], 2);
 
         // Piece count in red (scale 2: 14px tall, bold & highly visible from afar)
         char countBuf[16];
         snprintf(countBuf, sizeof(countBuf), "%03d", s.pieceCounts[pType]);
-        TetDrawText(s, panelLeftX + 54, rowY + 5, countBuf, TET_COL_TEXT_RED, 2);
+        DrawRetroText(s, panelLeftX + 54, rowY + 5, countBuf, TET_COL_TEXT_RED, 2);
     }
 
     // Top Header Banner above board
     int topTitleX = boardX + (boardW - 100) / 2;
-    TetDrawText(s, topTitleX, 8, "WORLD ARCADE '89", 0xFF64748B);
+    DrawRetroText(s, topTitleX, 8, "WORLD ARCADE '89", 0xFF64748B);
 
     // 6. Right Side: Sized Arcade Panels (Enlarged & scaled for far viewing)
     // Playfield outer border is at boardX + boardW + 5. Place panel with a tight 6px gap.
@@ -952,31 +848,31 @@ static void RenderTetrisFrame(TetrisState& s) {
             int nx = offX + (TETROMINO_SHAPES[s.nextPieceType][0][i].x - minX) * blkStep;
             int ny = offY + (TETROMINO_SHAPES[s.nextPieceType][0][i].y - minY) * blkStep;
             TetDrawRect(s, nx, ny, 9, 9, TET_COLORS[s.nextPieceType]);
-            TetPutPixel(s, nx + 1, ny + 1, TET_COL_WHITE);
-            TetPutPixel(s, nx + 2, ny + 1, TET_COL_WHITE);
-            TetPutPixel(s, nx + 1, ny + 2, TET_COL_WHITE);
+            PutPixel(s, nx + 1, ny + 1, TET_COL_WHITE);
+            PutPixel(s, nx + 2, ny + 1, TET_COL_WHITE);
+            PutPixel(s, nx + 1, ny + 2, TET_COL_WHITE);
         }
     }
 
     // B. Score & Level Card (Generous margin top, scale 2 score, lines, and level)
     TetDrawPanel(s, panelRightX, boardY + 67, panelRightW, 88, "SCORE & RANK", 0xFF4DEEEA);
 
-    TetDrawText(s, panelRightX + 10, boardY + 87, "SCORE", TET_COL_TEXT_LABEL);
+    DrawRetroText(s, panelRightX + 10, boardY + 87, "SCORE", TET_COL_TEXT_LABEL);
     char scoreBuf[16];
     snprintf(scoreBuf, sizeof(scoreBuf), "%06d", s.score);
-    TetDrawText(s, panelRightX + 10, boardY + 96, scoreBuf, 0xFFFFFFFF, 2);
+    DrawRetroText(s, panelRightX + 10, boardY + 96, scoreBuf, 0xFFFFFFFF, 2);
 
-    TetDrawText(s, panelRightX + 10, boardY + 115, "LINES", TET_COL_TEXT_LABEL);
+    DrawRetroText(s, panelRightX + 10, boardY + 115, "LINES", TET_COL_TEXT_LABEL);
     snprintf(scoreBuf, sizeof(scoreBuf), "%04d", s.linesCleared);
-    TetDrawText(s, panelRightX + 10, boardY + 124, scoreBuf, 0xFF00E5FF, 2);
+    DrawRetroText(s, panelRightX + 10, boardY + 124, scoreBuf, 0xFF00E5FF, 2);
 
-    TetDrawText(s, panelRightX + 66, boardY + 115, "LEVEL", TET_COL_TEXT_LABEL);
+    DrawRetroText(s, panelRightX + 66, boardY + 115, "LEVEL", TET_COL_TEXT_LABEL);
     snprintf(scoreBuf, sizeof(scoreBuf), "%02d", s.level);
-    TetDrawText(s, panelRightX + 66, boardY + 124, scoreBuf, 0xFFFFEA00, 2);
+    DrawRetroText(s, panelRightX + 66, boardY + 124, scoreBuf, 0xFFFFEA00, 2);
 
-    TetDrawText(s, panelRightX + 10, boardY + 143, "TOP", TET_COL_TEXT_LABEL);
+    DrawRetroText(s, panelRightX + 10, boardY + 143, "TOP", TET_COL_TEXT_LABEL);
     snprintf(scoreBuf, sizeof(scoreBuf), "%06d", s.highScore);
-    TetDrawText(s, panelRightX + 34, boardY + 143, scoreBuf, 0xFFFFD700);
+    DrawRetroText(s, panelRightX + 34, boardY + 143, scoreBuf, 0xFFFFD700);
 
     // C. Line Clears Card (Height 79, matching bottom of board and statistics table)
     TetDrawPanel(s, panelRightX, boardY + 161, panelRightW, 79, "LINE CLEARS", 0xFFFF9100);
@@ -992,16 +888,16 @@ static void RenderTetrisFrame(TetrisState& s) {
     for (int c = 0; c < 4; ++c) {
         int cy = boardY + 179 + c * 13;
         TetDrawRect(s, panelRightX + 8, cy + 1, 5, 5, clears[c].col);
-        TetDrawText(s, panelRightX + 17, cy, clears[c].label, clears[c].col);
+        DrawRetroText(s, panelRightX + 17, cy, clears[c].label, clears[c].col);
 
         char cBuf[16];
         snprintf(cBuf, sizeof(cBuf), "%03d", clears[c].count);
-        TetDrawText(s, panelRightX + panelRightW - 26, cy, cBuf, 0xFFFFFFFF);
+        DrawRetroText(s, panelRightX + panelRightW - 26, cy, cBuf, 0xFFFFFFFF);
     }
 
     // 8. Floating Score Popups
     for (const auto& pop : s.popups) {
-        TetDrawText(s, (int)pop.x, (int)pop.y, pop.text, pop.color);
+        DrawRetroText(s, (int)pop.x, (int)pop.y, pop.text, pop.color);
     }
 }
 
@@ -1030,14 +926,7 @@ void RenderTetris(const Frame& frame, ScreenData* data) {
         s.initialized = true;
     }
 
-    uint64_t now = NowMs();
-    uint64_t elapsed = now - s.lastTick;
-    if (elapsed > 200) elapsed = 200;
-    s.lastTick = now;
-
-    int steps = (int)(elapsed / 16);
-    if (steps < 1) steps = 1;
-    if (steps > 4) steps = 4;
+    int steps = CatchUpSteps(s.lastTick);
 
     for (int i = 0; i < steps; ++i) {
         UpdateTetrisGame(s);

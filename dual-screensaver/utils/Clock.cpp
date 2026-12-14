@@ -41,6 +41,15 @@ LocalTime NowLocal() {
     return t;
 }
 
+int CatchUpSteps(uint64_t& lastTick) {
+    const uint64_t now = NowMs();
+    uint64_t elapsed = now - lastTick;
+    if (elapsed > 200) elapsed = 200;
+    lastTick = now;
+    const int steps = static_cast<int>(elapsed / 16);
+    return steps < 1 ? 1 : (steps > 4 ? 4 : steps);
+}
+
 void SetTestClock(bool enabled, uint64_t ms) {
     g_testNow.store(ms, std::memory_order_relaxed);
     g_testClock.store(enabled, std::memory_order_relaxed);

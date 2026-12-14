@@ -36,14 +36,6 @@ struct Hit {
     bool operator==(const Hit& o) const { return kind == o.kind && index == o.index; }
 };
 
-struct ListRow {
-    bool isHeader = false;
-    int category = 0;
-    int id = -1;
-    int y = 0;
-    int h = 0;
-};
-
 struct Fonts {
     HFONT title = nullptr, section = nullptr, body = nullptr, bodySemi = nullptr, note = nullptr, caps = nullptr;
     void Destroy() {

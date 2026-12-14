@@ -143,14 +143,6 @@ struct Alien {
     int scoreVal = 10;
 };
 
-struct InvaderSparkle {
-    float x, y;
-    float vx, vy;
-    int life;
-    int maxLife;
-    uint32_t color;
-};
-
 struct InvaderPopup {
     float x, y;
     int score;
@@ -215,7 +207,7 @@ struct InvadersState {
     int alienExplodeTimer = 0;
 
     // Particle Sparkles & Floating Score Popups (Snake & Tetris style)
-    std::vector<InvaderSparkle> sparkles;
+    std::vector<RetroSparkle> sparkles;
     std::vector<InvaderPopup> popups;
 
     // Score & Wave
@@ -241,26 +233,7 @@ static void DrawInvadersBorder(InvadersState& s) {
     int y1 = 26;
     int x2 = s.virtualW - 9;
     int y2 = 236;
-
-    // Outer double-line border (deep metallic blue)
-    DrawHLine(s, x1 + 2, x2 - 2, y1, COL_BORDER_OUTER);
-    DrawHLine(s, x1 + 2, x2 - 2, y2, COL_BORDER_OUTER);
-    DrawVLine(s, x1, y1 + 2, y2 - 2, COL_BORDER_OUTER);
-    DrawVLine(s, x2, y1 + 2, y2 - 2, COL_BORDER_OUTER);
-    PutPixel(s, x1 + 1, y1 + 1, COL_BORDER_OUTER);
-    PutPixel(s, x2 - 1, y1 + 1, COL_BORDER_OUTER);
-    PutPixel(s, x1 + 1, y2 - 1, COL_BORDER_OUTER);
-    PutPixel(s, x2 - 1, y2 - 1, COL_BORDER_OUTER);
-
-    // Inner bright neon border (electric cyan)
-    int ix1 = x1 + 2;
-    int iy1 = y1 + 2;
-    int ix2 = x2 - 2;
-    int iy2 = y2 - 2;
-    DrawHLine(s, ix1 + 1, ix2 - 1, iy1, COL_BORDER_INNER);
-    DrawHLine(s, ix1 + 1, ix2 - 1, iy2, COL_BORDER_INNER);
-    DrawVLine(s, ix1, iy1 + 1, iy2 - 1, COL_BORDER_INNER);
-    DrawVLine(s, ix2, iy1 + 1, iy2 - 1, COL_BORDER_INNER);
+    DrawNeonBorder(s, x1, y1, x2, y2, COL_BORDER_OUTER, COL_BORDER_INNER);
 }
 
 // Carve a circular explosion crater into a bunker
@@ -969,25 +942,8 @@ static void UpdateSpaceInvaders(InvadersState& s) {
     if (s.alienExplodeTimer > 0) s.alienExplodeTimer--;
 
     // 9. Update Particle Sparkles & Floating Popups
-    for (size_t i = 0; i < s.sparkles.size(); ) {
-        s.sparkles[i].x += s.sparkles[i].vx;
-        s.sparkles[i].y += s.sparkles[i].vy;
-        s.sparkles[i].life++;
-        if (s.sparkles[i].life >= s.sparkles[i].maxLife) {
-            s.sparkles.erase(s.sparkles.begin() + i);
-        } else {
-            ++i;
-        }
-    }
-    for (size_t i = 0; i < s.popups.size(); ) {
-        s.popups[i].y -= 0.35f;
-        s.popups[i].timer++;
-        if (s.popups[i].timer >= 32) {
-            s.popups.erase(s.popups.begin() + i);
-        } else {
-            ++i;
-        }
-    }
+    UpdateSparkles(s.sparkles);
+    UpdatePopups(s.popups);
 }
 
 // ============================================================================
@@ -1083,9 +1039,7 @@ static void RenderArcadeFrame(InvadersState& s) {
     DrawBombs(s);
 
     // 10. Particle Sparkles
-    for (const auto& sp : s.sparkles) {
-        PutPixel(s, (int)sp.x, (int)sp.y, sp.color);
-    }
+    DrawSparkles(s, s.sparkles);
 
     // 11. Floating Score Popups (+10, +20, +30, +100, +300)
     for (const auto& pop : s.popups) {
@@ -1164,14 +1118,7 @@ void RenderSpaceInvaders(const Frame& frame, ScreenData* data) {
     }
 
     // Fixed-step simulation update (60 updates per second)
-    uint64_t now = NowMs();
-    uint64_t elapsed = now - s.lastTick;
-    if (elapsed > 200) elapsed = 200;
-    s.lastTick = now;
-
-    int steps = (int)(elapsed / 16);
-    if (steps < 1) steps = 1;
-    if (steps > 4) steps = 4;
+    int steps = CatchUpSteps(s.lastTick);
 
     for (int i = 0; i < steps; ++i) {
         UpdateSpaceInvaders(s);

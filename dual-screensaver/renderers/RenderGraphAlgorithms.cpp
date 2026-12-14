@@ -94,14 +94,6 @@ struct Graph {
     int goal = 0;
 };
 
-struct GraphSparkle {
-    float x, y;
-    float vx, vy;
-    int life;
-    int maxLife;
-    uint32_t color;
-};
-
 struct GraphState {
     int virtualW = 640;
     int virtualH = BASE_ARCADE_H;
@@ -117,7 +109,7 @@ struct GraphState {
 
     Graph graph;
     std::vector<Frame> frames;
-    std::vector<GraphSparkle> sparkles;
+    std::vector<RetroSparkle> sparkles;
     bool initialized = false;
 
     operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
@@ -501,26 +493,7 @@ static void DrawArcadeBorder(GraphState& s) {
     const int y1 = 25;
     const int x2 = s.virtualW - 13;
     const int y2 = s.virtualH - 9;
-
-    // Outer metallic blue bevel border (identical to Sorting Algorithms)
-    DrawHLine(s, x1 + 2, x2 - 2, y1, COL_BORDER_OUTER);
-    DrawHLine(s, x1 + 2, x2 - 2, y2, COL_BORDER_OUTER);
-    DrawVLine(s, x1, y1 + 2, y2 - 2, COL_BORDER_OUTER);
-    DrawVLine(s, x2, y1 + 2, y2 - 2, COL_BORDER_OUTER);
-    PutPixel(s, x1 + 1, y1 + 1, COL_BORDER_OUTER);
-    PutPixel(s, x2 - 1, y1 + 1, COL_BORDER_OUTER);
-    PutPixel(s, x1 + 1, y2 - 1, COL_BORDER_OUTER);
-    PutPixel(s, x2 - 1, y2 - 1, COL_BORDER_OUTER);
-
-    // Inner bright electric cyan neon border
-    const int ix1 = x1 + 2;
-    const int iy1 = y1 + 2;
-    const int ix2 = x2 - 2;
-    const int iy2 = y2 - 2;
-    DrawHLine(s, ix1 + 1, ix2 - 1, iy1, COL_BORDER_INNER);
-    DrawHLine(s, ix1 + 1, ix2 - 1, iy2, COL_BORDER_INNER);
-    DrawVLine(s, ix1, iy1 + 1, iy2 - 1, COL_BORDER_INNER);
-    DrawVLine(s, ix2, iy1 + 1, iy2 - 1, COL_BORDER_INNER);
+    DrawNeonBorder(s, x1, y1, x2, y2, COL_BORDER_OUTER, COL_BORDER_INNER);
 }
 
 static void DrawCyberGrid(GraphState& s) {

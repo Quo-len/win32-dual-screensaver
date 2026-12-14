@@ -64,6 +64,8 @@ if(NOT WIN32)
         ${EMBEDDED_ASSET_SOURCES}
         ${SRC}/utils/AssetsPosix.cpp
         ${SRC}/utils/SettingsStorePosix.cpp
+        ${SRC}/utils/SysInfo.cpp
+        ${SRC}/utils/SysInfoPosix.cpp
         ${SYSINFO_SOURCE}
     )
     target_include_directories(dualsaver_platform PUBLIC ${SRC}/utils ${CMAKE_BINARY_DIR}/generated)

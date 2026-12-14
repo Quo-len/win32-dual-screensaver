@@ -28,6 +28,17 @@ struct ProcessUsage {
 
 ProcessUsage ReadProcessUsage();
 
+// For the backends. Cumulative busy and total CPU ticks of one core.
+struct CpuTicks {
+    unsigned long long busy = 0, total = 0;
+};
+// Sets r.cores to each core's load between two readings and r.total to their mean.
+void SetCoreLoads(SysReadings& r, const std::vector<CpuTicks>& now, const std::vector<CpuTicks>& prev);
+// Sorts processes busiest first (then by memory) and keeps the first 15.
+void KeepBusiestProcesses(std::vector<SysProcess>& processes);
+// CPU seconds this process has used, user plus system (POSIX backends).
+double OwnCpuSeconds();
+
 // Reads CPU, memory, GPU and process figures. Usage figures compare against the previous
 // call, so the first reading reports zero load.
 class SysSampler {

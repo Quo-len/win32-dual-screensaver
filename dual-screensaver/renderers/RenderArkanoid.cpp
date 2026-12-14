@@ -950,14 +950,7 @@ void RenderArkanoid(const Frame& frame, ScreenData* data) {
         s.initialized = true;
     }
 
-    uint64_t now = NowMs();
-    uint64_t elapsed = now - s.lastTick;
-    if (elapsed > 200) elapsed = 200;
-    s.lastTick = now;
-
-    int subSteps = (int)(elapsed / 16);
-    if (subSteps < 1) subSteps = 1;
-    if (subSteps > 4) subSteps = 4;
+    int subSteps = CatchUpSteps(s.lastTick);
 
     for (int i = 0; i < subSteps; ++i) {
         StepBreakoutSimulation(s);

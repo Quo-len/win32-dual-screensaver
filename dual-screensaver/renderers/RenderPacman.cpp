@@ -1,6 +1,7 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
 #include "PixelCanvas.h"
+#include "RetroCanvas.h"
 #include <vector>
 #include <cmath>
 #include <cstdlib>
@@ -53,50 +54,6 @@ enum TileType {
 
 // Ghost State
 enum GhostMode { GHOST_CHASE = 0, GHOST_SCATTER = 1, GHOST_FRIGHTENED = 2, GHOST_EATEN = 3 };
-
-// ============================================================================
-// 5x7 RETRO BITMAP FONT
-// ============================================================================
-static const uint8_t* GetPacGlyph(char c) {
-    static const uint8_t BLANK[7] = { 0 };
-    switch (c) {
-    case '0': { static const uint8_t g[7] = { 0x1F, 0x11, 0x13, 0x15, 0x19, 0x11, 0x1F }; return g; }
-    case '1': { static const uint8_t g[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case '2': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x10, 0x10, 0x1F }; return g; }
-    case '3': { static const uint8_t g[7] = { 0x1F, 0x01, 0x01, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '4': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x01 }; return g; }
-    case '5': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case '6': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '7': { static const uint8_t g[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }; return g; }
-    case '8': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1F }; return g; }
-    case '9': { static const uint8_t g[7] = { 0x1F, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x1F }; return g; }
-    case 'A': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'B': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }; return g; }
-    case 'C': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F }; return g; }
-    case 'D': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }; return g; }
-    case 'E': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }; return g; }
-    case 'F': { static const uint8_t g[7] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'G': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0F }; return g; }
-    case 'H': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }; return g; }
-    case 'I': { static const uint8_t g[7] = { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }; return g; }
-    case 'K': { static const uint8_t g[7] = { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }; return g; }
-    case 'L': { static const uint8_t g[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }; return g; }
-    case 'M': { static const uint8_t g[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }; return g; }
-    case 'N': { static const uint8_t g[7] = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }; return g; }
-    case 'O': { static const uint8_t g[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'P': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }; return g; }
-    case 'R': { static const uint8_t g[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }; return g; }
-    case 'S': { static const uint8_t g[7] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E }; return g; }
-    case 'T': { static const uint8_t g[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case 'U': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }; return g; }
-    case 'V': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }; return g; }
-    case 'W': { static const uint8_t g[7] = { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }; return g; }
-    case 'Y': { static const uint8_t g[7] = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }; return g; }
-    case '!': { static const uint8_t g[7] = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 }; return g; }
-    case '-': { static const uint8_t g[7] = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }; return g; }
-    default:  return BLANK;
-    }
-}
 
 // ============================================================================
 // SIMULATION STRUCTURES
@@ -174,36 +131,13 @@ struct PacmanState {
     int gameOverTimer = 0;
     int modeTimer = 0;
     bool scatterPhase = true;
+
+    operator RetroCanvas() { return { fb.data(), virtualW, virtualH }; }
 };
 
 // ============================================================================
 // PIXEL HELPERS
 // ============================================================================
-static inline void PacPutPixel(PacmanState& s, int x, int y, uint32_t color) {
-    if (x >= 0 && x < s.virtualW && y >= 0 && y < s.virtualH) {
-        s.fb[y * s.virtualW + x] = color;
-    }
-}
-
-static void PacDrawText(PacmanState& s, int x, int y, const char* str, uint32_t color) {
-    int curX = x;
-    while (*str) {
-        if (*str != ' ') {
-            const uint8_t* glyph = GetPacGlyph(*str);
-            for (int r = 0; r < 7; ++r) {
-                uint8_t rowBits = glyph[r];
-                for (int c = 0; c < 5; ++c) {
-                    if ((rowBits >> (4 - c)) & 1) {
-                        PacPutPixel(s, curX + c, y + r, color);
-                    }
-                }
-            }
-        }
-        curX += 6;
-        str++;
-    }
-}
-
 static inline uint8_t GetTile(const PacmanState& s, int tx, int ty) {
     if (ty < 0 || ty >= s.rows) return TILE_WALL;
     if (tx < 0 || tx >= s.cols) return TILE_EMPTY; // Warp tunnel wrap opening
@@ -1098,7 +1032,7 @@ static void RenderPacmanSprite(PacmanState& s, float posX, float posY, Dir dir, 
                 }
 
                 if (!inMouth) {
-                    PacPutPixel(s, px + x, py + y, PAC_COL_YELLOW);
+                    PutPixel(s, px + x, py + y, PAC_COL_YELLOW);
                 }
             }
         }
@@ -1121,10 +1055,10 @@ static void RenderGhostSprite(PacmanState& s, const Ghost& gh) {
             int ey = gy + 3;
             for (int dy = 0; dy < 5; ++dy)
                 for (int dx = 0; dx < 4; ++dx)
-                    PacPutPixel(s, ex + dx, ey + dy, PAC_COL_EYE_WHITE);
+                    PutPixel(s, ex + dx, ey + dy, PAC_COL_EYE_WHITE);
             for (int dy = 0; dy < 2; ++dy)
                 for (int dx = 0; dx < 2; ++dx)
-                    PacPutPixel(s, ex + 1 + eyeOffX + dx, ey + 1 + eyeOffY + dy, PAC_COL_EYE_PUPIL);
+                    PutPixel(s, ex + 1 + eyeOffX + dx, ey + 1 + eyeOffY + dy, PAC_COL_EYE_PUPIL);
         }
         return;
     }
@@ -1152,7 +1086,7 @@ static void RenderGhostSprite(PacmanState& s, const Ghost& gh) {
         uint16_t rowBits = bodyMask[y];
         for (int x = 0; x < 14; ++x) {
             if ((rowBits >> (13 - x)) & 1) {
-                PacPutPixel(s, gx + x, gy + y, bodyColor);
+                PutPixel(s, gx + x, gy + y, bodyColor);
             }
         }
     }
@@ -1185,27 +1119,27 @@ static void RenderGhostSprite(PacmanState& s, const Ghost& gh) {
 
         for (int ey = 0; ey < 5; ++ey) {
             for (int ex = 0; ex < 4; ++ex) {
-                PacPutPixel(s, gx + e1X + ex, gy + eY + ey, PAC_COL_EYE_WHITE);
-                PacPutPixel(s, gx + e2X + ex, gy + eY + ey, PAC_COL_EYE_WHITE);
+                PutPixel(s, gx + e1X + ex, gy + eY + ey, PAC_COL_EYE_WHITE);
+                PutPixel(s, gx + e2X + ex, gy + eY + ey, PAC_COL_EYE_WHITE);
             }
         }
         for (int py = 0; py < 2; ++py) {
             for (int px = 0; px < 2; ++px) {
-                PacPutPixel(s, gx + p1X + px, gy + pY + py, PAC_COL_EYE_PUPIL);
-                PacPutPixel(s, gx + p2X + px, gy + pY + py, PAC_COL_EYE_PUPIL);
+                PutPixel(s, gx + p1X + px, gy + pY + py, PAC_COL_EYE_PUPIL);
+                PutPixel(s, gx + p2X + px, gy + pY + py, PAC_COL_EYE_PUPIL);
             }
         }
     } else {
         // Frightened Peach Eyes (2x2) & Wavy Mouth
         for (int dy = 0; dy < 2; ++dy) {
             for (int dx = 0; dx < 2; ++dx) {
-                PacPutPixel(s, gx + 4 + dx, gy + 5 + dy, PAC_COL_PELLET);
-                PacPutPixel(s, gx + 8 + dx, gy + 5 + dy, PAC_COL_PELLET);
+                PutPixel(s, gx + 4 + dx, gy + 5 + dy, PAC_COL_PELLET);
+                PutPixel(s, gx + 8 + dx, gy + 5 + dy, PAC_COL_PELLET);
             }
         }
         for (int x = 2; x <= 11; ++x) {
             int my = gy + 9 + (x % 2);
-            PacPutPixel(s, gx + x, my, PAC_COL_PELLET);
+            PutPixel(s, gx + x, my, PAC_COL_PELLET);
         }
     }
 }
@@ -1276,7 +1210,7 @@ static void RenderPacmanBoard(PacmanState& s) {
                                 // Check 4-way neighbors; if any neighbor is empty space, this is a boundary pixel
                                 if (!isBody(dx-1, dy) || !isBody(dx+1, dy) || 
                                     !isBody(dx, dy-1) || !isBody(dx, dy+1)) {
-                                    PacPutPixel(s, px + dx, py + dy, PAC_COL_MAZE_BLUE);
+                                    PutPixel(s, px + dx, py + dy, PAC_COL_MAZE_BLUE);
                                 }
                             }
                         }
@@ -1284,34 +1218,34 @@ static void RenderPacmanBoard(PacmanState& s) {
 
                     // Connect inner corner lines and fill the inner chamfer (fixes the 3-pixel gap inside corners)
                     if (!openS && !openE && openSE) {
-                        PacPutPixel(s, px + 4, py + 4, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 5, py + 4, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 4, py + 5, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 5, py + 5, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 4, py + 4, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 5, py + 4, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 4, py + 5, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 5, py + 5, PAC_COL_MAZE_BLUE);
                     }
                     if (!openS && !openW && openSW) {
-                        PacPutPixel(s, px + 3, py + 4, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 2, py + 4, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 3, py + 5, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 2, py + 5, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 3, py + 4, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 2, py + 4, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 3, py + 5, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 2, py + 5, PAC_COL_MAZE_BLUE);
                     }
                     if (!openN && !openE && openNE) {
-                        PacPutPixel(s, px + 4, py + 3, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 5, py + 3, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 4, py + 2, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 5, py + 2, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 4, py + 3, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 5, py + 3, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 4, py + 2, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 5, py + 2, PAC_COL_MAZE_BLUE);
                     }
                     if (!openN && !openW && openNW) {
-                        PacPutPixel(s, px + 3, py + 3, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 2, py + 3, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 3, py + 2, PAC_COL_MAZE_BLUE);
-                        PacPutPixel(s, px + 2, py + 2, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 3, py + 3, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 2, py + 3, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 3, py + 2, PAC_COL_MAZE_BLUE);
+                        PutPixel(s, px + 2, py + 2, PAC_COL_MAZE_BLUE);
                     }
                 } else if (t == TILE_GATE) {
                     // Ghost house gate stretches fully to meet the heavily-recessed walls without any gap
                     for (int dx = -4; dx <= 11; ++dx) {
-                        PacPutPixel(s, px + dx, py + 3, PAC_COL_GATE_PINK);
-                        PacPutPixel(s, px + dx, py + 4, PAC_COL_GATE_PINK);
+                        PutPixel(s, px + dx, py + 3, PAC_COL_GATE_PINK);
+                        PutPixel(s, px + dx, py + 4, PAC_COL_GATE_PINK);
                     }
                 }
             }
@@ -1325,16 +1259,16 @@ static void RenderPacmanBoard(PacmanState& s) {
     }
 
     // 2. Top HUD
-    PacDrawText(s, 24, 6, "1UP", PAC_COL_WHITE);
-    PacDrawText(s, s.virtualW / 2 - 30, 6, "HIGH SCORE", PAC_COL_WHITE);
-    PacDrawText(s, s.virtualW - 54, 6, "2UP", PAC_COL_WHITE);
+    DrawRetroText(s, 24, 6, "1UP", PAC_COL_WHITE);
+    DrawRetroText(s, s.virtualW / 2 - 30, 6, "HIGH SCORE", PAC_COL_WHITE);
+    DrawRetroText(s, s.virtualW - 54, 6, "2UP", PAC_COL_WHITE);
 
     char scoreBuf[16];
     snprintf(scoreBuf, sizeof(scoreBuf), "%05d", s.score);
-    PacDrawText(s, 24, 15, scoreBuf, PAC_COL_WHITE);
+    DrawRetroText(s, 24, 15, scoreBuf, PAC_COL_WHITE);
 
     snprintf(scoreBuf, sizeof(scoreBuf), "%05d", s.highScore);
-    PacDrawText(s, s.virtualW / 2 - 15, 15, scoreBuf, PAC_COL_WHITE);
+    DrawRetroText(s, s.virtualW / 2 - 15, 15, scoreBuf, PAC_COL_WHITE);
 
     // 3. Pellets and Power Pellets
     bool flashEnergizer = ((NowMs() / 200) % 2 == 0);
@@ -1346,15 +1280,15 @@ static void RenderPacmanBoard(PacmanState& s) {
             int py = y * TILE_SIZE;
 
             if (t == TILE_DOT) {
-                PacPutPixel(s, px + 3, py + 3, PAC_COL_PELLET);
-                PacPutPixel(s, px + 4, py + 3, PAC_COL_PELLET);
-                PacPutPixel(s, px + 3, py + 4, PAC_COL_PELLET);
-                PacPutPixel(s, px + 4, py + 4, PAC_COL_PELLET);
+                PutPixel(s, px + 3, py + 3, PAC_COL_PELLET);
+                PutPixel(s, px + 4, py + 3, PAC_COL_PELLET);
+                PutPixel(s, px + 3, py + 4, PAC_COL_PELLET);
+                PutPixel(s, px + 4, py + 4, PAC_COL_PELLET);
             } else if (t == TILE_POWER && flashEnergizer) {
                 for (int dy = -3; dy <= 3; ++dy) {
                     for (int dx = -3; dx <= 3; ++dx) {
                         if (dx * dx + dy * dy <= 8) {
-                            PacPutPixel(s, px + 4 + dx, py + 4 + dy, PAC_COL_PELLET);
+                            PutPixel(s, px + 4 + dx, py + 4 + dy, PAC_COL_PELLET);
                         }
                     }
                 }
@@ -1373,8 +1307,8 @@ static void RenderPacmanBoard(PacmanState& s) {
             uint16_t gMask = CHERRY_G[y];
             uint16_t rMask = CHERRY_R[y];
             for (int x = 0; x < 12; ++x) {
-                if ((gMask >> (11 - x)) & 1) PacPutPixel(s, fx + x, fy + y, PAC_COL_CHERRY_GRN);
-                if ((rMask >> (11 - x)) & 1) PacPutPixel(s, fx + x, fy + y, PAC_COL_CHERRY_RED);
+                if ((gMask >> (11 - x)) & 1) PutPixel(s, fx + x, fy + y, PAC_COL_CHERRY_GRN);
+                if ((rMask >> (11 - x)) & 1) PutPixel(s, fx + x, fy + y, PAC_COL_CHERRY_RED);
             }
         }
     }
@@ -1395,14 +1329,14 @@ static void RenderPacmanBoard(PacmanState& s) {
         for (int dy = -6; dy <= 6; ++dy)
             for (int dx = -6; dx <= 6; ++dx)
                 if ((float)(dx * dx + dy * dy) <= r * r)
-                    PacPutPixel(s, (int)(cx + dx), (int)(cy + dy), PAC_COL_YELLOW);
+                    PutPixel(s, (int)(cx + dx), (int)(cy + dy), PAC_COL_YELLOW);
     }
 
     // 7. Score Popup (e.g. 200, 400, 800)
     if (s.popupTimer > 0) {
         char popBuf[16];
         snprintf(popBuf, sizeof(popBuf), "%d", s.popupScore);
-        PacDrawText(s, (int)s.popupX - 6, (int)s.popupY - 2, popBuf, PAC_COL_CYAN);
+        DrawRetroText(s, (int)s.popupX - 6, (int)s.popupY - 2, popBuf, PAC_COL_CYAN);
     }
 
     // 8. Footer: Lives Counter & Round Fruit
@@ -1415,16 +1349,16 @@ static void RenderPacmanBoard(PacmanState& s) {
         uint16_t gMask = CHERRY_G[y];
         uint16_t rMask = CHERRY_R[y];
         for (int x = 0; x < 12; ++x) {
-            if ((gMask >> (11 - x)) & 1) PacPutPixel(s, rx + x, ry + y, PAC_COL_CHERRY_GRN);
-            if ((rMask >> (11 - x)) & 1) PacPutPixel(s, rx + x, ry + y, PAC_COL_CHERRY_RED);
+            if ((gMask >> (11 - x)) & 1) PutPixel(s, rx + x, ry + y, PAC_COL_CHERRY_GRN);
+            if ((rMask >> (11 - x)) & 1) PutPixel(s, rx + x, ry + y, PAC_COL_CHERRY_RED);
         }
     }
 
     // 9. Banners
     if (s.gameOverTimer > 0) {
-        PacDrawText(s, s.virtualW / 2 - 27, s.virtualH / 2 + 16, "GAME  OVER", PAC_COL_RED);
+        DrawRetroText(s, s.virtualW / 2 - 27, s.virtualH / 2 + 16, "GAME  OVER", PAC_COL_RED);
     } else if (s.waveClearTimer > 0) {
-        PacDrawText(s, s.virtualW / 2 - 27, s.virtualH / 2 + 16, "BOARD CLEAR!", PAC_COL_YELLOW);
+        DrawRetroText(s, s.virtualW / 2 - 27, s.virtualH / 2 + 16, "BOARD CLEAR!", PAC_COL_YELLOW);
     }
 }
 
@@ -1458,14 +1392,7 @@ void RenderPacman(const Frame& frame, ScreenData* data) {
         s.initialized = true;
     }
 
-    uint64_t now = NowMs();
-    uint64_t elapsed = now - s.lastTick;
-    if (elapsed > 200) elapsed = 200;
-    s.lastTick = now;
-
-    int steps = (int)(elapsed / 16);
-    if (steps < 1) steps = 1;
-    if (steps > 4) steps = 4;
+    int steps = CatchUpSteps(s.lastTick);
 
     for (int i = 0; i < steps; ++i) {
         UpdatePacmanGame(s);

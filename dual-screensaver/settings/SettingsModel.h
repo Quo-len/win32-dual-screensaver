@@ -23,6 +23,18 @@ const SaverInfo* FindSaverInfo(const ScreensaverDef& def);
 // Sidebar group of a saver; savers missing from the catalog count as retro.
 Category CategoryOf(const ScreensaverDef& def);
 
+// One line of the sidebar list: a category header or a saver, `h` pixels tall at `y`.
+struct ListRow {
+    bool isHeader = false;
+    int category = 0;
+    int id = -1;
+    int y = 0;
+    int h = 0;
+};
+
+// Fills the sidebar list, savers grouped by category under a header each; returns its height.
+int BuildSaverRows(std::vector<ListRow>& rows, int headerH, int rowH);
+
 double GetValue(const SettingItem& item);
 void SetValue(const SettingItem& item, double v);
 std::wstring FormatValue(const SettingItem& item);
