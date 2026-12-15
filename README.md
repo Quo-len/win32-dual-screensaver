@@ -68,6 +68,7 @@ so it needs no GPU.
 | 41  | **System Monitor** | Live htop-style screen with real per-core CPU, memory, GPU, a history graph and the busiest processes (GPU load on Windows, and on Linux for AMD, NVIDIA and Intel GPUs) |
 | 42  | **Double Pendulum Chaos** | Pendulums start almost identical, then chaos splits them apart into glowing trails |
 | 43  | **Rubik's Cube Solver** | 3D cube scrambles itself, then solves layer by layer (cross, corners, middle, last layer) with the moves shown |
+| 44  | **Monitor Glitch** | Transparent monitor signal artifacts, RGB tears, dead pixels and VRAM glitches over your live desktop |
 
 ---
 
@@ -257,7 +258,7 @@ the random pool, **←/→** move the last-used slider (hold **Shift** for ten s
 `donut`, `gol`, `matrix`, `earth`, `blank`, `julia`, `stars`, `dvd`, `grid`, `pong`, `maze`, `clock`, `perlin`, `fire`,
 `memory`, `sort`, `ant`, `pipes`, `brain`, `mandelbrot`, `clifford`, `curl`, `harmonograph`, `badapple`, `asciiquarium`,
 `cbonsai`, `nyancat`, `snake`, `invaders`, `pacman`, `tetris`, `invaders-legacy`, `pong-legacy`, `sort-legacy`,
-`maze-legacy`, `arkanoid`, `asteroids`, `dungeon`, `graph`, `sand`, `source`, `monitor`, `pendulum`, `rubik`.
+`maze-legacy`, `arkanoid`, `asteroids`, `dungeon`, `graph`, `sand`, `source`, `monitor`, `pendulum`, `rubik`, `glitch`.
 
 Aliases also work, e.g. `bonsai`, `tree`, `aquarium`, `fish`, `nyan`, `pac`, `blocks`, `space`, `breakout`, `rocks`,
 `cube`, `chaos`, `code`, `top`. `just modes` lists them all.

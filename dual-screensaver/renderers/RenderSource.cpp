@@ -32,7 +32,7 @@ static const char* const SOURCE_NAMES[] = {
     "RenderNyanCat.cpp", "RenderPacman.cpp", "RenderPendulum.cpp", "RenderPerlin.cpp", "RenderPipes.cpp",
     "RenderPong.cpp", "RenderPongLegacy.cpp", "RenderRandomSort.cpp", "RenderRandomSortLegacy.cpp",
     "RenderSand.cpp", "RenderSnake.cpp", "RenderSource.cpp", "RenderSpaceInvaders.cpp",
-    "RenderSpaceInvadersLegacy.cpp", "RenderStars.cpp", "RenderTetris.cpp"
+    "RenderSpaceInvadersLegacy.cpp", "RenderStars.cpp", "RenderTetris.cpp", "RenderGlitch.cpp"
 };
 constexpr int SOURCE_COUNT = static_cast<int>(sizeof(SOURCE_NAMES) / sizeof(SOURCE_NAMES[0]));
 

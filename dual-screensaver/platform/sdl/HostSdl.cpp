@@ -152,6 +152,7 @@ struct Screen {
     int mode = 0;
     bool needsPresent = false;
     bool redrawAll = true;
+    bool transparent = false;
     ScreenData data;
     uint64_t lastFrameNs = 0;
     std::unique_ptr<RenderWorker> worker;
@@ -302,9 +303,20 @@ bool FinishScreen(Screen& s, bool primary) {
 }
 
 bool OpenScreen(Screen& s, const SDL_Rect& bounds, bool fullscreen, bool hidden, bool primary) {
+    const int mode = primary ? g_ModePrimary : g_ModeSecondary;
+    const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
+    s.transparent = def && def->transparent && !hidden;
+
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    if (fullscreen) flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
-    else flags |= SDL_WINDOW_RESIZABLE;
+    if (s.transparent) {
+        flags |= SDL_WINDOW_TRANSPARENT;
+        if (fullscreen) flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP;
+        else flags |= SDL_WINDOW_RESIZABLE;
+    } else if (fullscreen) {
+        flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
+    } else {
+        flags |= SDL_WINDOW_RESIZABLE;
+    }
     if (hidden) flags |= SDL_WINDOW_HIDDEN;
     s.window = SDL_CreateWindow("DualSaver", bounds.w, bounds.h, flags);
     if (s.window && fullscreen) {
@@ -330,14 +342,16 @@ bool Resize(Screen& s) {
     if (w <= 0 || h <= 0) return false;
     if (w == s.width && h == s.height && s.texture) return true;
     if (s.texture) SDL_DestroyTexture(s.texture);
-    s.texture = SDL_CreateTexture(s.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+    const SDL_PixelFormat fmt = s.transparent ? SDL_PIXELFORMAT_ARGB8888 : SDL_PIXELFORMAT_XRGB8888;
+    s.texture = SDL_CreateTexture(s.renderer, fmt, SDL_TEXTUREACCESS_STREAMING, w, h);
     if (!s.texture) return false;
+    if (s.transparent) SDL_SetTextureBlendMode(s.texture, SDL_BLENDMODE_NONE);
     SDL_SetTextureScaleMode(s.texture, SDL_SCALEMODE_NEAREST);
     const float scale = SDL_GetWindowDisplayScale(s.window);
     s.scale = scale > 0.0f ? scale : 1.0f;
     s.width = w;
     s.height = h;
-    s.pixels.assign(static_cast<size_t>(w) * h, 0xFF000000);
+    s.pixels.assign(static_cast<size_t>(w) * h, s.transparent ? 0x00000000 : 0xFF000000);
     s.data.fullRedraw = true;
     return true;
 }
@@ -439,6 +453,10 @@ void PresentScreen(Screen& s) {
             const SDL_Rect sr{ r.left, r.top, r.right - r.left, r.bottom - r.top };
             SDL_UpdateTexture(s.texture, &sr, s.pixels.data() + static_cast<size_t>(r.top) * s.width + r.left, pitch);
         }
+    }
+    if (s.transparent) {
+        SDL_SetRenderDrawColor(s.renderer, 0, 0, 0, 0);
+        SDL_RenderClear(s.renderer);
     }
     SDL_RenderTexture(s.renderer, s.texture, nullptr, nullptr);
     SDL_RenderPresent(s.renderer);

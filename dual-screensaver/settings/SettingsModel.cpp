@@ -53,6 +53,7 @@ const SaverInfo kSaverInfo[] = {
     { "nyancat",         CatRetro,       L"A flying pixel cat with a rainbow trail and twinkling stars." },
     { "source",          CatRetro,       L"Types out the screensaver's own renderers with syntax colors and the odd typo." },
     { "monitor",         CatRetro,       L"Live htop-style system monitor with per-core CPU, memory, GPU and processes." },
+    { "glitch",          CatRetro,       L"Transparent monitor signal artifacts, RGB tears and VRAM glitches over your live desktop." },
     { "invaders-legacy", CatLegacy,      L"Original raster version of the alien defense game." },
     { "pong-legacy",     CatLegacy,      L"Minimalist classic two-player table tennis." },
     { "sort-legacy",     CatLegacy,      L"Traditional bar-chart comparison of sorting algorithms." },

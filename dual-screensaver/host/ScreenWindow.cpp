@@ -2,6 +2,8 @@
 #include "HostScreen.h"
 #include "Resource.h"
 #include "Clock.h"
+#include "Settings.h"
+#include "ScreensaverRegistry.h"
 #include "settings/ClockSettings.h"
 #include <cstdlib>
 
@@ -127,7 +129,14 @@ void RegisterScreenWindowClass(HINSTANCE instance)
 HWND CreateScreenWindow(const RECT& rect, bool isPrimary, HWND parent)
 {
 	const DWORD style = parent ? (WS_CHILD | WS_VISIBLE) : (WS_POPUP | WS_VISIBLE);
-	const DWORD exStyle = parent ? 0 : WS_EX_TOPMOST;
+	DWORD exStyle = parent ? 0 : WS_EX_TOPMOST;
+	if (!parent) {
+		const int mode = isPrimary ? g_ModePrimary : g_ModeSecondary;
+		const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
+		if (def && def->transparent) {
+			exStyle |= WS_EX_LAYERED;
+		}
+	}
 	return CreateWindowExW(exStyle, s_windowClass, s_title, style,
 		rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
 		parent, nullptr, hInst, isPrimary ? reinterpret_cast<LPVOID>(1) : nullptr);

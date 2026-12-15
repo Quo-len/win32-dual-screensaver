@@ -119,6 +119,22 @@ void RenderFrame(const FrameJob& job)
 	GdiFlush();
 }
 
+// Sets the alpha byte to 0xFF in the F5 HUD box so GDI text/shapes stay visible on layered windows.
+void OpaqueHudAlpha(const Frame& frame, int width)
+{
+	if (!frame.px) return;
+	const int x0 = (std::max)(0, width - 330);
+	const int x1 = (std::min)(frame.width, width - 20);
+	const int y0 = (std::max)(0, 20);
+	const int y1 = (std::min)(frame.height, 178);
+	for (int y = y0; y < y1; ++y) {
+		uint32_t* row = frame.Row(y);
+		for (int x = x0; x < x1; ++x) {
+			row[x] |= 0xFF000000u;
+		}
+	}
+}
+
 // Main thread: draws the HUD and asks Windows to repaint the parts of the window that changed.
 void FinishFrame(const FrameJob& job)
 {
@@ -126,13 +142,34 @@ void FinishFrame(const FrameJob& job)
 	if (data->fullRedraw) data->dirtyAll = true;
 	data->fullRedraw = false;
 
+	const int width = job.rect.right - job.rect.left;
+	const int height = job.rect.bottom - job.rect.top;
+	const bool isLayered = job.def && job.def->transparent && !data->isPreview;
+
 	if (job.showHud) {
 		int savedDC = SaveDC(data->back.dc);
-		DrawDebugHUD(data->back.dc, data, job.rect.right - job.rect.left, job.rect.bottom - job.rect.top, job.mode);
+		DrawDebugHUD(data->back.dc, data, width, height, job.mode);
 		RestoreDC(data->back.dc, savedDC);
+		GdiFlush();
+		if (isLayered) {
+			OpaqueHudAlpha(FrameFromDC(data->back.dc), width);
+		}
 		data->dirtyAll = true;
 	}
 	data->hudShown = job.showHud;
+
+	if (isLayered) {
+		RECT wndRect;
+		GetWindowRect(job.hwnd, &wndRect);
+		POINT ptDst = { wndRect.left, wndRect.top };
+		SIZE size = { width, height };
+		POINT ptSrc = { 0, 0 };
+		BLENDFUNCTION blend = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+		HDC hdcScreen = GetDC(NULL);
+		UpdateLayeredWindow(job.hwnd, hdcScreen, &ptDst, &size, data->back.dc, &ptSrc, 0, &blend, ULW_ALPHA);
+		ReleaseDC(NULL, hdcScreen);
+		return;
+	}
 
 	if (data->dirtyAll) {
 		InvalidateRect(job.hwnd, NULL, FALSE);
@@ -231,6 +268,21 @@ int RunFrameLoop()
 	const LONGLONG frameTicks = qpf / 30;
 	LONGLONG nextTickQpc = QpcNow() + frameTicks;
 
+	// Layered transparent windows let mouse events pass through alpha==0 pixels, so poll cursor
+	// movement and button clicks globally when any monitor window is layered.
+	bool hasLayered = false;
+	for (HWND hwnd : MonitorWindows()) {
+		if (GetWindowLongPtr(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED) {
+			hasLayered = true;
+			break;
+		}
+	}
+	POINT initialCursor = {};
+	bool cursorInitialized = false;
+	if (hasLayered && GetCursorPos(&initialCursor)) {
+		cursorInitialized = true;
+	}
+
 	MSG msg = {};
 	bool running = true;
 	while (running)
@@ -245,6 +297,20 @@ int RunFrameLoop()
 			DispatchMessage(&msg);
 		}
 		if (!running) break;
+
+		if (hasLayered) {
+			POINT cur = {};
+			if (cursorInitialized && GetCursorPos(&cur)) {
+				if (abs(cur.x - initialCursor.x) > 5 || abs(cur.y - initialCursor.y) > 5) {
+					PostQuitMessage(0);
+					continue;
+				}
+			}
+			if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000)) {
+				PostQuitMessage(0);
+				continue;
+			}
+		}
 
 		ReconcileMonitorsIfRequested();
 

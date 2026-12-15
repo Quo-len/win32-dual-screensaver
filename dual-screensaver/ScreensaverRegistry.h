@@ -54,6 +54,7 @@ struct ScreensaverDef {
     RenderCtxFn render;
     std::vector<SettingItem> settings;
     bool skipsClear = false;
+    bool transparent = false;
 };
 
 namespace ScreensaverRegistry {
