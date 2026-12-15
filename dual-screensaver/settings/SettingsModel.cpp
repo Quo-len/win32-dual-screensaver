@@ -55,6 +55,7 @@ const SaverInfo kSaverInfo[] = {
     { "monitor",         CatRetro,       L"Live htop-style system monitor with per-core CPU, memory, GPU and processes." },
     { "glitch",          CatRetro,       L"Transparent monitor signal artifacts, RGB tears and VRAM glitches over your live desktop." },
     { "pcb",             CatRetro,       L"Transparent PCB auto-router that weaves 45-degree circuit traces and pulses around desktop windows." },
+    { "walkers",         CatRetro,       L"Transparent ASCII creatures that walk along real window titlebars, jump, nap and wave." },
     { "invaders-legacy", CatLegacy,      L"Original raster version of the alien defense game." },
     { "pong-legacy",     CatLegacy,      L"Minimalist classic two-player table tennis." },
     { "sort-legacy",     CatLegacy,      L"Traditional bar-chart comparison of sorting algorithms." },

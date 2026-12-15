@@ -62,5 +62,8 @@ struct ScreenData {
     int desktopGridH = 0;
     std::vector<uint8_t> desktopObstacles;
 
+    // Optional visible window top-edge platforms in monitor-local pixels (left..right at y=top).
+    std::vector<IRect> desktopPlatforms;
+
     int frameCounter = 0;
 };
