@@ -71,6 +71,7 @@ so it needs no GPU.
 | 44  | **Monitor Glitch** | Transparent monitor signal artifacts, RGB tears, dead pixels and VRAM glitches over your live desktop |
 | 45  | **PCB Auto-Router** | Transparent 45-degree circuit traces, vias and signal pulses routed through empty desktop zones |
 | 46  | **Window Walkers** | Transparent ASCII creatures that walk along real window titlebars, jump, nap and wave |
+| 47  | **Pop-up Shells** | Transparent hacker terminals popping open, rapidly scrolling logs, hex dumps and packets, then closing |
 
 ---
 
@@ -260,7 +261,7 @@ the random pool, **←/→** move the last-used slider (hold **Shift** for ten s
 `donut`, `gol`, `matrix`, `earth`, `blank`, `julia`, `stars`, `dvd`, `grid`, `pong`, `maze`, `clock`, `perlin`, `fire`,
 `memory`, `sort`, `ant`, `pipes`, `brain`, `mandelbrot`, `clifford`, `curl`, `harmonograph`, `badapple`, `asciiquarium`,
 `cbonsai`, `nyancat`, `snake`, `invaders`, `pacman`, `tetris`, `invaders-legacy`, `pong-legacy`, `sort-legacy`,
-`maze-legacy`, `arkanoid`, `asteroids`, `dungeon`, `graph`, `sand`, `source`, `monitor`, `pendulum`, `rubik`, `glitch`, `pcb`, `walkers`.
+`maze-legacy`, `arkanoid`, `asteroids`, `dungeon`, `graph`, `sand`, `source`, `monitor`, `pendulum`, `rubik`, `glitch`, `pcb`, `walkers`, `shells`.
 
 Aliases also work, e.g. `bonsai`, `tree`, `aquarium`, `fish`, `nyan`, `pac`, `blocks`, `space`, `breakout`, `rocks`,
 `cube`, `chaos`, `code`, `top`. `just modes` lists them all.
