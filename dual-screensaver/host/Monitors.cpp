@@ -1,6 +1,9 @@
 #include "Host.h"
 #include "HostScreen.h"
+#include "Settings.h"
+#include "ScreensaverRegistry.h"
 #include <algorithm>
+#include <cstdlib>
 
 namespace {
 
@@ -30,9 +33,125 @@ std::vector<MonitorDesc> EnumerateMonitors()
 	return monitors;
 }
 
+// Captures a monitor's desktop before its window is created and builds an 8x8-cell obstacle
+// map (0 = flat/empty margin, 1 = text/icons/edges) so transparent savers can route around UI.
+void CaptureDesktopObstacles(const RECT& rect, int& outW, int& outH, std::vector<uint8_t>& outGrid)
+{
+	outW = 0;
+	outH = 0;
+	outGrid.clear();
+	const int w = rect.right - rect.left;
+	const int h = rect.bottom - rect.top;
+	if (w < 16 || h < 16) return;
+
+	HDC hdcScreen = GetDC(NULL);
+	if (!hdcScreen) return;
+	HDC memDC = CreateCompatibleDC(hdcScreen);
+	HBITMAP bmp = memDC ? CreateCompatibleBitmap(hdcScreen, w, h) : NULL;
+	if (!memDC || !bmp) {
+		if (bmp) DeleteObject(bmp);
+		if (memDC) DeleteDC(memDC);
+		ReleaseDC(NULL, hdcScreen);
+		return;
+	}
+
+	HGDIOBJ oldBmp = SelectObject(memDC, bmp);
+	BitBlt(memDC, 0, 0, w, h, hdcScreen, rect.left, rect.top, SRCCOPY);
+	SelectObject(memDC, oldBmp);
+
+	BITMAPINFO bmi = {};
+	bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+	bmi.bmiHeader.biWidth = w;
+	bmi.bmiHeader.biHeight = -h;
+	bmi.bmiHeader.biPlanes = 1;
+	bmi.bmiHeader.biBitCount = 32;
+	bmi.bmiHeader.biCompression = BI_RGB;
+
+	std::vector<uint32_t> px(static_cast<size_t>(w) * h);
+	const int got = GetDIBits(memDC, bmp, 0, static_cast<UINT>(h), px.data(), &bmi, DIB_RGB_COLORS);
+	DeleteObject(bmp);
+	DeleteDC(memDC);
+	ReleaseDC(NULL, hdcScreen);
+	if (got == 0) return;
+
+	constexpr int kCell = 8;
+	const int gw = w / kCell;
+	const int gh = h / kCell;
+	if (gw <= 0 || gh <= 0) return;
+
+	std::vector<uint8_t> raw(static_cast<size_t>(gw) * gh, 0);
+	auto luma = [](uint32_t c) -> int {
+		const int r = static_cast<int>((c >> 16) & 0xFF);
+		const int g = static_cast<int>((c >> 8) & 0xFF);
+		const int b = static_cast<int>(c & 0xFF);
+		return (r * 77 + g * 150 + b * 29) >> 8;
+	};
+
+	for (int gy = 0; gy < gh; ++gy) {
+		for (int gx = 0; gx < gw; ++gx) {
+			const int x0 = gx * kCell;
+			const int y0 = gy * kCell;
+			int minL = 255;
+			int maxL = 0;
+			int maxEdge = 0;
+			for (int dy = 0; dy < kCell; dy += 2) {
+				const uint32_t* row = px.data() + static_cast<size_t>(y0 + dy) * w + x0;
+				for (int dx = 0; dx < kCell; dx += 2) {
+					const int l = luma(row[dx]);
+					if (l < minL) minL = l;
+					if (l > maxL) maxL = l;
+					if (dx + 2 < kCell) {
+						const int d = std::abs(l - luma(row[dx + 2]));
+						if (d > maxEdge) maxEdge = d;
+					}
+				}
+			}
+			// Mark cells with text/icon contrast or sharp edges as obstacles.
+			if ((maxL - minL) > 22 || maxEdge > 18) {
+				raw[static_cast<size_t>(gy) * gw + gx] = 1;
+			}
+		}
+	}
+
+	// Dilate by 1 cell so PCB traces keep a clean margin around text and windows.
+	outW = gw;
+	outH = gh;
+	outGrid.assign(static_cast<size_t>(gw) * gh, 0);
+	for (int gy = 0; gy < gh; ++gy) {
+		for (int gx = 0; gx < gw; ++gx) {
+			if (!raw[static_cast<size_t>(gy) * gw + gx]) continue;
+			for (int oy = -1; oy <= 1; ++oy) {
+				const int ny = gy + oy;
+				if (ny < 0 || ny >= gh) continue;
+				for (int ox = -1; ox <= 1; ++ox) {
+					const int nx = gx + ox;
+					if (nx < 0 || nx >= gw) continue;
+					outGrid[static_cast<size_t>(ny) * gw + nx] = 1;
+				}
+			}
+		}
+	}
+}
+
 void OpenWindow(const RECT& rect, bool isPrimary)
 {
-	if (HWND hwnd = CreateScreenWindow(rect, isPrimary)) s_windows.push_back(hwnd);
+	int gw = 0, gh = 0;
+	std::vector<uint8_t> obstacles;
+	const int mode = isPrimary ? g_ModePrimary : g_ModeSecondary;
+	const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
+	if (def && def->transparent) {
+		CaptureDesktopObstacles(rect, gw, gh, obstacles);
+	}
+	if (HWND hwnd = CreateScreenWindow(rect, isPrimary)) {
+		if (!obstacles.empty()) {
+			if (auto* data = reinterpret_cast<HostScreen*>(GetWindowLongPtr(hwnd, GWLP_USERDATA))) {
+				data->desktopGridW = gw;
+				data->desktopGridH = gh;
+				data->desktopObstacles = std::move(obstacles);
+			}
+		}
+		s_windows.push_back(hwnd);
+	}
 }
 
 // Moves the existing windows onto the current monitors, closing extra ones and opening

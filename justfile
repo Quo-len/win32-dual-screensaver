@@ -199,7 +199,7 @@ modes:
     @echo "Available screensaver modes for 'just run <mode>':"
     @echo "  Simulations     : matrix, gol, ant, brain, perlin, fire, sand, pendulum (chaos)"
     @echo "  Geometry & Math : donut, julia, mandelbrot, clifford, curl, harmonograph (harmo), grid, pipes"
-    @echo "  Retro & Visuals : tetris (blocks), pacman (pac), invaders (space/galaga), invaders-legacy (space-legacy), arkanoid (breakout), asteroids (rocks), dungeon (stone), snake, nyancat (nyan), asciiquarium (aquarium/fish), cbonsai (tree/bonsai), badapple (apple), stars, dvd, pong, pong-legacy, maze, maze-legacy, sort, sort-legacy, graph (graphs), rubik (cube), memory, source (code), monitor (top), glitch (artifacts/crt), clock, earth, blank"
+    @echo "  Retro & Visuals : tetris (blocks), pacman (pac), invaders (space/galaga), invaders-legacy (space-legacy), arkanoid (breakout), asteroids (rocks), dungeon (stone), snake, nyancat (nyan), asciiquarium (aquarium/fish), cbonsai (tree/bonsai), badapple (apple), stars, dvd, pong, pong-legacy, maze, maze-legacy, sort, sort-legacy, graph (graphs), rubik (cube), memory, source (code), monitor (top), glitch (artifacts/crt), pcb (router/circuit), clock, earth, blank"
     @echo ""
 
 # Clean build output and intermediate folders

@@ -54,6 +54,7 @@ const SaverInfo kSaverInfo[] = {
     { "source",          CatRetro,       L"Types out the screensaver's own renderers with syntax colors and the odd typo." },
     { "monitor",         CatRetro,       L"Live htop-style system monitor with per-core CPU, memory, GPU and processes." },
     { "glitch",          CatRetro,       L"Transparent monitor signal artifacts, RGB tears and VRAM glitches over your live desktop." },
+    { "pcb",             CatRetro,       L"Transparent PCB auto-router that weaves 45-degree circuit traces and pulses around desktop windows." },
     { "invaders-legacy", CatLegacy,      L"Original raster version of the alien defense game." },
     { "pong-legacy",     CatLegacy,      L"Minimalist classic two-player table tennis." },
     { "sort-legacy",     CatLegacy,      L"Traditional bar-chart comparison of sorting algorithms." },

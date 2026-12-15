@@ -56,5 +56,11 @@ struct ScreenData {
         return *static_cast<T*>(customState.get());
     }
 
+    // Optional pre-captured desktop obstacle map (0 = uniform/empty, 1 = busy/obstacle),
+    // populated by the host before opening a transparent window (empty in headless/preview).
+    int desktopGridW = 0;
+    int desktopGridH = 0;
+    std::vector<uint8_t> desktopObstacles;
+
     int frameCounter = 0;
 };
