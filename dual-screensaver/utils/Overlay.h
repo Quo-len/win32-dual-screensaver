@@ -39,9 +39,13 @@ void FillRectPremul(const Frame& f, int x0, int y0, int x1, int y1, uint32_t col
 enum class OverlayKey : uint8_t {
     Glow,  // alpha follows brightness: glowing text and flames fade into the desktop
     Solid, // every pixel that is not black stays opaque: solid shapes and their shadows
+    // Solid, plus a dark halo on the see-through pixels next to a color: text that must stay
+    // readable over any wallpaper. The halo reaches one pixel past what changed.
+    Outline,
 };
 
-// Sets the alpha of the pixels in `r` from their color, so black shows the desktop.
+// Sets the alpha of the pixels in `r` from their color, so black shows the desktop. Only the
+// alpha changes, so keying the same pixels again gives the same result.
 void KeyOutBlack(const Frame& f, const IRect& r, OverlayKey key);
 
 struct ScreenData;

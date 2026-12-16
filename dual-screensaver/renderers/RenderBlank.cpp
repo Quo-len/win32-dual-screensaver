@@ -166,8 +166,7 @@ void RenderBlank(const Frame& frame, ScreenData* data) {
     }
     if (drawRect.left < 0) drawRect.left = 0;
     // Over the desktop the scene stands on the taskbar instead of hiding behind it.
-    const bool onTaskbar = g_BlankTransparent && data->workBottom > 0 && data->workBottom < height;
-    drawRect.top = (onTaskbar ? data->workBottom : height) - artHeight;
+    drawRect.top = data->FloorY(height, g_BlankTransparent) - artHeight;
     drawRect.right = drawRect.left + artWidth;
     drawRect.bottom = drawRect.top + artHeight;
 
@@ -216,5 +215,6 @@ REGISTER_SCREENSAVER(
     GetBlankSettings(),
     true,
     false,
-    &g_BlankTransparent
+    &g_BlankTransparent,
+    OverlayKey::Outline
 );

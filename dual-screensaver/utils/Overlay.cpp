@@ -4,6 +4,7 @@
 #include "Simd.h"
 #include <algorithm>
 #include <initializer_list>
+#include <vector>
 
 void FillRectPremul(const Frame& f, int x0, int y0, int x1, int y1, uint32_t col) {
     const IRect r = IntersectRects({ x0, y0, x1, y1 }, f.Bounds());
@@ -60,11 +61,66 @@ void KeyRect(const Frame& f, const IRect& c) {
     for (int y = c.top; y < c.bottom; ++y) KeyRow<Key>(f.Row(y), c.left, c.right);
 }
 
+constexpr uint32_t HALO_ALPHA = 0xC0;
+
+uint32_t OutlinePixel(uint32_t p, const uint32_t* near3) {
+    const uint32_t rgb = p & 0x00FFFFFFu;
+    uint32_t a = 0;
+    if (rgb != 0) a = 255;
+    else if ((near3[0] | near3[1] | near3[2]) != 0) a = HALO_ALPHA;
+    return (a << 24) | rgb;
+}
+
+// Colored pixels become opaque; black ones next to a color (8 neighbours) become the halo.
+// Keying changes only alpha, so the colors of the rows around are still the drawn ones.
+void KeyOutlineRect(const Frame& f, const IRect& c) {
+    if (c.Empty()) return;
+    const int x0 = (std::max)(0, c.left - 1);
+    const int x1 = (std::min)(f.width, c.right + 1);
+    // The color bits of each column in this row and the rows above and below, with one zero
+    // entry padding each end.
+    thread_local std::vector<uint32_t> near;
+    near.assign(static_cast<size_t>(x1 - x0) + 2, 0);
+    uint32_t* n = near.data() + 1; // n[x - x0] is column x
+    for (int y = c.top; y < c.bottom; ++y) {
+        uint32_t* row = f.Row(y);
+        const uint32_t* up = y > 0 ? f.Row(y - 1) : row;
+        const uint32_t* down = y + 1 < f.height ? f.Row(y + 1) : row;
+        int x = x0;
+#if DS_HAVE_SSE2
+        const __m128i rgbMask = _mm_set1_epi32(0x00FFFFFF);
+        for (; x + 4 <= x1; x += 4) {
+            const __m128i v = _mm_or_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(row + x)),
+                _mm_or_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(up + x)),
+                             _mm_loadu_si128(reinterpret_cast<const __m128i*>(down + x))));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(n + (x - x0)), _mm_and_si128(v, rgbMask));
+        }
+#endif
+        for (; x < x1; ++x) n[x - x0] = (row[x] | up[x] | down[x]) & 0x00FFFFFFu;
+
+        x = c.left;
+#if DS_HAVE_SSE2
+        const __m128i zero = _mm_setzero_si128();
+        for (; x + 4 <= c.right; x += 4) {
+            // Transparent pixels with nothing around them key to themselves.
+            const __m128i px = _mm_loadu_si128(reinterpret_cast<const __m128i*>(row + x));
+            const uint32_t* nx = n + (x - x0);
+            const __m128i around = _mm_or_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(nx - 1)),
+                                                _mm_loadu_si128(reinterpret_cast<const __m128i*>(nx + 1)));
+            if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_or_si128(px, around), zero)) == 0xFFFF) continue;
+            for (int k = 0; k < 4; ++k) row[x + k] = OutlinePixel(row[x + k], nx + k - 1);
+        }
+#endif
+        for (; x < c.right; ++x) row[x] = OutlinePixel(row[x], n + (x - x0) - 1);
+    }
+}
+
 } // namespace
 
 void KeyOutBlack(const Frame& f, const IRect& r, OverlayKey key) {
     const IRect c = IntersectRects(r, f.Bounds());
     if (key == OverlayKey::Solid) KeyRect<OverlayKey::Solid>(f, c);
+    else if (key == OverlayKey::Outline) KeyOutlineRect(f, c);
     else KeyRect<OverlayKey::Glow>(f, c);
 }
 

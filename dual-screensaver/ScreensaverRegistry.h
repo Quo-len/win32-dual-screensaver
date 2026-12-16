@@ -73,9 +73,10 @@ namespace ScreensaverRegistry {
     const ScreensaverDef* FindByAlias(const char* alias);
     void Execute(int id, const RenderContext& ctx);
     // After a frame of `def`: keys out black in what changed when its Transparent setting is on.
-    void KeyOptionalTransparency(const ScreensaverDef* def, const Frame& frame, const ScreenData& data);
-    // Keys out black in the part of `frame` that `data` reports as changed.
-    void KeyChangedArea(OverlayKey key, const Frame& frame, const ScreenData& data);
+    void KeyOptionalTransparency(const ScreensaverDef* def, const Frame& frame, ScreenData& data);
+    // Keys out black in the part of `frame` that `data` reports as changed. Outline keying
+    // widens the reported rectangles by its one-pixel halo.
+    void KeyChangedArea(OverlayKey key, const Frame& frame, ScreenData& data);
 }
 
 // Helper struct for automatic self-registration at static initialization time

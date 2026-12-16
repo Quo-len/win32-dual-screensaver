@@ -1,4 +1,5 @@
 #include "BonsaiSettings.h"
+#include "TransparentSetting.h"
 #include <vector>
 
 constexpr int DEFAULT_BONSAI_WIDTH = 140;
@@ -24,6 +25,7 @@ int g_BonsaiStartLen = DEFAULT_BONSAI_START_LEN;
 int g_BonsaiLeafLen = DEFAULT_BONSAI_LEAF_LEN;
 int g_BonsaiLayers = DEFAULT_BONSAI_LAYERS;
 int g_BonsaiAngle = DEFAULT_BONSAI_ANGLE;
+bool g_BonsaiTransparent = false;
 
 std::vector<SettingItem> GetBonsaiSettings() {
     return {
@@ -48,6 +50,7 @@ std::vector<SettingItem> GetBonsaiSettings() {
         { L"BonsaiLayers",      L"Layers (-l):",          SettingType::Int,  &g_BonsaiLayers,           DEFAULT_BONSAI_LAYERS,      4,  12,  0,
             L"Maximum branching depth (number of recursive branch split iterations from trunk to canopy). Recommended: 7-9." },
         { L"BonsaiAngle",       L"Angle (deg) (-a):",     SettingType::Int,  &g_BonsaiAngle,            DEFAULT_BONSAI_ANGLE,       20, 65,  0,
-            L"Average branching angle in degrees. Higher values produce wider spreading canopies; lower values produce tall, upright trees. Recommended: 35-45." }
+            L"Average branching angle in degrees. Higher values produce wider spreading canopies; lower values produce tall, upright trees. Recommended: 35-45." },
+        TransparentSetting(L"BonsaiTransparent", &g_BonsaiTransparent)
     };
 }

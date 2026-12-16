@@ -66,6 +66,12 @@ struct ScreenData {
     // the desktop can stand on it; 0 when there is none or it is unknown (preview, benchmark).
     int workBottom = 0;
 
+    // The row a saver stands on: the taskbar top while it is drawn over the desktop and a
+    // taskbar is shown, otherwise the frame bottom (`height`).
+    int FloorY(int height, bool overDesktop) const {
+        return overDesktop && workBottom > 0 && workBottom < height ? workBottom : height;
+    }
+
     // Optional visible window top-edge platforms in monitor-local pixels (left..right at y=top).
     std::vector<IRect> desktopPlatforms;
 

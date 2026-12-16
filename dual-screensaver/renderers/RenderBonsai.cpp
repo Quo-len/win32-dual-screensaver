@@ -640,8 +640,9 @@ void RenderBonsai(const Frame& frame, ScreenData* data) {
     if (cW <= 0) cW = 8;
     if (cH <= 0) cH = 16;
 
+    // Over the desktop the pot stands on the taskbar instead of hiding behind it.
     int screenCols = width / cW;
-    int screenRows = height / cH;
+    int screenRows = data->FloorY(height, g_BonsaiTransparent) / cH;
     if (screenCols < 24) screenCols = 24;
     if (screenRows < 15) screenRows = 15;
 
@@ -781,6 +782,10 @@ REGISTER_SCREENSAVER(
     "cbonsai",
     { "cbonsai", "bonsai", "tree" },
     WRAP_FRAME(RenderBonsai),
-    GetBonsaiSettings()
+    GetBonsaiSettings(),
+    false,
+    false,
+    &g_BonsaiTransparent,
+    OverlayKey::Outline
 );
 

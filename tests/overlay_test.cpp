@@ -64,6 +64,60 @@ static void TestKeyOutBlackWide() {
     }
 }
 
+static void TestKeyOutBlackOutline() {
+    Buffer b(5, 5, 0xFF000000u);
+    b.At(2, 2) = 0xFFC8C8C8u;
+    KeyOutBlack(b.AsFrame(), b.AsFrame().Bounds(), OverlayKey::Outline);
+    Check(b.At(2, 2) == 0xFFC8C8C8u, "outline: colors stay opaque");
+    bool halo = true;
+    for (int y = 1; y <= 3; ++y) {
+        for (int x = 1; x <= 3; ++x) {
+            if (x != 2 || y != 2) halo = halo && b.At(x, y) == 0xC0000000u;
+        }
+    }
+    Check(halo, "outline: the 8 neighbours of a color get the dark halo");
+    Check(b.At(0, 0) == 0 && b.At(4, 2) == 0, "outline: pixels further away are transparent");
+    KeyOutBlack(b.AsFrame(), b.AsFrame().Bounds(), OverlayKey::Outline);
+    Check(b.At(1, 1) == 0xC0000000u && b.At(0, 0) == 0, "outline: keying again changes nothing");
+}
+
+// Sparse colors on a wide, odd-sized frame, keyed in a sub-rectangle, against a direct
+// 8-neighbour check of every pixel.
+static void TestKeyOutBlackOutlineWide() {
+    const int w = 23, h = 7;
+    Buffer b(w, h, 0);
+    uint32_t seed = 12345;
+    for (uint32_t& p : b.px) {
+        seed = seed * 1103515245u + 12345u;
+        const uint32_t r = (seed >> 16) % 13;
+        p = r == 0 ? 0xFF406080u : (r == 1 ? 0xC0000000u : 0u);
+    }
+    const Buffer before = b;
+    const IRect rect = { 2, 1, 21, 6 };
+    KeyOutBlack(b.AsFrame(), rect, OverlayKey::Outline);
+    bool ok = true;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const uint32_t old = before.px[static_cast<size_t>(y) * w + x];
+            uint32_t want = old;
+            if (x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) {
+                const uint32_t rgb = old & 0x00FFFFFFu;
+                bool near = false;
+                for (int dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                        near = near || (before.px[static_cast<size_t>(ny) * w + nx] & 0x00FFFFFFu) != 0;
+                    }
+                }
+                want = ((rgb != 0 ? 255u : (near ? 0xC0u : 0u)) << 24) | rgb;
+            }
+            ok = ok && b.px[static_cast<size_t>(y) * w + x] == want;
+        }
+    }
+    Check(ok, "outline: wide frames match a direct neighbour check, only inside the rectangle");
+}
+
 static void TestBlendPremul() {
     uint32_t dst = 0;
     BlendPremul(dst, PremulARGB(128, 255, 0, 0));
@@ -111,6 +165,8 @@ static void TestOverlayDamage() {
 int main() {
     TestKeyOutBlack();
     TestKeyOutBlackWide();
+    TestKeyOutBlackOutline();
+    TestKeyOutBlackOutlineWide();
     TestBlendPremul();
     TestOverlayDamage();
     if (failures == 0) std::printf("overlay: all checks passed\n");
