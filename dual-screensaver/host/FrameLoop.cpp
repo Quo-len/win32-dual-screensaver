@@ -159,14 +159,25 @@ void FinishFrame(const FrameJob& job)
 	data->hudShown = job.showHud;
 
 	if (isLayered) {
+		// The system keeps the layered window's last image, so only the changed part is sent.
+		IRect changed = { 0, 0, width, height };
+		if (!data->dirtyAll) {
+			IRect u = {};
+			for (const IRect& d : data->dirtyRects) u = UnionRects(u, d);
+			changed = IntersectRects(u, changed);
+			if (changed.Empty()) return;
+		}
 		RECT wndRect;
 		GetWindowRect(job.hwnd, &wndRect);
 		POINT ptDst = { wndRect.left, wndRect.top };
 		SIZE size = { width, height };
 		POINT ptSrc = { 0, 0 };
 		BLENDFUNCTION blend = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+		const RECT dirty = ToRECT(changed);
 		HDC hdcScreen = GetDC(NULL);
-		UpdateLayeredWindow(job.hwnd, hdcScreen, &ptDst, &size, data->back.dc, &ptSrc, 0, &blend, ULW_ALPHA);
+		UPDATELAYEREDWINDOWINFO info = { sizeof(info), hdcScreen, &ptDst, &size, data->back.dc, &ptSrc, 0, &blend,
+			ULW_ALPHA, &dirty };
+		UpdateLayeredWindowIndirect(job.hwnd, &info);
 		ReleaseDC(NULL, hdcScreen);
 		return;
 	}

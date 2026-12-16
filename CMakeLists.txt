@@ -27,6 +27,7 @@ add_library(dualsaver_core_check OBJECT
     ${CORE_RENDERERS} ${CORE_SETTINGS}
     ${SRC}/ScreensaverRegistry.cpp
     ${SRC}/utils/GlyphAtlas.cpp
+    ${SRC}/utils/Overlay.cpp
     ${SRC}/utils/Perlin.cpp
     ${SRC}/utils/PixelCanvas.cpp
     ${SRC}/utils/RetroCanvas.cpp
@@ -200,6 +201,7 @@ if(DUALSAVER_SDL)
             ${SRC}/Settings.cpp
             ${SRC}/utils/FontPosix.cpp
             ${SRC}/utils/GlyphAtlas.cpp
+            ${SRC}/utils/Overlay.cpp
             ${SRC}/utils/Perlin.cpp
             ${SRC}/utils/PixelCanvas.cpp
             ${SRC}/utils/RetroCanvas.cpp)

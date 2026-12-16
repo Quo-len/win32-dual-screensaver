@@ -1,5 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
+#include "Overlay.h"
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include "Font.h"
@@ -62,42 +63,10 @@ struct ShellsState {
     GlyphAtlas atlas;
     PixelCanvas canvas;
     std::vector<PopupShell> pool;
+    OverlayDamage damage;
     uint64_t lastTick = 0;
     float spawnTimer = 0.0f;
-    bool hadActive = false;
 };
-
-inline uint32_t PremulARGB(uint8_t a, uint8_t r, uint8_t g, uint8_t b) {
-    const uint32_t pa = a;
-    const uint32_t pr = (static_cast<uint32_t>(r) * pa + 127) / 255;
-    const uint32_t pg = (static_cast<uint32_t>(g) * pa + 127) / 255;
-    const uint32_t pb = (static_cast<uint32_t>(b) * pa + 127) / 255;
-    return (pa << 24) | (pr << 16) | (pg << 8) | pb;
-}
-
-inline void BlendPixel(uint32_t& dst, uint32_t srcPremul) {
-    const uint32_t sa = srcPremul >> 24;
-    if (sa == 0) return;
-    if (sa == 255) {
-        dst = srcPremul;
-        return;
-    }
-    const uint32_t inv = 255 - sa;
-    const uint32_t da = dst >> 24;
-    const uint32_t dr = (dst >> 16) & 0xFF;
-    const uint32_t dg = (dst >> 8) & 0xFF;
-    const uint32_t db = dst & 0xFF;
-
-    const uint32_t sr = (srcPremul >> 16) & 0xFF;
-    const uint32_t sg = (srcPremul >> 8) & 0xFF;
-    const uint32_t sb = srcPremul & 0xFF;
-
-    const uint32_t oa = (std::min)(255u, sa + ((da * inv + 127) / 255));
-    const uint32_t or_ = (std::min)(255u, sr + ((dr * inv + 127) / 255));
-    const uint32_t og = (std::min)(255u, sg + ((dg * inv + 127) / 255));
-    const uint32_t ob = (std::min)(255u, sb + ((db * inv + 127) / 255));
-    dst = (oa << 24) | (or_ << 16) | (og << 8) | ob;
-}
 
 struct ShellTheme {
     uint8_t brR, brG, brB;
@@ -131,20 +100,6 @@ void DrawAtlasText(const ShellsState& s, PixelCanvas& canvas, int x, int y, cons
     }
 }
 
-void FillRectPremul(const Frame& f, int x0, int y0, int x1, int y1, uint32_t col) {
-    const int cx0 = (std::max)(0, x0);
-    const int cy0 = (std::max)(0, y0);
-    const int cx1 = (std::min)(f.width, x1);
-    const int cy1 = (std::min)(f.height, y1);
-    for (int y = cy0; y < cy1; ++y) {
-        uint32_t* row = f.Row(y);
-        for (int x = cx0; x < cx1; ++x) {
-            if ((row[x] >> 24) == 0) row[x] = col;
-            else BlendPixel(row[x], col);
-        }
-    }
-}
-
 void DrawCircle(const Frame& f, int cx, int cy, int rad, uint32_t col) {
     const int r2 = rad * rad;
     const int x0 = (std::max)(0, cx - rad);
@@ -157,7 +112,7 @@ void DrawCircle(const Frame& f, int cx, int cy, int rad, uint32_t col) {
         for (int x = x0; x <= x1; ++x) {
             const int dx = x - cx;
             if (dx * dx + dy * dy <= r2) {
-                BlendPixel(row[x], col);
+                BlendPremul(row[x], col);
             }
         }
     }
@@ -291,6 +246,17 @@ void SpawnShell(PopupShell& sh, int fw, int fh, float speed) {
     }
 }
 
+int ShadowPad(const ShellsState& s) {
+    return (std::max)(4, s.charH / 2);
+}
+
+// Everything DrawShell can touch: the window (it only shrinks while popping) and the drop
+// shadow below and to the right of it.
+IRect ShellBox(const ShellsState& s, const PopupShell& sh) {
+    const int pad = ShadowPad(s);
+    return { sh.x, sh.y, sh.x + sh.w + pad + 3, sh.y + sh.h + pad + 1 };
+}
+
 void DrawShell(const Frame& f, ShellsState& s, const PopupShell& sh, int themeMode) {
     const float rem = sh.life - sh.age;
     float env = 1.0f;
@@ -317,7 +283,7 @@ void DrawShell(const Frame& f, ShellsState& s, const PopupShell& sh, int themeMo
     if (x1 - x0 < 60 || y1 - y0 < 48) return;
 
     // Lightweight feathered drop shadow along bottom & right edges (no interior overdraw).
-    const int shadowPad = (std::max)(4, s.charH / 2);
+    const int shadowPad = ShadowPad(s);
     for (int sp = 1; sp <= shadowPad; ++sp) {
         const uint8_t sa = static_cast<uint8_t>((70 * (shadowPad - sp + 1)) / shadowPad * env);
         if (sa == 0) continue;
@@ -347,14 +313,11 @@ void DrawShell(const Frame& f, ShellsState& s, const PopupShell& sh, int themeMo
         const uint32_t borderCol = PremulARGB(brAlpha, th.brR, th.brG, th.brB);
         const uint32_t fill = isBorderY ? borderCol : (inTitle ? titleCol : bodyCol);
 
-        if ((row[x0] >> 24) == 0) row[x0] = borderCol;
-        else BlendPixel(row[x0], borderCol);
+        BlendPremul(row[x0], borderCol);
         for (int x = x0 + 1; x < x1 - 1; ++x) {
-            if ((row[x] >> 24) == 0) row[x] = fill;
-            else BlendPixel(row[x], fill);
+            BlendPremul(row[x], fill);
         }
-        if ((row[x1 - 1] >> 24) == 0) row[x1 - 1] = borderCol;
-        else BlendPixel(row[x1 - 1], borderCol);
+        BlendPremul(row[x1 - 1], borderCol);
     }
 
     // Traffic-light dots in titlebar
@@ -503,33 +466,36 @@ void RenderPopupShells(const Frame& frame, ScreenData* data) {
             sh.scrollAccum -= static_cast<float>(steps);
             steps = (std::min)(steps, 4);
             for (int k = 0; k < steps; ++k) {
-                sh.lines.erase(sh.lines.begin());
-                ShellLine ln;
-                GenerateLine(sh, ln);
-                sh.lines.push_back(ln);
+                std::rotate(sh.lines.begin(), sh.lines.begin() + 1, sh.lines.end());
+                GenerateLine(sh, sh.lines.back());
             }
         }
-        DrawShell(frame, s, sh, g_ShellsColor);
     }
 
+    // A shell spawned this frame pops up on top of the others.
+    int spawned = -1;
     s.spawnTimer -= dt;
     if (activeCount < maxShells && s.spawnTimer <= 0.0f) {
         for (int i = 0; i < maxShells; ++i) {
             if (!s.pool[i].active) {
                 SpawnShell(s.pool[i], frame.width, frame.height, speed);
-                DrawShell(frame, s, s.pool[i], g_ShellsColor);
-                ++activeCount;
+                spawned = i;
                 break;
             }
         }
         s.spawnTimer = (0.18f + static_cast<float>(Rand() % 25) * 0.02f) / speed;
     }
 
-    const bool any = activeCount > 0;
-    if (any || s.hadActive) {
-        data->dirtyAll = true;
+    // Every shell scrolls or blinks its cursor each frame, so each one's box is redrawn,
+    // along with the boxes of shells that closed.
+    for (int i = 0; i < maxShells; ++i) {
+        if (s.pool[i].active) s.damage.Add(ShellBox(s, s.pool[i]));
     }
-    s.hadActive = any;
+    s.damage.Begin(frame, *data);
+    for (int i = 0; i < maxShells; ++i) {
+        if (s.pool[i].active && i != spawned) DrawShell(frame, s, s.pool[i], g_ShellsColor);
+    }
+    if (spawned >= 0) DrawShell(frame, s, s.pool[spawned], g_ShellsColor);
 }
 
 REGISTER_SCREENSAVER(
@@ -539,6 +505,6 @@ REGISTER_SCREENSAVER(
     { "shells", "hacker", "term" },
     WRAP_FRAME(RenderPopupShells),
     GetShellsSettings(),
-    false,
+    true,
     true
 );

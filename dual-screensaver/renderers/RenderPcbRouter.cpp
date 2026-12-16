@@ -1,6 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
-#include "PixelCanvas.h"
+#include "Overlay.h"
 #include "Clock.h"
 #include "Random.h"
 #include "settings/PcbSettings.h"
@@ -32,6 +32,7 @@ struct PcbTrace {
     float progress = 0.0f; // 0..1 during Routing and Pulsing, 1..0 during Fading
     TracePhase phase = TracePhase::Routing;
     uint8_t colorIdx = 0;
+    IRect box; // pixels the trace, its pads and its pulse can cover
 };
 
 struct PcbState {
@@ -44,9 +45,9 @@ struct PcbState {
     std::vector<uint8_t> traceOcc;
     std::vector<GridPt> freeCells;
     std::vector<PcbTrace> traces;
+    OverlayDamage damage;
     uint64_t lastTick = 0;
     float spawnCooldown = 0.0f;
-    bool hadActive = false;
 
     // Reusable A* scratch buffers
     std::vector<int> gScore;
@@ -55,38 +56,6 @@ struct PcbState {
     std::vector<uint32_t> stamp;
     uint32_t searchId = 1;
 };
-
-inline uint32_t PremulARGB(uint8_t a, uint8_t r, uint8_t g, uint8_t b) {
-    const uint32_t pa = a;
-    const uint32_t pr = (static_cast<uint32_t>(r) * pa + 127) / 255;
-    const uint32_t pg = (static_cast<uint32_t>(g) * pa + 127) / 255;
-    const uint32_t pb = (static_cast<uint32_t>(b) * pa + 127) / 255;
-    return (pa << 24) | (pr << 16) | (pg << 8) | pb;
-}
-
-inline void BlendPixel(uint32_t& dst, uint32_t srcPremul) {
-    const uint32_t sa = srcPremul >> 24;
-    if (sa == 0) return;
-    if (sa == 255) {
-        dst = srcPremul;
-        return;
-    }
-    const uint32_t inv = 255 - sa;
-    const uint32_t da = dst >> 24;
-    const uint32_t dr = (dst >> 16) & 0xFF;
-    const uint32_t dg = (dst >> 8) & 0xFF;
-    const uint32_t db = dst & 0xFF;
-
-    const uint32_t sr = (srcPremul >> 16) & 0xFF;
-    const uint32_t sg = (srcPremul >> 8) & 0xFF;
-    const uint32_t sb = srcPremul & 0xFF;
-
-    const uint32_t oa = (std::min)(255u, sa + ((da * inv + 127) / 255));
-    const uint32_t or_ = (std::min)(255u, sr + ((dr * inv + 127) / 255));
-    const uint32_t og = (std::min)(255u, sg + ((dg * inv + 127) / 255));
-    const uint32_t ob = (std::min)(255u, sb + ((db * inv + 127) / 255));
-    dst = (oa << 24) | (or_ << 16) | (og << 8) | ob;
-}
 
 struct PaletteColors {
     uint8_t trR, trG, trB;
@@ -122,7 +91,7 @@ void DrawDisk(const Frame& f, int cx, int cy, int rOuter, int rInner, uint32_t c
             const int dx = x - cx;
             const int d2 = dx * dx + dy * dy;
             if (d2 <= rOutSq && d2 >= rInSq) {
-                BlendPixel(row[x], col);
+                BlendPremul(row[x], col);
             }
         }
     }
@@ -346,6 +315,17 @@ GridPt CellCenter(const PcbState& s, const GridPt& p) {
     return { p.x * s.cellPx + s.cellPx / 2, p.y * s.cellPx + s.cellPx / 2 };
 }
 
+// Pads are the widest thing drawn, except on very small cells where the pulse is.
+IRect TraceBox(const PcbState& s, const PcbTrace& tr) {
+    const int reach = (std::max)((std::max)(3, s.cellPx / 2), (std::max)(1, s.cellPx / 6) + 1) + 1;
+    IRect box;
+    for (const GridPt& p : tr.pts) {
+        const GridPt c = CellCenter(s, p);
+        box = UnionRects(box, { c.x - reach, c.y - reach, c.x + reach + 1, c.y + reach + 1 });
+    }
+    return box;
+}
+
 void DrawTrace(const Frame& f, const PcbState& s, const PcbTrace& tr, int paletteMode) {
     if (tr.pts.size() < 2 || tr.totalLen <= 0.0f) return;
     const PaletteColors pal = GetPalette(paletteMode, tr.colorIdx);
@@ -443,6 +423,7 @@ void RenderPcbRouter(const Frame& frame, ScreenData* data) {
     if (static_cast<int>(s.traces.size()) < maxTraces && s.spawnCooldown <= 0.0f) {
         PcbTrace tr;
         if (TryRouteTrace(s, tr)) {
+            tr.box = TraceBox(s, tr);
             s.traces.push_back(std::move(tr));
             s.spawnCooldown = 0.14f / speed;
         } else {
@@ -450,6 +431,8 @@ void RenderPcbRouter(const Frame& frame, ScreenData* data) {
         }
     }
 
+    // Every trace changes each frame (growing, pulsing or fading); traces that disappear
+    // this frame are cleared from their box of the last frame.
     for (size_t i = 0; i < s.traces.size();) {
         PcbTrace& tr = s.traces[i];
         if (tr.phase == TracePhase::Routing) {
@@ -474,15 +457,11 @@ void RenderPcbRouter(const Frame& frame, ScreenData* data) {
                 continue;
             }
         }
-        DrawTrace(frame, s, tr, g_PcbColorMode);
+        s.damage.Add(tr.box);
         ++i;
     }
-
-    const bool active = !s.traces.empty();
-    if (active || s.hadActive) {
-        data->dirtyAll = true;
-    }
-    s.hadActive = active;
+    s.damage.Begin(frame, *data);
+    for (const PcbTrace& tr : s.traces) DrawTrace(frame, s, tr, g_PcbColorMode);
 }
 
 REGISTER_SCREENSAVER(
@@ -492,6 +471,6 @@ REGISTER_SCREENSAVER(
     { "pcb", "router", "circuit" },
     WRAP_FRAME(RenderPcbRouter),
     GetPcbSettings(),
-    false,
+    true,
     true
 );

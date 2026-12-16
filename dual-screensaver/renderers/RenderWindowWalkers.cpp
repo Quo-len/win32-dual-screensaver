@@ -1,6 +1,6 @@
 #include "ScreensaverRegistry.h"
 #include "ScreenData.h"
-#include "PixelCanvas.h"
+#include "Overlay.h"
 #include "Clock.h"
 #include "Random.h"
 #include "settings/WalkersSettings.h"
@@ -32,6 +32,7 @@ struct Walker {
     float stateTimer = 0.0f;
     float waveCooldown = 0.0f;
     float animPhase = 0.0f;
+    float puffTimer = 0.0f;
     uint8_t colorIdx = 0;
 };
 
@@ -49,150 +50,45 @@ struct WalkersState {
     int frameW = 0;
     int frameH = 0;
     std::vector<IRect> platforms;
+    int floorIdx = -1; // lowest platform (taskbar or screen bottom); walkers never jump off it
     std::vector<Walker> walkers;
     std::vector<ZzzParticle> particles;
+    OverlayDamage damage;
     uint64_t lastTick = 0;
-    bool hadContent = false;
 };
 
-inline uint32_t PremulARGB(uint8_t a, uint8_t r, uint8_t g, uint8_t b) {
-    const uint32_t pa = a;
-    const uint32_t pr = (static_cast<uint32_t>(r) * pa + 127) / 255;
-    const uint32_t pg = (static_cast<uint32_t>(g) * pa + 127) / 255;
-    const uint32_t pb = (static_cast<uint32_t>(b) * pa + 127) / 255;
-    return (pa << 24) | (pr << 16) | (pg << 8) | pb;
-}
-
-inline void BlendPixel(uint32_t& dst, uint32_t srcPremul) {
-    const uint32_t sa = srcPremul >> 24;
-    if (sa == 0) return;
-    if (sa == 255) {
-        dst = srcPremul;
-        return;
-    }
-    const uint32_t inv = 255 - sa;
-    const uint32_t da = dst >> 24;
-    const uint32_t dr = (dst >> 16) & 0xFF;
-    const uint32_t dg = (dst >> 8) & 0xFF;
-    const uint32_t db = dst & 0xFF;
-
-    const uint32_t sr = (srcPremul >> 16) & 0xFF;
-    const uint32_t sg = (srcPremul >> 8) & 0xFF;
-    const uint32_t sb = srcPremul & 0xFF;
-
-    const uint32_t oa = (std::min)(255u, sa + ((da * inv + 127) / 255));
-    const uint32_t or_ = (std::min)(255u, sr + ((dr * inv + 127) / 255));
-    const uint32_t og = (std::min)(255u, sg + ((dg * inv + 127) / 255));
-    const uint32_t ob = (std::min)(255u, sb + ((db * inv + 127) / 255));
-    dst = (oa << 24) | (or_ << 16) | (og << 8) | ob;
-}
-
-// Compact 5x7 bitmap font (5 bits per row, MSB left) for ASCII walker sprites.
-const uint8_t* Glyph5x7(char c) {
-    static constexpr uint8_t kSpace[7] = { 0, 0, 0, 0, 0, 0, 0 };
-    static constexpr uint8_t kLowerO[7] = { 0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E };
-    static constexpr uint8_t kUpperO[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E };
-    static constexpr uint8_t kSlash[7]  = { 0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10 };
-    static constexpr uint8_t kBack[7]   = { 0x10, 0x08, 0x08, 0x04, 0x02, 0x02, 0x01 };
-    static constexpr uint8_t kPipe[7]   = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 };
-    static constexpr uint8_t kDash[7]   = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 };
-    static constexpr uint8_t kUnder[7]  = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F };
-    static constexpr uint8_t kLParen[7] = { 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 };
-    static constexpr uint8_t kRParen[7] = { 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 };
-    static constexpr uint8_t kCaret[7]  = { 0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00 };
-    static constexpr uint8_t kLowerZ[7] = { 0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F };
-    static constexpr uint8_t kUpperZ[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F };
-    static constexpr uint8_t kBang[7]   = { 0x04, 0x04, 0x04, 0x04, 0x00, 0x00, 0x04 };
-    static constexpr uint8_t kDot[7]    = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x06 };
-
-    switch (c) {
-    case 'o': return kLowerO;
-    case 'O': return kUpperO;
-    case '/': return kSlash;
-    case '\\': return kBack;
-    case '|': return kPipe;
-    case '-': return kDash;
-    case '_': return kUnder;
-    case '(': return kLParen;
-    case ')': return kRParen;
-    case '^': return kCaret;
-    case 'z': return kLowerZ;
-    case 'Z': return kUpperZ;
-    case '!': return kBang;
-    case '.': return kDot;
-    default: return kSpace;
-    }
-}
-
-void DrawCharOutlined(const Frame& f, int x0, int y0, char c, int scale, uint32_t fg, uint32_t outline) {
-    if (c == ' ') return;
-    const uint8_t* rows = Glyph5x7(c);
-    auto fillBlock = [&](int bx, int by, int bw, int bh, uint32_t col) {
-        const int cx0 = (std::max)(0, bx);
-        const int cy0 = (std::max)(0, by);
-        const int cx1 = (std::min)(f.width, bx + bw);
-        const int cy1 = (std::min)(f.height, by + bh);
-        for (int py = cy0; py < cy1; ++py) {
-            uint32_t* dst = f.Row(py);
-            for (int px = cx0; px < cx1; ++px) {
-                BlendPixel(dst[px], col);
+// Draws a 1-bit bitmap (bit cols-1 is the left column) as scale x scale blocks with a
+// 1-pixel outline, top-left at (x0, y0): all outlines first, then the fill on top.
+void DrawOutlinedBits(const Frame& f, int x0, int y0, const uint16_t* rows, int cols, int nRows,
+                      int scale, uint32_t fg, uint32_t outline) {
+    const unsigned leftBit = 1u << (cols - 1);
+    for (int pass = 0; pass < 2; ++pass) {
+        const int grow = pass == 0 ? 1 : 0;
+        const uint32_t col = pass == 0 ? outline : fg;
+        for (int gy = 0; gy < nRows; ++gy) {
+            for (int gx = 0; gx < cols; ++gx) {
+                if ((rows[gy] & (leftBit >> gx)) == 0) continue;
+                const int px = x0 + gx * scale;
+                const int py = y0 + gy * scale;
+                FillRectPremul(f, px - grow, py - grow, px + scale + grow, py + scale + grow, col);
             }
         }
-    };
+    }
+}
 
-    // Outline pass
-    for (int gy = 0; gy < 7; ++gy) {
-        const uint8_t bits = rows[gy];
-        for (int gx = 0; gx < 5; ++gx) {
-            if ((bits & (0x10 >> gx)) == 0) continue;
-            const int px = x0 + gx * scale;
-            const int py = y0 + gy * scale;
-            fillBlock(px - 1, py - 1, scale + 2, scale + 2, outline);
-        }
-    }
-    // Foreground pass
-    for (int gy = 0; gy < 7; ++gy) {
-        const uint8_t bits = rows[gy];
-        for (int gx = 0; gx < 5; ++gx) {
-            if ((bits & (0x10 >> gx)) == 0) continue;
-            fillBlock(x0 + gx * scale, y0 + gy * scale, scale, scale, fg);
-        }
-    }
+// The 5x7 marks drawn above walkers: '!' and '^' while waving, 'z' and 'Z' while asleep.
+void DrawMark(const Frame& f, int x0, int y0, char c, int scale, uint32_t fg, uint32_t outline) {
+    static constexpr uint16_t kCaret[7]  = { 0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00 };
+    static constexpr uint16_t kLowerZ[7] = { 0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F };
+    static constexpr uint16_t kUpperZ[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F };
+    static constexpr uint16_t kBang[7]   = { 0x04, 0x04, 0x04, 0x04, 0x00, 0x00, 0x04 };
+    const uint16_t* rows = c == '^' ? kCaret : c == 'z' ? kLowerZ : c == 'Z' ? kUpperZ : kBang;
+    DrawOutlinedBits(f, x0, y0, rows, 5, 7, scale, fg, outline);
 }
 
 void DrawBitmap11x15(const Frame& f, int cx, int bottomY, const uint16_t rows[15],
                      int scale, uint32_t fg, uint32_t outline) {
-    const int x0 = cx - (11 * scale) / 2;
-    const int y0 = bottomY - 15 * scale;
-    auto fillBlock = [&](int bx, int by, int bw, int bh, uint32_t col) {
-        const int cx0 = (std::max)(0, bx);
-        const int cy0 = (std::max)(0, by);
-        const int cx1 = (std::min)(f.width, bx + bw);
-        const int cy1 = (std::min)(f.height, by + bh);
-        for (int py = cy0; py < cy1; ++py) {
-            uint32_t* dst = f.Row(py);
-            for (int px = cx0; px < cx1; ++px) {
-                BlendPixel(dst[px], col);
-            }
-        }
-    };
-
-    for (int gy = 0; gy < 15; ++gy) {
-        const uint16_t bits = rows[gy];
-        for (int gx = 0; gx < 11; ++gx) {
-            if ((bits & (0x400 >> gx)) == 0) continue;
-            const int px = x0 + gx * scale;
-            const int py = y0 + gy * scale;
-            fillBlock(px - 1, py - 1, scale + 2, scale + 2, outline);
-        }
-    }
-    for (int gy = 0; gy < 15; ++gy) {
-        const uint16_t bits = rows[gy];
-        for (int gx = 0; gx < 11; ++gx) {
-            if ((bits & (0x400 >> gx)) == 0) continue;
-            fillBlock(x0 + gx * scale, y0 + gy * scale, scale, scale, fg);
-        }
-    }
+    DrawOutlinedBits(f, cx - (11 * scale) / 2, bottomY - 15 * scale, rows, 11, 15, scale, fg, outline);
 }
 
 void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, uint32_t outline) {
@@ -226,7 +122,7 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
     };
     static constexpr uint16_t kSit[15] = {
         0x000, 0x000, 0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8,
-        0x124, 0x124, 0x0F8, 0x088, 0x088, 0x088, 0x0C8
+        0x124, 0x124, 0x050, 0x088, 0x088, 0x088, 0x18C
     };
     static constexpr uint16_t kSleep[15] = {
         0x000, 0x000, 0x000, 0x000, 0x000, 0x000, 0x0F0, 0x108,
@@ -243,7 +139,7 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
     } else if (wk.action == WalkerAction::Wave) {
         const bool up = (static_cast<int>(wk.animPhase * 2.0f) & 1) == 0;
         DrawBitmap11x15(f, cx, by, up ? kWaveA : kWaveB, scale, fg, outline);
-        DrawCharOutlined(f, cx - 2 * scale, by - 23 * scale, up ? '!' : '^', scale, fg, outline);
+        DrawMark(f, cx - 2 * scale, by - 23 * scale, up ? '!' : '^', scale, fg, outline);
     } else if (wk.action == WalkerAction::Fall) {
         DrawBitmap11x15(f, cx, by, kFall, scale, fg, outline);
     } else {
@@ -251,6 +147,14 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
         const int step = static_cast<int>(wk.animPhase * 1.4f) & 3;
         DrawBitmap11x15(f, cx, by, kCycle[step], scale, fg, outline);
     }
+}
+
+// Everything DrawWalkerSprite can touch: the 11x15 sprite (sitting sits 4 blocks lower), the
+// wave mark above the head and the 1-pixel outline.
+IRect WalkerBox(const Walker& wk, int scale) {
+    const int cx = static_cast<int>(std::lround(wk.x));
+    const int by = static_cast<int>(std::lround(wk.y));
+    return { cx - 6 * scale - 1, by - 24 * scale - 1, cx + 6 * scale + 1, by + 4 * scale + 2 };
 }
 
 void WalkerPalette(uint8_t idx, uint8_t& r, uint8_t& g, uint8_t& b) {
@@ -272,6 +176,7 @@ void InitPlatforms(WalkersState& s, const ScreenData* data, int w, int h) {
     s.frameW = w;
     s.frameH = h;
     s.platforms.clear();
+    s.floorIdx = -1;
 
     if (data && !data->desktopPlatforms.empty()) {
         s.platforms = data->desktopPlatforms;
@@ -281,6 +186,9 @@ void InitPlatforms(WalkersState& s, const ScreenData* data, int w, int h) {
         s.platforms.push_back({ w / 2, h / 3, w * 9 / 10, h * 4 / 5 });
         s.platforms.push_back({ w / 4, h * 3 / 5, w * 3 / 5, h - 48 });
         s.platforms.push_back({ 0, h - (std::max)(24, h / 22), w, h });
+    }
+    for (int p = 0; p < static_cast<int>(s.platforms.size()); ++p) {
+        if (s.floorIdx < 0 || s.platforms[p].top >= s.platforms[s.floorIdx].top) s.floorIdx = p;
     }
 }
 
@@ -411,7 +319,7 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             // Reached platform edge: jump off, sit dangling legs, or turn around
             const float margin = 8.0f * scale;
             if (wk.x <= plat.left + margin || wk.x >= plat.right - margin) {
-                const bool isFloor = (wk.platIdx + 1 == static_cast<int>(s.platforms.size()));
+                const bool isFloor = wk.platIdx == s.floorIdx;
                 const int edgeRoll = Rand() % 100;
                 if (!isFloor && edgeRoll < 55) {
                     wk.action = WalkerAction::Fall;
@@ -439,7 +347,8 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
                 } else if (roll < 74) {
                     wk.action = WalkerAction::Sleep;
                     wk.stateTimer = 2.0f + static_cast<float>(Rand() % 22) * 0.1f;
-                } else if (roll < 86 && wk.platIdx + 1 < static_cast<int>(s.platforms.size())) {
+                    wk.puffTimer = 0.4f;
+                } else if (roll < 86 && wk.platIdx != s.floorIdx) {
                     wk.action = WalkerAction::Fall;
                     wk.platIdx = -1;
                     wk.vx = wk.dir * walkSpeed * 0.85f;
@@ -452,7 +361,7 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         } else if (wk.action == WalkerAction::Sit) {
             wk.stateTimer -= dt;
             if (wk.stateTimer <= 0.0f) {
-                if ((Rand() % 2) == 0 && wk.platIdx + 1 < static_cast<int>(s.platforms.size())) {
+                if ((Rand() % 2) == 0 && wk.platIdx != s.floorIdx) {
                     wk.action = WalkerAction::Fall;
                     wk.platIdx = -1;
                     wk.vx = wk.dir * walkSpeed * 0.9f;
@@ -465,7 +374,9 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             }
         } else if (wk.action == WalkerAction::Sleep) {
             wk.stateTimer -= dt;
-            if ((Rand() % 100) < 6 && s.particles.size() < 40) {
+            wk.puffTimer -= dt;
+            if (wk.puffTimer <= 0.0f && s.particles.size() < 40) {
+                wk.puffTimer = 0.35f + static_cast<float>(Rand() % 40) * 0.01f;
                 ZzzParticle zp;
                 zp.x = wk.x + 8.0f * scale;
                 zp.y = wk.y - 16.0f * scale;
@@ -536,6 +447,15 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         ++i;
     }
 
+    // Only the boxes walkers and particles cover now or covered last frame are redrawn.
+    for (const Walker& wk : s.walkers) s.damage.Add(WalkerBox(wk, scale));
+    for (const ZzzParticle& p : s.particles) {
+        const int px = static_cast<int>(p.x);
+        const int py = static_cast<int>(p.y);
+        s.damage.Add({ px - 1, py - 1, px + 5 * scale + 1, py + 7 * scale + 1 });
+    }
+    s.damage.Begin(frame, *data);
+
     // Draw walkers
     const uint32_t outline = PremulARGB(215, 10, 12, 18);
     for (const Walker& wk : s.walkers) {
@@ -552,12 +472,10 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         if (a == 0) continue;
         uint8_t r = 0, g = 0, b = 0;
         WalkerPalette(p.colorIdx, r, g, b);
-        DrawCharOutlined(frame, static_cast<int>(p.x), static_cast<int>(p.y), p.ch, scale,
+        DrawMark(frame, static_cast<int>(p.x), static_cast<int>(p.y), p.ch, scale,
                          PremulARGB(a, r, g, b), PremulARGB(static_cast<uint8_t>(a * 3 / 4), 10, 12, 18));
     }
 
-    data->dirtyAll = true;
-    s.hadContent = true;
 }
 
 REGISTER_SCREENSAVER(
@@ -567,6 +485,6 @@ REGISTER_SCREENSAVER(
     { "walkers", "walk", "pet", "shimeji" },
     WRAP_FRAME(RenderWindowWalkers),
     GetWalkersSettings(),
-    false,
+    true,
     true
 );
