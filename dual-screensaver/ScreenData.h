@@ -85,9 +85,13 @@ struct ScreenData {
         return overDesktop && workBottom > 0 && workBottom < height ? workBottom : height;
     }
 
-    // Surfaces the host found on the desktop for savers to stand on (empty in headless/preview).
-    // The host replaces them when windows or screen content change and bumps the version.
+    // Surfaces the host found on the desktop for savers to stand on and climb (empty in
+    // headless/preview). The host replaces them when windows or screen content change and bumps
+    // the version.
     std::vector<DesktopPlatform> desktopPlatforms;
+    // Vertical lines in screen content that can be climbed from either side: x = left, from top
+    // to bottom. Window sides are not here; they come with the platforms.
+    std::vector<IRect> desktopWalls;
     int desktopPlatformsVersion = 0;
 
     int frameCounter = 0;

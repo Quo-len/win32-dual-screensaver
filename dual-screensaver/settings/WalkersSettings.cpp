@@ -31,6 +31,6 @@ std::vector<SettingItem> GetWalkersSettings() {
         { L"WalkersColors", L"Colors:", SettingType::Int, &g_WalkersColors, WALKERS_COLORS_PASTEL, 0, WALKERS_COLORS_COUNT - 1, 0,
             L"Pastel mix, a slowly shifting rainbow, or one color for every walker.", kColorNames, WALKERS_COLORS_COUNT },
         { L"WalkersShowPlatforms", L"Debug: Show Platforms", SettingType::Bool, &g_WalkersShowPlatforms, 0.0, 0, 1, 0,
-            L"Draws the surfaces walkers use: window edges (magenta), ledges found in screen content (orange), climbable window sides (cyan) and the floor (yellow)." },
+            L"Draws the surfaces walkers use: window edges (magenta), ledges in screen content (orange), the floor (yellow), and what they can climb: window sides (cyan) and vertical lines in screen content (green)." },
     };
 }

@@ -10,6 +10,10 @@
 #include <cwchar>
 #include <future>
 
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+
 namespace {
 
 std::vector<HWND> s_windows;
@@ -290,53 +294,92 @@ struct SampledCopy {
 	SampledCopy& operator=(const SampledCopy&) = delete;
 };
 
-// Long horizontal lines in the screen's pixels (tab and address bars, toolbars, panel dividers
-// inside maximized windows): every third row is compared with the row above it, every fourth
-// column. Two point-sampled copies, the second one row higher, hold just those pixels, so a
-// 4K screen needs about 1 MB. Copies without CAPTUREBLT leave out layered windows, so the saver
-// never finds its own drawing. Safe to call from any thread.
-std::vector<IRect> ScanContentLedges(const RECT& rect)
+// Lines found in the screen's pixels: horizontal ledges (tab and address bars, toolbars, panel
+// dividers) to stand on and vertical walls (panel edges, sidebars, scrollbars) to climb.
+struct ContentLines {
+	std::vector<IRect> ledges; // left..right at top (bottom == top)
+	std::vector<IRect> walls;  // x = left (right == left + 1), from top to bottom
+};
+
+// Finds the lines in point-sampled copies of the monitor: every third row against the row
+// above it (every fourth column) for ledges, and every second column against the one two to
+// its left (every fourth row) for walls, so a 4K screen needs about 3 MB. The caller hides its
+// own windows from capture first. Safe to call from any thread.
+ContentLines ScanContent(const RECT& rect)
 {
 	constexpr int FIRST_ROW = 28;
-	constexpr int ROW_STEP = 3;
-	constexpr int COL_STEP = 4;
-	constexpr size_t MAX_LEDGES = 64;
-	std::vector<IRect> ledges;
+	constexpr int LEDGE_ROW_STEP = 3;
+	constexpr int LEDGE_COL_STEP = 4;
+	constexpr int WALL_COL_STEP = 2;
+	constexpr int WALL_ROW_STEP = 4;
+	constexpr size_t MAX_LINES = 64;
+	constexpr int EDGE_CONTRAST = 14;
+	ContentLines lines;
 	const int monW = rect.right - rect.left;
 	const int monH = rect.bottom - rect.top;
-	const int cols = monW / COL_STEP;
-	const int rows = (monH - 56 - FIRST_ROW) / ROW_STEP;
-	if (cols <= 0 || rows <= 0) return ledges;
+	const int scanH = monH - 56 - FIRST_ROW;
+	const int ledgeCols = monW / LEDGE_COL_STEP;
+	const int ledgeRows = scanH / LEDGE_ROW_STEP;
+	const int wallCols = monW / WALL_COL_STEP;
+	const int wallRows = scanH / WALL_ROW_STEP;
+	if (ledgeCols <= 1 || ledgeRows <= 1 || wallCols <= 1 || wallRows <= 1) return lines;
 
+	auto luma = [](uint32_t c) -> int {
+		return (static_cast<int>((c >> 16) & 0xFF) * 77 +
+		        static_cast<int>((c >> 8) & 0xFF) * 150 +
+		        static_cast<int>(c & 0xFF) * 29) >> 8;
+	};
 	HDC hdcScreen = GetDC(NULL);
-	if (!hdcScreen) return ledges;
+	if (!hdcScreen) return lines;
 	{
-		SampledCopy cur(hdcScreen, cols, rows);
-		SampledCopy above(hdcScreen, cols, rows);
-		const int srcW = cols * COL_STEP;
-		const int srcH = rows * ROW_STEP;
-		if (cur.px && above.px &&
-		    StretchBlt(cur.dc, 0, 0, cols, rows, hdcScreen, rect.left, rect.top + FIRST_ROW, srcW, srcH, SRCCOPY) &&
-		    StretchBlt(above.dc, 0, 0, cols, rows, hdcScreen, rect.left, rect.top + FIRST_ROW - 1, srcW, srcH, SRCCOPY)) {
+		SampledCopy cur(hdcScreen, ledgeCols, ledgeRows);
+		SampledCopy above(hdcScreen, ledgeCols, ledgeRows);
+		SampledCopy across(hdcScreen, wallCols, wallRows);
+		const int top = rect.top + FIRST_ROW;
+		if (cur.px && above.px && across.px &&
+		    StretchBlt(cur.dc, 0, 0, ledgeCols, ledgeRows, hdcScreen, rect.left, top,
+		               ledgeCols * LEDGE_COL_STEP, ledgeRows * LEDGE_ROW_STEP, SRCCOPY) &&
+		    StretchBlt(above.dc, 0, 0, ledgeCols, ledgeRows, hdcScreen, rect.left, top - 1,
+		               ledgeCols * LEDGE_COL_STEP, ledgeRows * LEDGE_ROW_STEP, SRCCOPY) &&
+		    StretchBlt(across.dc, 0, 0, wallCols, wallRows, hdcScreen, rect.left, top,
+		               wallCols * WALL_COL_STEP, wallRows * WALL_ROW_STEP, SRCCOPY)) {
 			GdiFlush();
-			auto luma = [](uint32_t c) -> int {
-				return (static_cast<int>((c >> 16) & 0xFF) * 77 +
-				        static_cast<int>((c >> 8) & 0xFF) * 150 +
-				        static_cast<int>(c & 0xFF) * 29) >> 8;
-			};
-			const int minSegCols = ((std::max)(90, monW / 12) + COL_STEP - 1) / COL_STEP;
-			for (int k = 0; k < rows && ledges.size() < MAX_LEDGES; ++k) {
-				const uint32_t* rCur = cur.px + static_cast<size_t>(k) * cols;
-				const uint32_t* rAbove = above.px + static_cast<size_t>(k) * cols;
-				const int y = FIRST_ROW + k * ROW_STEP;
+
+			const int minLedgeCols = ((std::max)(90, monW / 12) + LEDGE_COL_STEP - 1) / LEDGE_COL_STEP;
+			for (int k = 0; k < ledgeRows && lines.ledges.size() < MAX_LINES; ++k) {
+				const uint32_t* rCur = cur.px + static_cast<size_t>(k) * ledgeCols;
+				const uint32_t* rAbove = above.px + static_cast<size_t>(k) * ledgeCols;
+				const int y = FIRST_ROW + k * LEDGE_ROW_STEP;
 				int runStart = -1;
-				for (int i = 0; i <= cols; ++i) {
-					if (i < cols && std::abs(luma(rCur[i]) - luma(rAbove[i])) >= 14) {
+				for (int i = 0; i <= ledgeCols; ++i) {
+					if (i < ledgeCols && std::abs(luma(rCur[i]) - luma(rAbove[i])) >= EDGE_CONTRAST) {
 						if (runStart < 0) runStart = i;
 						continue;
 					}
-					if (runStart >= 0 && i - runStart >= minSegCols) {
-						ledges.push_back({ runStart * COL_STEP, y, (std::min)(monW, i * COL_STEP), y });
+					if (runStart >= 0 && i - runStart >= minLedgeCols) {
+						lines.ledges.push_back({ runStart * LEDGE_COL_STEP, y, (std::min)(monW, i * LEDGE_COL_STEP), y });
+					}
+					runStart = -1;
+				}
+			}
+
+			const int minWallRows = ((std::max)(72, monH / 8) + WALL_ROW_STEP - 1) / WALL_ROW_STEP;
+			for (int j = 1; j < wallCols && lines.walls.size() < MAX_LINES; ++j) {
+				const int x = j * WALL_COL_STEP;
+				int runStart = -1;
+				for (int k = 0; k <= wallRows; ++k) {
+					const uint32_t* row = across.px + static_cast<size_t>((std::min)(k, wallRows - 1)) * wallCols;
+					if (k < wallRows && std::abs(luma(row[j]) - luma(row[j - 1])) >= EDGE_CONTRAST) {
+						if (runStart < 0) runStart = k;
+						continue;
+					}
+					if (runStart >= 0 && k - runStart >= minWallRows) {
+						const IRect wall = { x, FIRST_ROW + runStart * WALL_ROW_STEP, x + 1, FIRST_ROW + k * WALL_ROW_STEP };
+						// One edge often shows in two neighbouring columns; keep the first.
+						const bool twin = std::any_of(lines.walls.begin(), lines.walls.end(), [&](const IRect& o) {
+							return x - o.left <= 6 && o.top < wall.bottom && o.bottom > wall.top;
+						});
+						if (!twin) lines.walls.push_back(wall);
 					}
 					runStart = -1;
 				}
@@ -344,7 +387,7 @@ std::vector<IRect> ScanContentLedges(const RECT& rect)
 		}
 	}
 	ReleaseDC(NULL, hdcScreen);
-	return ledges;
+	return lines;
 }
 
 // The surfaces walkers see: window top edges, the content ledges not crowding them, and the
@@ -374,30 +417,59 @@ std::vector<DesktopPlatform> ComposePlatforms(const RECT& rect, const std::vecto
 	return out;
 }
 
+// The content walls walkers can climb: cut off at the floor, with room on both sides, tall
+// enough to be worth it and not doubling a window side (those come with the platforms).
+std::vector<IRect> ComposeWalls(const RECT& rect, const std::vector<DesktopPlatform>& platforms,
+                                const std::vector<IRect>& walls)
+{
+	constexpr size_t MAX_WALLS = 12;
+	const int monW = rect.right - rect.left;
+	const int monH = rect.bottom - rect.top;
+	const int floorY = platforms.empty() ? monH : platforms.back().rect.top;
+	const int minHeight = (std::max)(72, monH / 8);
+	std::vector<IRect> out;
+	for (const IRect& w : walls) {
+		if (out.size() >= MAX_WALLS) break;
+		IRect wall = w;
+		wall.bottom = (std::min)(wall.bottom, floorY);
+		if (wall.left < 24 || wall.left > monW - 24 || wall.bottom - wall.top < minHeight) continue;
+		const bool windowSide = std::any_of(platforms.begin(), platforms.end(), [&](const DesktopPlatform& p) {
+			if (p.owner == 0 || p.rect.top >= wall.bottom || p.rect.bottom <= wall.top) return false;
+			return std::abs(wall.left - p.ownerLeft) <= 8 || std::abs(wall.left - p.rect.right) <= 8;
+		});
+		if (!windowSide) out.push_back(wall);
+	}
+	return out;
+}
+
 bool SameLedge(const IRect& a, const IRect& b)
 {
 	return std::abs(a.top - b.top) <= 2 && std::abs(a.left - b.left) <= 12 && std::abs(a.right - b.right) <= 12;
 }
 
-bool HasLedge(const std::vector<IRect>& list, const IRect& r)
+bool SameWall(const IRect& a, const IRect& b)
 {
-	return std::any_of(list.begin(), list.end(), [&](const IRect& o) { return SameLedge(o, r); });
+	return std::abs(a.left - b.left) <= 3 && std::abs(a.top - b.top) <= 12 && std::abs(a.bottom - b.bottom) <= 12;
 }
 
-// A ledge appears once two scans in a row see it and goes once two in a row miss it, so
+// A line appears once two scans in a row see it and goes once two in a row miss it, so
 // playing video and half-finished scrolls never become surfaces. Right after windows moved,
-// missing ledges go at once: they belonged to where the windows used to be.
-void UpdateLedges(HostScreen& data, std::vector<IRect> scan, bool windowsMoved)
+// missing lines go at once: they belonged to where the windows used to be.
+void UpdateStableLines(StableLines& lines, std::vector<IRect> scan, bool windowsMoved,
+                       bool (*same)(const IRect&, const IRect&))
 {
+	auto has = [same](const std::vector<IRect>& list, const IRect& r) {
+		return std::any_of(list.begin(), list.end(), [&](const IRect& o) { return same(o, r); });
+	};
 	std::vector<IRect> kept;
-	for (const IRect& k : data.ledgesKept) {
-		if (HasLedge(scan, k) || (!windowsMoved && HasLedge(data.ledgesSeen, k))) kept.push_back(k);
+	for (const IRect& k : lines.kept) {
+		if (has(scan, k) || (!windowsMoved && has(lines.seen, k))) kept.push_back(k);
 	}
 	for (const IRect& r : scan) {
-		if (HasLedge(data.ledgesSeen, r) && !HasLedge(kept, r)) kept.push_back(r);
+		if (has(lines.seen, r) && !has(kept, r)) kept.push_back(r);
 	}
-	data.ledgesKept = std::move(kept);
-	data.ledgesSeen = std::move(scan);
+	lines.kept = std::move(kept);
+	lines.seen = std::move(scan);
 }
 
 bool WantsPlatforms(const HostScreen* data)
@@ -410,11 +482,12 @@ bool WantsPlatforms(const HostScreen* data)
 // Window moves, resizes, opens, closes, minimizes and the taskbar showing or hiding arrive as
 // WinEvents; screen content (scrolling, video) has none, so it is rescanned on a timer. The
 // screen copies wait on the compositor for tens of milliseconds, so scans run off the frame
-// thread and their ledges are taken in on a later frame.
-struct LedgeScan {
+// thread and their lines are taken in on a later frame. Screen copies include layered windows,
+// so the walkers' windows are hidden from capture while a scan runs (they stay on screen).
+struct ContentScan {
 	HWND hwnd = NULL;
 	RECT rect = {};
-	std::vector<IRect> ledges;
+	ContentLines lines;
 };
 
 struct DesktopWatch {
@@ -424,7 +497,7 @@ struct DesktopWatch {
 	uint64_t lastEventMs = 0;
 	uint64_t lastWindowsMs = 0;
 	uint64_t lastScanMs = 0;
-	std::future<std::vector<LedgeScan>> scan;
+	std::future<std::vector<ContentScan>> scan;
 	bool scanAfterMove = false;
 } s_watch;
 
@@ -458,16 +531,18 @@ void OpenWindow(const RECT& rect, bool isPrimary)
 {
 	int gw = 0, gh = 0;
 	std::vector<uint8_t> obstacles;
-	std::vector<IRect> ledges;
+	ContentLines lines;
 	std::vector<DesktopPlatform> platforms;
+	std::vector<IRect> walls;
 	const int mode = isPrimary ? g_ModePrimary : g_ModeSecondary;
 	const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
 	if (def && def->IsTransparent()) {
 		if (def->id == 45) {
 			CaptureDesktopObstacles(rect, gw, gh, obstacles);
 		} else if (def->id == WALKERS_ID) {
-			ledges = ScanContentLedges(rect);
-			platforms = ComposePlatforms(rect, ledges);
+			lines = ScanContent(rect);
+			platforms = ComposePlatforms(rect, lines.ledges);
+			walls = ComposeWalls(rect, platforms, lines.walls);
 		}
 	}
 	if (HWND hwnd = CreateScreenWindow(rect, isPrimary)) {
@@ -477,9 +552,10 @@ void OpenWindow(const RECT& rect, bool isPrimary)
 			data->desktopGridH = gh;
 			data->desktopObstacles = std::move(obstacles);
 			data->desktopPlatforms = std::move(platforms);
+			data->desktopWalls = std::move(walls);
 			// The first scan is trusted: nothing has moved yet.
-			data->ledgesSeen = ledges;
-			data->ledgesKept = std::move(ledges);
+			data->contentLedges = { lines.ledges, lines.ledges };
+			data->contentWalls = { lines.walls, lines.walls };
 		}
 		s_windows.push_back(hwnd);
 	}
@@ -572,10 +648,12 @@ void RefreshDesktopPlatforms()
 	auto publish = [](HWND hwnd, HostScreen* data) {
 		RECT rect;
 		if (!GetWindowRect(hwnd, &rect)) return;
-		std::vector<DesktopPlatform> next = ComposePlatforms(rect, data->ledgesKept);
+		std::vector<DesktopPlatform> platforms = ComposePlatforms(rect, data->contentLedges.kept);
+		std::vector<IRect> walls = ComposeWalls(rect, platforms, data->contentWalls.kept);
 		data->workBottom = VisibleTaskbarTop(rect);
-		if (next != data->desktopPlatforms) {
-			data->desktopPlatforms = std::move(next);
+		if (platforms != data->desktopPlatforms || walls != data->desktopWalls) {
+			data->desktopPlatforms = std::move(platforms);
+			data->desktopWalls = std::move(walls);
 			++data->desktopPlatformsVersion;
 		}
 	};
@@ -586,10 +664,12 @@ void RefreshDesktopPlatforms()
 
 	bool published = false;
 	if (s_watch.scan.valid() && s_watch.scan.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-		for (LedgeScan& result : s_watch.scan.get()) {
+		for (ContentScan& result : s_watch.scan.get()) {
 			HostScreen* data = IsWindow(result.hwnd) ? walkersScreen(result.hwnd) : nullptr;
 			if (!data) continue;
-			UpdateLedges(*data, std::move(result.ledges), s_watch.scanAfterMove);
+			SetWindowDisplayAffinity(result.hwnd, WDA_NONE);
+			UpdateStableLines(data->contentLedges, std::move(result.lines.ledges), s_watch.scanAfterMove, SameLedge);
+			UpdateStableLines(data->contentWalls, std::move(result.lines.walls), s_watch.scanAfterMove, SameWall);
 			publish(result.hwnd, data);
 		}
 		published = true;
@@ -597,17 +677,19 @@ void RefreshDesktopPlatforms()
 
 	const bool settled = s_watch.settleScan && now - s_watch.lastEventMs >= SETTLE_MS;
 	if (!s_watch.scan.valid() && (settled || now - s_watch.lastScanMs >= CONTENT_SCAN_MS)) {
-		std::vector<LedgeScan> jobs;
+		std::vector<ContentScan> jobs;
 		for (HWND hwnd : s_windows) {
-			LedgeScan job;
+			ContentScan job;
 			job.hwnd = hwnd;
-			if (walkersScreen(hwnd) && GetWindowRect(hwnd, &job.rect)) jobs.push_back(std::move(job));
+			if (!walkersScreen(hwnd) || !GetWindowRect(hwnd, &job.rect)) continue;
+			SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+			jobs.push_back(std::move(job));
 		}
 		s_watch.scanAfterMove = settled;
 		s_watch.settleScan = false;
 		s_watch.lastScanMs = now;
 		s_watch.scan = std::async(std::launch::async, [jobs = std::move(jobs)]() mutable {
-			for (LedgeScan& job : jobs) job.ledges = ScanContentLedges(job.rect);
+			for (ContentScan& job : jobs) job.lines = ScanContent(job.rect);
 			return std::move(jobs);
 		});
 	}

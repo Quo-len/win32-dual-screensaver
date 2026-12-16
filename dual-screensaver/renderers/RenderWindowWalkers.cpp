@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <vector>
 
 namespace {
@@ -22,7 +21,7 @@ enum class WalkerAction : uint8_t {
     Wave,
     Sit,
     Peek,  // stops at an edge, looks down with a '?', then jumps or turns back
-    Climb, // hangs on a window side (platIdx) and climbs to its top edge
+    Climb, // hangs on a wall (wallIdx) and climbs to its top
 };
 
 struct Walker {
@@ -31,15 +30,13 @@ struct Walker {
     float vx = 0.0f;
     float vy = 0.0f;
     int dir = 1;
-    int platIdx = -1;
+    int platIdx = -1; // platform stood on, -1 while falling or climbing
+    int wallIdx = -1; // wall climbed
     WalkerAction action = WalkerAction::Fall;
     float stateTimer = 0.0f;
     float waveCooldown = 0.0f;
     float animPhase = 0.0f;
     float puffTimer = 0.0f;
-    const char* bubble = nullptr; // speech bubble text, shown after bubbleDelay for bubbleTime
-    float bubbleDelay = 0.0f;
-    float bubbleTime = 0.0f;
     uint8_t colorIdx = 0;
 };
 
@@ -53,12 +50,25 @@ struct ZzzParticle {
     uint8_t colorIdx = 0;
 };
 
+// Something to climb: a window side (climbable from outside the window only, with the
+// window's top edge waiting at the top) or a line in screen content (from either side).
+struct Wall {
+    int x = 0;
+    int top = 0;
+    int bottom = 0;
+    bool fromLeft = false;  // a walker heading right can grab it
+    bool fromRight = false; // a walker heading left can grab it
+    uint64_t owner = 0;     // the window whose side it is; 0 for screen content
+    int platIdx = -1;       // that window's top edge
+};
+
 struct WalkersState {
     int frameW = 0;
     int frameH = 0;
     std::vector<DesktopPlatform> platforms;
     int platformsVersion = -1; // ScreenData::desktopPlatformsVersion the platforms came from
     int floorIdx = -1;         // lowest platform (taskbar or screen bottom); walkers never jump off it
+    std::vector<Wall> walls;
     std::vector<Walker> walkers;
     std::vector<ZzzParticle> particles;
     OverlayDamage damage;
@@ -85,30 +95,20 @@ void DrawOutlinedBits(const Frame& f, int x0, int y0, const uint16_t* rows, int 
     }
 }
 
-// The 5x7 glyphs walkers use: marks above their heads ('!', '^', '?', 'z', 'Z') and the
-// speech bubble words ("hi!", "<3", "...").
+// The 5x7 marks drawn above walkers: '!' and '^' while waving, '?' while peeking over an
+// edge, 'z' and 'Z' while asleep.
 void DrawGlyph(const Frame& f, int x0, int y0, char c, int scale, uint32_t fg, uint32_t outline) {
     static constexpr uint16_t kCaret[7]    = { 0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00 };
     static constexpr uint16_t kLowerZ[7]   = { 0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F };
     static constexpr uint16_t kUpperZ[7]   = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F };
     static constexpr uint16_t kBang[7]     = { 0x04, 0x04, 0x04, 0x04, 0x00, 0x00, 0x04 };
     static constexpr uint16_t kQuestion[7] = { 0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04 };
-    static constexpr uint16_t kH[7]        = { 0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x11 };
-    static constexpr uint16_t kI[7]        = { 0x04, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E };
-    static constexpr uint16_t kDot[7]      = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C };
-    static constexpr uint16_t kLess[7]     = { 0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02 };
-    static constexpr uint16_t kThree[7]    = { 0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E };
     const uint16_t* rows = kBang;
     switch (c) {
     case '^': rows = kCaret; break;
     case 'z': rows = kLowerZ; break;
     case 'Z': rows = kUpperZ; break;
     case '?': rows = kQuestion; break;
-    case 'h': rows = kH; break;
-    case 'i': rows = kI; break;
-    case '.': rows = kDot; break;
-    case '<': rows = kLess; break;
-    case '3': rows = kThree; break;
     default: break;
     }
     DrawOutlinedBits(f, x0, y0, rows, 5, 7, scale, fg, outline);
@@ -119,52 +119,7 @@ void DrawBitmap11x15(const Frame& f, int cx, int bottomY, const uint16_t rows[15
     DrawOutlinedBits(f, cx - (11 * scale) / 2, bottomY - 15 * scale, rows, 11, 15, scale, fg, outline, mirror);
 }
 
-// Where a walker's speech bubble goes: centered above the head, kept on screen, with a
-// two-block tail pointing down at the speaker and a block of space above its head.
-struct BubbleLayout {
-    IRect box;
-    int textX = 0;
-    int textY = 0;
-    int tailX = 0;
-};
-
-bool LayoutBubble(const Walker& wk, int scale, int frameW, BubbleLayout& out) {
-    if (!wk.bubble || wk.bubbleDelay > 0.0f) return false;
-    const int chars = static_cast<int>(std::strlen(wk.bubble));
-    const int pad = 3 * scale;
-    const int bw = chars * 6 * scale - scale + 2 * pad;
-    const int bh = 7 * scale + 2 * pad;
-    const int cx = static_cast<int>(std::lround(wk.x));
-    const int by = static_cast<int>(std::lround(wk.y));
-    const int left = std::clamp(cx - bw / 2, 1, (std::max)(1, frameW - 1 - bw));
-    const int top = (std::max)(1, by - 18 * scale - bh);
-    out.box = { left, top, left + bw, top + bh };
-    out.textX = left + pad;
-    out.textY = top + pad;
-    out.tailX = std::clamp(cx, left + 2 * scale, left + bw - 2 * scale);
-    return true;
-}
-
-IRect BubbleBox(const BubbleLayout& b, int scale) {
-    return { b.box.left - 1, b.box.top - 1, b.box.right + 1, b.box.bottom + 2 * scale + 1 };
-}
-
-void DrawBubble(const Frame& f, const Walker& wk, const BubbleLayout& b, int scale, uint32_t fg) {
-    const uint32_t bg = PremulARGB(235, 14, 16, 24);
-    const IRect& r = b.box;
-    FillRectPremul(f, r.left + 1, r.top + 1, r.right - 1, r.bottom - 1, bg);
-    FillRectPremul(f, r.left, r.top, r.right, r.top + 1, fg);
-    FillRectPremul(f, r.left, r.bottom - 1, r.right, r.bottom, fg);
-    FillRectPremul(f, r.left, r.top + 1, r.left + 1, r.bottom - 1, fg);
-    FillRectPremul(f, r.right - 1, r.top + 1, r.right, r.bottom - 1, fg);
-    FillRectPremul(f, b.tailX - scale, r.bottom, b.tailX + scale, r.bottom + scale, fg);
-    FillRectPremul(f, b.tailX - scale / 2, r.bottom + scale, b.tailX - scale / 2 + (std::max)(1, scale), r.bottom + 2 * scale, fg);
-    for (int i = 0; wk.bubble[i] != '\0'; ++i) {
-        DrawGlyph(f, b.textX + i * 6 * scale, b.textY, wk.bubble[i], scale, fg, bg);
-    }
-}
-
-void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, uint32_t outline, bool talking) {
+void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, uint32_t outline) {
     static constexpr uint16_t kWalkWide[15] = {
         0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x124, 0x222,
         0x020, 0x050, 0x088, 0x104, 0x104, 0x104, 0x000
@@ -225,7 +180,7 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
     } else if (wk.action == WalkerAction::Wave) {
         const bool up = (static_cast<int>(wk.animPhase * 2.0f) & 1) == 0;
         DrawBitmap11x15(f, cx, by, up ? kWaveA : kWaveB, scale, fg, outline);
-        if (!talking) DrawGlyph(f, cx - 2 * scale, by - 23 * scale, up ? '!' : '^', scale, fg, outline);
+        DrawGlyph(f, cx - 2 * scale, by - 23 * scale, up ? '!' : '^', scale, fg, outline);
     } else if (wk.action == WalkerAction::Peek) {
         DrawBitmap11x15(f, cx, by, kPeek, scale, fg, outline, wk.dir < 0);
         DrawGlyph(f, cx - 2 * scale + wk.dir * 2 * scale, by - 23 * scale, '?', scale, fg, outline);
@@ -299,7 +254,8 @@ int LowestPlatform(const std::vector<DesktopPlatform>& platforms) {
     return lowest;
 }
 
-// Mock windows for headless tests, preview and hosts without desktop surfaces.
+// Mock windows and one mock panel edge for headless tests, preview and hosts without desktop
+// surfaces.
 std::vector<DesktopPlatform> MockPlatforms(int w, int h) {
     const IRect wins[3] = {
         { w / 10, h / 5, w * 4 / 9, h * 3 / 4 },
@@ -322,69 +278,106 @@ std::vector<DesktopPlatform> MockPlatforms(int w, int h) {
     return out;
 }
 
-// Climbing walkers hug the side of their window: dir 1 is its left side, -1 its right side.
-float ClimbX(const DesktopPlatform& wall, int dir, int scale) {
-    return dir > 0 ? static_cast<float>(wall.rect.left - 6 * scale) : static_cast<float>(wall.rect.right + 6 * scale);
+std::vector<IRect> MockWalls(int w, int h) {
+    const int x = w * 19 / 20;
+    return { { x, h / 2, x + 1, h - (std::max)(24, h / 22) } };
+}
+
+std::vector<Wall> BuildWalls(const std::vector<DesktopPlatform>& platforms, const std::vector<IRect>& content) {
+    std::vector<Wall> walls;
+    for (int p = 0; p < static_cast<int>(platforms.size()); ++p) {
+        const DesktopPlatform& plat = platforms[p];
+        if (plat.climbLeft) walls.push_back({ plat.rect.left, plat.rect.top, plat.rect.bottom, true, false, plat.owner, p });
+        if (plat.climbRight) walls.push_back({ plat.rect.right, plat.rect.top, plat.rect.bottom, false, true, plat.owner, p });
+    }
+    for (const IRect& c : content) walls.push_back({ c.left, c.top, c.bottom, true, true, 0, -1 });
+    return walls;
+}
+
+// Climbing walkers hug the wall on the side they came from: dir 1 climbs with the wall on
+// their right.
+float ClimbX(const Wall& wall, int dir, int scale) {
+    return static_cast<float>(wall.x - dir * 6 * scale);
 }
 
 // Moves the walkers onto a new set of surfaces: a walker on a window that moved goes with it,
 // one on a ledge stays if the ledge is still there or scrolled a little, one on the floor
-// follows the floor, and the rest fall.
-void AdoptPlatforms(WalkersState& s, std::vector<DesktopPlatform> next, int frameH, int scale) {
+// follows the floor, a climber stays on its wall if the wall is still there, and the rest fall.
+void AdoptPlatforms(WalkersState& s, std::vector<DesktopPlatform> next, const std::vector<IRect>& contentWalls,
+                    int frameH, int scale) {
     const int nextFloor = LowestPlatform(next);
+    std::vector<Wall> nextWalls = BuildWalls(next, contentWalls);
     for (Walker& wk : s.walkers) {
-        if (wk.platIdx < 0 || wk.platIdx >= static_cast<int>(s.platforms.size())) continue;
-        const DesktopPlatform& old = s.platforms[wk.platIdx];
-        const bool climbing = wk.action == WalkerAction::Climb;
         int found = -1;
         float nx = wk.x;
         float ny = wk.y;
-        if (wk.platIdx == s.floorIdx) {
-            found = nextFloor;
-            if (found >= 0) ny = static_cast<float>(next[found].rect.top);
-        } else if (old.owner != 0) {
-            for (int p = 0; p < static_cast<int>(next.size()) && found < 0; ++p) {
-                const DesktopPlatform& cand = next[p];
-                if (cand.owner != old.owner) continue;
-                const float dx = static_cast<float>(cand.ownerLeft - old.ownerLeft);
-                const float dy = static_cast<float>(cand.rect.top - old.rect.top);
-                if (climbing) {
-                    if (!(wk.dir > 0 ? cand.climbLeft : cand.climbRight)) continue;
-                    nx = ClimbX(cand, wk.dir, scale);
-                    ny = (std::min)(wk.y + dy, static_cast<float>(cand.rect.bottom));
-                } else {
-                    if (wk.x + dx < cand.rect.left || wk.x + dx > cand.rect.right) continue;
-                    nx = wk.x + dx;
-                    ny = static_cast<float>(cand.rect.top);
-                }
-                found = p;
+        if (wk.action == WalkerAction::Climb) {
+            if (wk.wallIdx < 0 || wk.wallIdx >= static_cast<int>(s.walls.size())) continue;
+            const Wall& old = s.walls[wk.wallIdx];
+            for (int w = 0; w < static_cast<int>(nextWalls.size()) && found < 0; ++w) {
+                const Wall& cand = nextWalls[w];
+                if (cand.fromLeft != old.fromLeft || cand.fromRight != old.fromRight) continue;
+                const bool same = old.owner != 0
+                    ? cand.owner == old.owner
+                    : std::abs(cand.x - old.x) <= 4 && cand.top < old.bottom && cand.bottom > old.top;
+                if (!same) continue;
+                found = w;
+                nx = ClimbX(cand, wk.dir, scale);
+                ny = std::clamp(wk.y + static_cast<float>(cand.top - old.top), static_cast<float>(cand.top),
+                                static_cast<float>(cand.bottom));
             }
-        } else if (old.ledge) {
-            float bestDy = static_cast<float>(frameH) / 3.0f;
-            for (int p = 0; p < static_cast<int>(next.size()); ++p) {
-                const DesktopPlatform& cand = next[p];
-                if (!cand.ledge || std::abs(cand.rect.left - old.rect.left) > 12 ||
-                    std::abs(cand.rect.right - old.rect.right) > 12) continue;
-                const float dy = std::abs(static_cast<float>(cand.rect.top - old.rect.top));
-                if (dy < bestDy) {
-                    bestDy = dy;
+            if (found >= 0) {
+                wk.wallIdx = found;
+                wk.x = nx;
+                wk.y = ny;
+                continue;
+            }
+        } else if (wk.platIdx >= 0 && wk.platIdx < static_cast<int>(s.platforms.size())) {
+            const DesktopPlatform& old = s.platforms[wk.platIdx];
+            if (wk.platIdx == s.floorIdx) {
+                found = nextFloor;
+                if (found >= 0) ny = static_cast<float>(next[found].rect.top);
+            } else if (old.owner != 0) {
+                for (int p = 0; p < static_cast<int>(next.size()) && found < 0; ++p) {
+                    const DesktopPlatform& cand = next[p];
+                    if (cand.owner != old.owner) continue;
+                    const float x = wk.x + static_cast<float>(cand.ownerLeft - old.ownerLeft);
+                    if (x < cand.rect.left || x > cand.rect.right) continue;
                     found = p;
+                    nx = x;
                     ny = static_cast<float>(cand.rect.top);
                 }
+            } else if (old.ledge) {
+                float bestDy = static_cast<float>(frameH) / 3.0f;
+                for (int p = 0; p < static_cast<int>(next.size()); ++p) {
+                    const DesktopPlatform& cand = next[p];
+                    if (!cand.ledge || std::abs(cand.rect.left - old.rect.left) > 12 ||
+                        std::abs(cand.rect.right - old.rect.right) > 12) continue;
+                    const float dy = std::abs(static_cast<float>(cand.rect.top - old.rect.top));
+                    if (dy < bestDy) {
+                        bestDy = dy;
+                        found = p;
+                        ny = static_cast<float>(cand.rect.top);
+                    }
+                }
             }
-        }
-        if (found >= 0) {
-            wk.platIdx = found;
-            wk.x = nx;
-            wk.y = ny;
+            if (found >= 0) {
+                wk.platIdx = found;
+                wk.x = nx;
+                wk.y = ny;
+                continue;
+            }
         } else {
-            wk.action = WalkerAction::Fall;
-            wk.platIdx = -1;
-            wk.vx = 0.0f;
-            wk.vy = 0.0f;
+            continue; // falling
         }
+        wk.action = WalkerAction::Fall;
+        wk.platIdx = -1;
+        wk.wallIdx = -1;
+        wk.vx = 0.0f;
+        wk.vy = 0.0f;
     }
     s.platforms = std::move(next);
+    s.walls = std::move(nextWalls);
     s.floorIdx = nextFloor;
 }
 
@@ -423,7 +416,9 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
     if (s.frameW != frame.width || s.frameH != frame.height || s.platforms.empty()) {
         s.frameW = frame.width;
         s.frameH = frame.height;
-        s.platforms = data->desktopPlatforms.empty() ? MockPlatforms(frame.width, frame.height) : data->desktopPlatforms;
+        const bool mock = data->desktopPlatforms.empty();
+        s.platforms = mock ? MockPlatforms(frame.width, frame.height) : data->desktopPlatforms;
+        s.walls = BuildWalls(s.platforms, mock ? MockWalls(frame.width, frame.height) : data->desktopWalls);
         s.platformsVersion = data->desktopPlatformsVersion;
         s.floorIdx = LowestPlatform(s.platforms);
         s.walkers.clear();
@@ -431,7 +426,7 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         s.lastTick = now;
     } else if (s.platformsVersion != data->desktopPlatformsVersion && !data->desktopPlatforms.empty()) {
         // Windows moved or screen content changed: the host found the surfaces again.
-        AdoptPlatforms(s, data->desktopPlatforms, frame.height, scale);
+        AdoptPlatforms(s, data->desktopPlatforms, data->desktopWalls, frame.height, scale);
         s.platformsVersion = data->desktopPlatformsVersion;
     }
 
@@ -488,23 +483,23 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         return true;
     };
 
-    // A window side the walker's hands reach as it walks past: its top is above the walker,
-    // its bottom no lower than where the walker's raised hands are.
+    // A wall the walker's hands reach as it walks past: its top is above the walker, its
+    // bottom no lower than where the walker's raised hands are.
     auto tryClimb = [&](Walker& wk, float prevX) -> bool {
         const float reach = 9.0f * scale;
-        for (int p = 0; p < static_cast<int>(s.platforms.size()); ++p) {
-            if (p == wk.platIdx) continue;
-            const DesktopPlatform& wall = s.platforms[p];
-            if (!(wk.dir > 0 ? wall.climbLeft : wall.climbRight)) continue;
-            const float sideX = static_cast<float>(wk.dir > 0 ? wall.rect.left : wall.rect.right);
+        for (int w = 0; w < static_cast<int>(s.walls.size()); ++w) {
+            const Wall& wall = s.walls[w];
+            if (!(wk.dir > 0 ? wall.fromLeft : wall.fromRight)) continue;
+            const float wallX = static_cast<float>(wall.x);
             const float front = wk.x + wk.dir * reach;
             const float prevFront = prevX + wk.dir * reach;
-            if ((prevFront - sideX) * (front - sideX) > 0.0f) continue;
-            if (wall.rect.top > wk.y - 24.0f * scale || wall.rect.bottom < wk.y - 13.0f * scale) continue;
-            if (wk.y - wall.rect.top > frame.height * 0.7f) continue;
+            if ((prevFront - wallX) * (front - wallX) > 0.0f) continue;
+            if (wall.top > wk.y - 24.0f * scale || wall.bottom < wk.y - 13.0f * scale) continue;
+            if (wk.y - wall.top > frame.height * 0.7f) continue;
             if (Rand() % 100 >= 40) return false;
             wk.action = WalkerAction::Climb;
-            wk.platIdx = p;
+            wk.platIdx = -1;
+            wk.wallIdx = w;
             wk.x = ClimbX(wall, wk.dir, scale);
             return true;
         }
@@ -523,19 +518,33 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         wk.stateTimer = 1.2f + static_cast<float>(Rand() % 18) * 0.1f;
     };
 
+    // Over the top of a wall: onto the window's edge, onto a ledge meeting the wall's top, or
+    // a hop over it.
+    auto finishClimb = [&](Walker& wk, const Wall& wall) {
+        wk.wallIdx = -1;
+        wk.y = static_cast<float>(wall.top);
+        const float landX = static_cast<float>(wall.x) + wk.dir * 10.0f * scale;
+        int target = wall.platIdx;
+        for (int p = 0; p < static_cast<int>(s.platforms.size()) && target < 0; ++p) {
+            const IRect& r = s.platforms[p].rect;
+            if (std::abs(r.top - wall.top) <= 6 * scale && landX >= r.left && landX <= r.right) target = p;
+        }
+        if (target < 0) {
+            startFall(wk, 0.6f, 0.6f);
+            return;
+        }
+        const IRect& r = s.platforms[target].rect;
+        wk.platIdx = target;
+        wk.y = static_cast<float>(r.top);
+        wk.x = std::clamp(landX, static_cast<float>(r.left), static_cast<float>(r.right));
+        resumeWalk(wk);
+    };
+
     // Update each walker's state machine
     for (size_t i = 0; i < s.walkers.size(); ++i) {
         Walker& wk = s.walkers[i];
         wk.animPhase += dt * 6.0f * speed;
         if (wk.waveCooldown > 0.0f) wk.waveCooldown -= dt;
-        if (wk.bubble) {
-            if (wk.bubbleDelay > 0.0f) {
-                wk.bubbleDelay -= dt;
-            } else {
-                wk.bubbleTime -= dt;
-                if (wk.bubbleTime <= 0.0f) wk.bubble = nullptr;
-            }
-        }
 
         if (wk.action == WalkerAction::Walk) {
             if (wk.platIdx < 0 || wk.platIdx >= static_cast<int>(s.platforms.size())) {
@@ -548,24 +557,17 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             wk.y = static_cast<float>(plat.top);
             wk.stateTimer -= dt;
 
-            // Meeting another walker on the same platform: wave, say hi, and get an answer.
+            // Check nearby walkers on the same platform to wave at each other
             if (wk.waveCooldown <= 0.0f) {
                 for (size_t j = i + 1; j < s.walkers.size(); ++j) {
                     Walker& other = s.walkers[j];
                     if (other.action == WalkerAction::Walk && other.platIdx == wk.platIdx &&
                         other.waveCooldown <= 0.0f && std::abs(other.x - wk.x) < 54.0f * scale) {
-                        static constexpr const char* kReplies[3] = { "hi!", "<3", "..." };
                         for (Walker* w : { &wk, &other }) {
                             w->action = WalkerAction::Wave;
-                            w->stateTimer = 1.9f;
-                            w->waveCooldown = 4.5f;
+                            w->stateTimer = 1.1f;
+                            w->waveCooldown = 4.0f;
                         }
-                        wk.bubble = "hi!";
-                        wk.bubbleDelay = 0.0f;
-                        wk.bubbleTime = 1.3f;
-                        other.bubble = kReplies[Rand() % 3];
-                        other.bubbleDelay = 0.6f;
-                        other.bubbleTime = 1.2f;
                         break;
                     }
                 }
@@ -617,19 +619,13 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
                 }
             }
         } else if (wk.action == WalkerAction::Climb) {
-            if (wk.platIdx < 0 || wk.platIdx >= static_cast<int>(s.platforms.size())) {
+            if (wk.wallIdx < 0 || wk.wallIdx >= static_cast<int>(s.walls.size())) {
+                wk.wallIdx = -1;
                 wk.action = WalkerAction::Fall;
                 continue;
             }
-            const IRect& top = s.platforms[wk.platIdx].rect;
             wk.y -= climbSpeed * dt;
-            if (wk.y <= static_cast<float>(top.top)) {
-                // Over the top: step onto the window's edge, facing inward.
-                wk.y = static_cast<float>(top.top);
-                wk.x = std::clamp(static_cast<float>(wk.dir > 0 ? top.left : top.right) + wk.dir * 10.0f * scale,
-                                  static_cast<float>(top.left), static_cast<float>(top.right));
-                resumeWalk(wk);
-            }
+            if (wk.y <= static_cast<float>(s.walls[wk.wallIdx].top)) finishClimb(wk, s.walls[wk.wallIdx]);
         } else if (wk.action == WalkerAction::Sit) {
             wk.stateTimer -= dt;
             if (wk.stateTimer <= 0.0f) {
@@ -709,21 +705,15 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         ++i;
     }
 
-    // Only the boxes walkers, bubbles and particles cover now or covered last frame are redrawn.
+    // Only the boxes walkers and particles cover now or covered last frame are redrawn.
     const bool showPlatforms = g_WalkersShowPlatforms;
     if (showPlatforms) {
         for (const DesktopPlatform& plat : s.platforms) {
-            const IRect& r = plat.rect;
-            s.damage.Add({ r.left, r.top, r.right, r.top + 2 });
-            if (plat.climbLeft) s.damage.Add({ r.left - 2, r.top, r.left, r.bottom });
-            if (plat.climbRight) s.damage.Add({ r.right, r.top, r.right + 2, r.bottom });
+            s.damage.Add({ plat.rect.left, plat.rect.top, plat.rect.right, plat.rect.top + 2 });
         }
+        for (const Wall& wall : s.walls) s.damage.Add({ wall.x - 1, wall.top, wall.x + 1, wall.bottom });
     }
-    for (const Walker& wk : s.walkers) {
-        s.damage.Add(WalkerBox(wk, scale));
-        BubbleLayout bubble;
-        if (LayoutBubble(wk, scale, frame.width, bubble)) s.damage.Add(BubbleBox(bubble, scale));
-    }
+    for (const Walker& wk : s.walkers) s.damage.Add(WalkerBox(wk, scale));
     for (const ZzzParticle& p : s.particles) {
         const int px = static_cast<int>(p.x);
         const int py = static_cast<int>(p.y);
@@ -736,31 +726,24 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         const uint32_t windowCol = PremulARGB(210, 255, 60, 210);
         const uint32_t ledgeCol = PremulARGB(210, 255, 150, 40);
         const uint32_t sideCol = PremulARGB(210, 60, 220, 255);
+        const uint32_t contentWallCol = PremulARGB(210, 120, 255, 120);
         for (int p = 0; p < static_cast<int>(s.platforms.size()); ++p) {
             const DesktopPlatform& plat = s.platforms[p];
             const IRect& r = plat.rect;
             const uint32_t col = p == s.floorIdx ? floorCol : plat.ledge ? ledgeCol : windowCol;
             FillRectPremul(frame, r.left, r.top, r.right, r.top + 2, col);
-            if (plat.climbLeft) FillRectPremul(frame, r.left - 2, r.top, r.left, r.bottom, sideCol);
-            if (plat.climbRight) FillRectPremul(frame, r.right, r.top, r.right + 2, r.bottom, sideCol);
+        }
+        for (const Wall& wall : s.walls) {
+            FillRectPremul(frame, wall.x - 1, wall.top, wall.x + 1, wall.bottom, wall.owner != 0 ? sideCol : contentWallCol);
         }
     }
 
-    // Draw walkers, then their speech bubbles on top
+    // Draw walkers
     const uint32_t outline = PremulARGB(215, 10, 12, 18);
     for (const Walker& wk : s.walkers) {
         uint8_t r = 0, g = 0, b = 0;
         WalkerColor(wk.colorIdx, timeSec, r, g, b);
-        BubbleLayout bubble;
-        DrawWalkerSprite(frame, wk, scale, PremulARGB(248, r, g, b), outline,
-                         LayoutBubble(wk, scale, frame.width, bubble));
-    }
-    for (const Walker& wk : s.walkers) {
-        BubbleLayout bubble;
-        if (!LayoutBubble(wk, scale, frame.width, bubble)) continue;
-        uint8_t r = 0, g = 0, b = 0;
-        WalkerColor(wk.colorIdx, timeSec, r, g, b);
-        DrawBubble(frame, wk, bubble, scale, PremulARGB(240, r, g, b));
+        DrawWalkerSprite(frame, wk, scale, PremulARGB(248, r, g, b), outline);
     }
 
     // Draw floating 'z'/'Z' particles

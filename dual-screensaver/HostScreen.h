@@ -4,6 +4,12 @@
 #include "utils/BackBuffer.h"
 #include "utils/FontGdi.h"
 
+// Lines from the latest screen scan, and those two scans in a row agreed on.
+struct StableLines {
+    std::vector<IRect> seen;
+    std::vector<IRect> kept;
+};
+
 // A window's ScreenData plus the Win32 resources the host keeps for it.
 struct HostScreen : ScreenData {
     HostScreen() = default;
@@ -29,9 +35,9 @@ struct HostScreen : ScreenData {
 
     bool hudShown = false;
 
-    // Window Walkers: content ledges from the latest screen scan, and those two scans agreed on
-    std::vector<IRect> ledgesSeen;
-    std::vector<IRect> ledgesKept;
+    // Window Walkers: lines found in screen content, ledges to stand on and walls to climb
+    StableLines contentLedges;
+    StableLines contentWalls;
 
     // Live Diagnostics & Performance HUD
     double lastRenderTimeMs = 0.0;
