@@ -106,6 +106,26 @@ Every [GitHub Release](https://github.com/Quo-len/win32-dual-screensaver/release
 
 To uninstall, choose another screensaver and delete `DualScreenSaver.scr` (from `System32` if you copied it there).
 
+### Transparent Modes on Idle (Task Scheduler)
+
+On Windows 10/11, the built-in `.scr` idle timer switches to an isolated `Screen-saver` desktop with no wallpaper or windows, so transparent modes (`glitch`, `pcb`, `walkers`, `shells`) render over a black background when triggered automatically. To run them over your **live desktop** on idle with zero background CPU/RAM overhead, use **Task Scheduler**:
+
+1. Open `control desk.cpl,,@screensaver` and set **Screen saver** to **(None)**.
+2. Press `Win + R`, run `taskschd.msc`, and click **Create Task...** in the right pane.
+3. **General:** select **Run only when user is logged on**.
+4. **Triggers:** click **New...** and set **Begin the task** to **On idle**.
+5. **Actions:** click **New...** → **Start a program**, select `DualScreenSaver.exe` (e.g. from your build or release folder), and set **Add arguments** to `/s` (or a specific mode like `shells`).
+6. **Conditions:** set **Start the task only if the computer is idle for** (e.g. `5 minutes`), and uncheck **Stop if the computer ceases to be idle** (DualSaver already exits on mouse or keyboard input) and **Start the task only if the computer is on AC power** if on a laptop.
+7. **Settings:** set **If the task is already running** to **Do not start a new instance**.
+
+Or create it in one PowerShell command (5-minute idle, replace `/s` with a mode name like `shells` if desired):
+
+```powershell
+schtasks /create /tn "DualSaver" /tr "C:\Path\To\DualScreenSaver.exe" /sc ONIDLE /i 5 /f; Set-ScheduledTask -TaskName "DualSaver" -Action (New-ScheduledTaskAction -Execute "C:\Path\To\DualScreenSaver.exe" -Argument "/s") -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd -IdleDuration (New-TimeSpan -Minutes 5))
+```
+
+To test it immediately: `Start-ScheduledTask -TaskName "DualSaver"` (or check `LastTaskResult` with `Get-ScheduledTaskInfo -TaskName "DualSaver"`). To remove it later: `schtasks /delete /tn "DualSaver" /f`.
+
 ---
 
 ## Installation (Linux)

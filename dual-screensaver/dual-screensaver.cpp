@@ -123,6 +123,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPWSTR 
 
 	if (HasArg(lpCmdLine, { L"/p", L"/P" })) return RunPreview(lpCmdLine);
 
+	// Prevent Task Scheduler idle re-triggers from stacking a second fullscreen instance.
+	HANDLE instanceMutex = CreateMutexW(NULL, FALSE, L"Local\\DualSaverInstanceMutex");
+	if (instanceMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+		CloseHandle(instanceMutex);
+		return 0;
+	}
+
 	CreateMonitorWindows(force4K);
-	return RunFrameLoop();
+	const int exitCode = RunFrameLoop();
+	if (instanceMutex) CloseHandle(instanceMutex);
+	return exitCode;
 }

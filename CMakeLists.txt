@@ -135,6 +135,11 @@ if(WIN32)
     add_test(NAME golden_frames
         COMMAND DualScreenSaver --golden ${CMAKE_SOURCE_DIR}/tests/golden/windows.txt
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
+    add_executable(single_instance_test tests/single_instance_test.cpp)
+    target_link_options(single_instance_test PRIVATE /ENTRY:wmainCRTStartup)
+    add_test(NAME single_instance
+        COMMAND single_instance_test $<TARGET_FILE:DualScreenSaver>)
 endif()
 
 # The SDL3 app: `dualsaver` on Linux and macOS; on Windows `DualSaver-sdl`, built only on

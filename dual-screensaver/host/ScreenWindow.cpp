@@ -129,7 +129,7 @@ void RegisterScreenWindowClass(HINSTANCE instance)
 HWND CreateScreenWindow(const RECT& rect, bool isPrimary, HWND parent)
 {
 	const DWORD style = parent ? (WS_CHILD | WS_VISIBLE) : (WS_POPUP | WS_VISIBLE);
-	DWORD exStyle = parent ? 0 : WS_EX_TOPMOST;
+	DWORD exStyle = parent ? 0 : (WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
 	if (!parent) {
 		const int mode = isPrimary ? g_ModePrimary : g_ModeSecondary;
 		const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);

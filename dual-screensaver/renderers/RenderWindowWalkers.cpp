@@ -196,17 +196,21 @@ void DrawBitmap11x15(const Frame& f, int cx, int bottomY, const uint16_t rows[15
 }
 
 void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, uint32_t outline) {
-    static constexpr uint16_t kWalk0[15] = {
+    static constexpr uint16_t kWalkWide[15] = {
         0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x124, 0x222,
         0x020, 0x050, 0x088, 0x104, 0x104, 0x104, 0x000
     };
-    static constexpr uint16_t kWalkR[15] = {
-        0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x124, 0x022,
-        0x020, 0x030, 0x028, 0x024, 0x024, 0x064, 0x000
+    static constexpr uint16_t kWalkLiftR[15] = {
+        0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x0A4, 0x0A2,
+        0x020, 0x050, 0x048, 0x044, 0x04C, 0x040, 0x000
     };
-    static constexpr uint16_t kWalkL[15] = {
-        0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x124, 0x220,
-        0x020, 0x060, 0x0A0, 0x120, 0x120, 0x130, 0x000
+    static constexpr uint16_t kWalkPass[15] = {
+        0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x0A8, 0x0A8,
+        0x020, 0x020, 0x020, 0x020, 0x020, 0x070, 0x000
+    };
+    static constexpr uint16_t kWalkLiftL[15] = {
+        0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x128, 0x228,
+        0x020, 0x050, 0x090, 0x110, 0x190, 0x010, 0x000
     };
     static constexpr uint16_t kFall[15] = {
         0x070, 0x088, 0x28A, 0x272, 0x124, 0x0F8, 0x020, 0x020,
@@ -243,9 +247,9 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
     } else if (wk.action == WalkerAction::Fall) {
         DrawBitmap11x15(f, cx, by, kFall, scale, fg, outline);
     } else {
-        const int step = static_cast<int>(wk.animPhase) & 1;
-        const uint16_t* spr = step == 0 ? kWalk0 : (wk.dir >= 0 ? kWalkR : kWalkL);
-        DrawBitmap11x15(f, cx, by, spr, scale, fg, outline);
+        static constexpr const uint16_t* kCycle[4] = { kWalkWide, kWalkLiftR, kWalkPass, kWalkLiftL };
+        const int step = static_cast<int>(wk.animPhase * 1.4f) & 3;
+        DrawBitmap11x15(f, cx, by, kCycle[step], scale, fg, outline);
     }
 }
 
