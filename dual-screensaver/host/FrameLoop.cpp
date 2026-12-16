@@ -100,6 +100,7 @@ void RenderFrame(const FrameJob& job)
 	if (job.def && job.def->render) {
 		job.def->render(ctx);
 	}
+	if (!data->isPreview) ScreensaverRegistry::KeyOptionalTransparency(job.def, frame, *data);
 
 	double frameMs = (double)(QpcNow() - start) * 1000.0 / (double)qpf;
 	data->lastRenderTimeMs = frameMs;
@@ -144,7 +145,7 @@ void FinishFrame(const FrameJob& job)
 
 	const int width = job.rect.right - job.rect.left;
 	const int height = job.rect.bottom - job.rect.top;
-	const bool isLayered = job.def && job.def->transparent && !data->isPreview;
+	const bool isLayered = job.def && job.def->IsTransparent() && !data->isPreview;
 
 	if (job.showHud) {
 		int savedDC = SaveDC(data->back.dc);

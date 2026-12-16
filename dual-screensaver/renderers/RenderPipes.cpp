@@ -4,6 +4,7 @@
 #include "PixelCanvas.h"
 #include "GlyphAtlas.h"
 #include "Random.h"
+#include "../settings/PipesSettings.h"
 
 // Box-drawing chars: 0=empty 1=═ 2=║ 3=╔ 4=╗ 5=╚ 6=╝ 7=╬
 static const wchar_t PIPE_CHARS[] = {
@@ -179,4 +180,5 @@ void RenderPipes(const Frame& frame, ScreenData* data) {
 
 }
 
-REGISTER_SCREENSAVER(17, L"Pipes", "pipes", { "pipes" }, WRAP_FRAME(RenderPipes), {});
+REGISTER_SCREENSAVER(17, L"Pipes", "pipes", { "pipes" }, WRAP_FRAME(RenderPipes), GetPipesSettings(),
+                     false, false, &g_PipesTransparent, OverlayKey::Solid);

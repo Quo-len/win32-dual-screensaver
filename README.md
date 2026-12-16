@@ -28,7 +28,7 @@ so it needs no GPU.
 | 1   | **Game of Life**         | Conway's Cellular Automata with customizable cell sizes and speed          |
 | 2   | **Matrix**               | Iconic digital rain with glowing green glyphs and fading trails            |
 | 3   | **Earth**                | Real-time rotating ASCII globe rendered with true spherical projection     |
-| 4   | **Blank (Away)**         | Black screen with an away timer told by a random ASCII scene (cow, dragon vs cow, sleepy cat) |
+| 4   | **Blank (Away)**         | Black screen with an away timer told by a random ASCII scene (cow, dragon vs cow, sleepy cat); when transparent the scene stands on the taskbar |
 | 5   | **Julia Spirals**        | Smooth, dynamic fractal exploration rendered in real-time                  |
 | 6   | **3D Starfield**         | Warp-speed retro space travel with depth-projected stars                   |
 | 7   | **Bouncing DVD Logo**    | Classic bouncing logo that changes color on every wall collision           |
@@ -108,7 +108,7 @@ To uninstall, choose another screensaver and delete `DualScreenSaver.scr` (from 
 
 ### Transparent Modes on Idle (Task Scheduler)
 
-On Windows 10/11, the built-in `.scr` idle timer switches to an isolated `Screen-saver` desktop with no wallpaper or windows, so transparent modes (`glitch`, `pcb`, `walkers`, `shells`) render over a black background when triggered automatically. To run them over your **live desktop** on idle with zero background CPU/RAM overhead, use **Task Scheduler**:
+On Windows 10/11, the built-in `.scr` idle timer switches to an isolated `Screen-saver` desktop with no wallpaper or windows, so transparent modes (`glitch`, `pcb`, `walkers`, `shells`, and `blank`, `matrix`, `fire`, `ant`, `pipes` or `sand` with their **Transparent** setting on) render over a black background when triggered automatically. To run them over your **live desktop** on idle with zero background CPU/RAM overhead, use **Task Scheduler**:
 
 1. Open `control desk.cpl,,@screensaver` and set **Screen saver** to **(None)**.
 2. Press `Win + R`, run `taskschd.msc`, and click **Create Task...** in the right pane.

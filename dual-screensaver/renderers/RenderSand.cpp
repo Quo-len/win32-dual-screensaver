@@ -269,5 +269,9 @@ REGISTER_SCREENSAVER(
     "sand",
     { "sand", "falling-sand" },
     WRAP_FRAME(RenderSand),
-    GetSandSettings()
+    GetSandSettings(),
+    false,
+    false,
+    &g_SandTransparent,
+    OverlayKey::Solid
 );

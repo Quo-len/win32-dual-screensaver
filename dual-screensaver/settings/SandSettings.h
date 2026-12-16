@@ -10,5 +10,6 @@ extern bool g_SandUseFire;
 extern int g_SandLedges;
 extern int g_SandResetFill;
 extern int g_SandTheme;
+extern bool g_SandTransparent;
 
 std::vector<SettingItem> GetSandSettings();

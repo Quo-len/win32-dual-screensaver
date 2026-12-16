@@ -94,5 +94,9 @@ REGISTER_SCREENSAVER(
     "ant",
     { "ant", "langton" },
     WRAP_FRAME(RenderLangton),
-    GetAntSettings()
+    GetAntSettings(),
+    false,
+    false,
+    &g_AntTransparent,
+    OverlayKey::Solid
 );

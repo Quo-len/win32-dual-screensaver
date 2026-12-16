@@ -448,6 +448,10 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
     }
 
     // Only the boxes walkers and particles cover now or covered last frame are redrawn.
+    const bool showPlatforms = g_WalkersShowPlatforms;
+    if (showPlatforms) {
+        for (const IRect& plat : s.platforms) s.damage.Add({ plat.left, plat.top, plat.right, plat.top + 2 });
+    }
     for (const Walker& wk : s.walkers) s.damage.Add(WalkerBox(wk, scale));
     for (const ZzzParticle& p : s.particles) {
         const int px = static_cast<int>(p.x);
@@ -455,6 +459,14 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         s.damage.Add({ px - 1, py - 1, px + 5 * scale + 1, py + 7 * scale + 1 });
     }
     s.damage.Begin(frame, *data);
+
+    if (showPlatforms) {
+        for (int p = 0; p < static_cast<int>(s.platforms.size()); ++p) {
+            const IRect& plat = s.platforms[p];
+            const uint32_t col = p == s.floorIdx ? PremulARGB(210, 255, 220, 60) : PremulARGB(210, 255, 60, 210);
+            FillRectPremul(frame, plat.left, plat.top, plat.right, plat.top + 2, col);
+        }
+    }
 
     // Draw walkers
     const uint32_t outline = PremulARGB(215, 10, 12, 18);

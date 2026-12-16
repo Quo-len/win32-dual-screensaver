@@ -1,4 +1,5 @@
 #include "ScreensaverRegistry.h"
+#include "ScreenData.h"
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -85,6 +86,15 @@ void Execute(int id, const RenderContext& ctx) {
     if (def && def->render) {
         def->render(ctx);
     }
+}
+
+void KeyOptionalTransparency(const ScreensaverDef* def, const Frame& frame, const ScreenData& data) {
+    if (!def || def->transparent || !def->IsTransparent()) return;
+    if (data.dirtyAll || data.fullRedraw) {
+        KeyOutBlack(frame, frame.Bounds(), def->overlayKey);
+        return;
+    }
+    for (const IRect& r : data.dirtyRects) KeyOutBlack(frame, r, def->overlayKey);
 }
 
 } // namespace ScreensaverRegistry

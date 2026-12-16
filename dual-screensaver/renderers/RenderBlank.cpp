@@ -165,7 +165,9 @@ void RenderBlank(const Frame& frame, ScreenData* data) {
         if (drawRect.left + artWidth > width) drawRect.left = width - artWidth - 20;
     }
     if (drawRect.left < 0) drawRect.left = 0;
-    drawRect.top = height - artHeight;
+    // Over the desktop the scene stands on the taskbar instead of hiding behind it.
+    const bool onTaskbar = g_BlankTransparent && data->workBottom > 0 && data->workBottom < height;
+    drawRect.top = (onTaskbar ? data->workBottom : height) - artHeight;
     drawRect.right = drawRect.left + artWidth;
     drawRect.bottom = drawRect.top + artHeight;
 
@@ -212,5 +214,7 @@ REGISTER_SCREENSAVER(
     { "blank", "none" },
     WRAP_FRAME(RenderBlank),
     GetBlankSettings(),
-    true
+    true,
+    false,
+    &g_BlankTransparent
 );

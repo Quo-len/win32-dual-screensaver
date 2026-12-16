@@ -133,7 +133,7 @@ HWND CreateScreenWindow(const RECT& rect, bool isPrimary, HWND parent)
 	if (!parent) {
 		const int mode = isPrimary ? g_ModePrimary : g_ModeSecondary;
 		const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
-		if (def && def->transparent) {
+		if (def && def->IsTransparent()) {
 			exStyle |= WS_EX_LAYERED;
 		}
 	}

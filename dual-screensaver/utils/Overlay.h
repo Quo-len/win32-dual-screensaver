@@ -35,6 +35,15 @@ inline void BlendPremul(uint32_t& dst, uint32_t src) {
 // Blends `col` over the pixels of [x0, x1) x [y0, y1) inside the frame.
 void FillRectPremul(const Frame& f, int x0, int y0, int x1, int y1, uint32_t col);
 
+// How KeyOutBlack turns an opaque saver's black background see-through.
+enum class OverlayKey : uint8_t {
+    Glow,  // alpha follows brightness: glowing text and flames fade into the desktop
+    Solid, // every pixel that is not black stays opaque: solid shapes and their shadows
+};
+
+// Sets the alpha of the pixels in `r` from their color, so black shows the desktop.
+void KeyOutBlack(const Frame& f, const IRect& r, OverlayKey key);
+
 struct ScreenData;
 
 // Lets a transparent saver redraw only what changed. Each frame the saver adds the bounding

@@ -1,5 +1,6 @@
 #include "SandSettings.h"
 #include "ColorTheme.h"
+#include "TransparentSetting.h"
 #include <vector>
 
 constexpr int DEFAULT_SAND_GRAIN = 4;
@@ -18,6 +19,7 @@ bool g_SandUseFire = false;
 int g_SandLedges = DEFAULT_SAND_LEDGES;
 int g_SandResetFill = DEFAULT_SAND_RESET_FILL;
 int g_SandTheme = DEFAULT_SAND_THEME;
+bool g_SandTransparent = false;
 
 std::vector<SettingItem> GetSandSettings() {
     return {
@@ -38,6 +40,7 @@ std::vector<SettingItem> GetSandSettings() {
         { L"SandResetFill", L"Reset when full (%):", SettingType::Int, &g_SandResetFill, DEFAULT_SAND_RESET_FILL, 50, 100, 0,
             L"Clears the screen and starts over once this share of it is filled." },
         { L"SandTheme",     L"Color Theme:",       SettingType::Int,  &g_SandTheme,     (double)DEFAULT_SAND_THEME, 0.0, (double)(COLOR_THEME_COUNT - 1), 0,
-            COLOR_THEME_DESC, COLOR_THEME_NAMES, COLOR_THEME_COUNT }
+            COLOR_THEME_DESC, COLOR_THEME_NAMES, COLOR_THEME_COUNT },
+        TransparentSetting(L"SandTransparent", &g_SandTransparent)
     };
 }

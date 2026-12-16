@@ -87,6 +87,14 @@ REGISTER_SCREENSAVER(
 );
 ```
 
+A saver that draws on black can also offer to run over the desktop: add
+`TransparentSetting(L"MySaverTransparent", &g_MySaverTransparent)` (`settings/TransparentSetting.h`)
+to its settings and pass `false, false, &g_MySaverTransparent` after them, plus
+`OverlayKey::Solid` for solid shapes (the default `Glow` suits glowing text). The hosts then open
+a see-through window and key out black after each frame; the renderer needs no changes.
+Savers that are always transparent pass `skipsClear, true` and draw premultiplied colors
+with `utils/Overlay.h`.
+
 ### 3.2 Per-monitor state
 The same saver can run on several monitors at once. Keep all state in a struct:
 
@@ -228,6 +236,7 @@ CTest tests:
 - `rubik_solver`: the Rubik saver's solver returns a solved cube for many scrambles.
 - `settings_store`: INI settings round trip.
 - `retro_canvas`: arcade drawing helpers (clipping, glyphs, neon border, sparkles, popups) and `CatchUpSteps`.
+- `overlay`: transparent saver helpers (keying out black, premultiplied blending, `OverlayDamage`).
 - `settings_model`: settings window model (value clamp and rounding, labels, Cancel snapshot, sidebar rows).
 - `platform_services` (Linux/macOS): assets, settings path, system readings.
 - `sdl_smoke` (Linux/macOS): every mode renders 8 frames in a hidden SDL window.

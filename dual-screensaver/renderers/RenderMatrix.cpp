@@ -106,5 +106,8 @@ REGISTER_SCREENSAVER(
     "matrix",
     { "matrix" },
     WRAP_FRAME(RenderMatrix),
-    GetMatrixSettings()
+    GetMatrixSettings(),
+    false,
+    false,
+    &g_MatrixTransparent
 );

@@ -1,6 +1,7 @@
 #include "Overlay.h"
 #include "PixelCanvas.h"
 #include "ScreenData.h"
+#include <algorithm>
 #include <initializer_list>
 
 void FillRectPremul(const Frame& f, int x0, int y0, int x1, int y1, uint32_t col) {
@@ -9,6 +10,26 @@ void FillRectPremul(const Frame& f, int x0, int y0, int x1, int y1, uint32_t col
         uint32_t* row = f.Row(y);
         for (int x = r.left; x < r.right; ++x) {
             BlendPremul(row[x], col);
+        }
+    }
+}
+
+void KeyOutBlack(const Frame& f, const IRect& r, OverlayKey key) {
+    const IRect c = IntersectRects(r, f.Bounds());
+    for (int y = c.top; y < c.bottom; ++y) {
+        uint32_t* row = f.Row(y);
+        for (int x = c.left; x < c.right; ++x) {
+            const uint32_t rgb = row[x] & 0x00FFFFFFu;
+            uint32_t a = 0;
+            if (key == OverlayKey::Solid) {
+                a = rgb != 0 ? 255u : 0u;
+            } else {
+                const uint32_t r8 = rgb >> 16;
+                const uint32_t g8 = (rgb >> 8) & 0xFF;
+                const uint32_t b8 = rgb & 0xFF;
+                a = (std::max)((std::max)(r8, g8), b8);
+            }
+            row[x] = (a << 24) | rgb;
         }
     }
 }

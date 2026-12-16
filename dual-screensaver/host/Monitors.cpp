@@ -5,6 +5,7 @@
 #include <dwmapi.h>
 #include <algorithm>
 #include <cstdlib>
+#include <cwchar>
 
 namespace {
 
@@ -36,6 +37,35 @@ std::vector<MonitorDesc> EnumerateMonitors()
 
 // Captures a monitor's desktop before its window is created and builds an 8x8-cell obstacle
 // map (0 = flat/empty margin, 1 = text/icons/edges) so transparent savers can route around UI.
+// Window row where a taskbar shown along the bottom of monitor `rect` begins, or 0 when
+// there is none there: docked on another edge, auto-hidden (only a thin sliver stays on
+// screen) or not on this desktop (the idle screen-saver desktop has no taskbar). The forced
+// 4K window is on no real monitor.
+int VisibleTaskbarTop(const RECT& rect)
+{
+	if (s_force4K) return 0;
+	struct Search {
+		RECT monitor;
+		int top;
+	} search = { rect, 0 };
+	EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+		wchar_t cls[32] = {};
+		if (!GetClassNameW(hwnd, cls, 32)) return TRUE;
+		if (wcscmp(cls, L"Shell_TrayWnd") != 0 && wcscmp(cls, L"Shell_SecondaryTrayWnd") != 0) return TRUE;
+		RECT bar;
+		if (!IsWindowVisible(hwnd) || !GetWindowRect(hwnd, &bar)) return TRUE;
+		auto* s = reinterpret_cast<Search*>(param);
+		const RECT& m = s->monitor;
+		const bool spansWidth = bar.left <= m.left + 8 && bar.right >= m.right - 8;
+		const bool atBottom = bar.bottom >= m.bottom - 2 && bar.top > (m.top + m.bottom) / 2;
+		if (spansWidth && atBottom && m.bottom - bar.top >= 16) {
+			s->top = static_cast<int>(bar.top - m.top);
+		}
+		return TRUE;
+	}, reinterpret_cast<LPARAM>(&search));
+	return search.top;
+}
+
 void CaptureDesktopObstacles(const RECT& rect, int& outW, int& outH, std::vector<uint8_t>& outGrid)
 {
 	outW = 0;
@@ -280,16 +310,9 @@ void CaptureDesktopPlatforms(const RECT& rect, std::vector<IRect>& outPlatforms)
 		ReleaseDC(NULL, hdcScreen);
 	}
 
-	// Add the taskbar / work-area bottom as the base floor platform.
-	int floorY = monH - 48;
-	HMONITOR hMon = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
-	MONITORINFO mi = { sizeof(mi) };
-	if (hMon && GetMonitorInfo(hMon, &mi)) {
-		const int workBottom = static_cast<int>(mi.rcWork.bottom - rect.top);
-		if (workBottom > 48 && workBottom <= monH) {
-			floorY = workBottom;
-		}
-	}
+	// The taskbar, or the bottom of the screen without one, is the base floor platform.
+	const int taskbarTop = VisibleTaskbarTop(rect);
+	const int floorY = taskbarTop > 0 ? taskbarTop : monH;
 	outPlatforms.push_back({ 0, floorY, monW, monH });
 }
 
@@ -300,18 +323,17 @@ void OpenWindow(const RECT& rect, bool isPrimary)
 	std::vector<IRect> platforms;
 	const int mode = isPrimary ? g_ModePrimary : g_ModeSecondary;
 	const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
-	if (def && def->transparent) {
+	if (def && def->IsTransparent()) {
 		if (def->id == 45) CaptureDesktopObstacles(rect, gw, gh, obstacles);
 		else if (def->id == 46) CaptureDesktopPlatforms(rect, platforms);
 	}
 	if (HWND hwnd = CreateScreenWindow(rect, isPrimary)) {
-		if (!obstacles.empty() || !platforms.empty()) {
-			if (auto* data = reinterpret_cast<HostScreen*>(GetWindowLongPtr(hwnd, GWLP_USERDATA))) {
-				data->desktopGridW = gw;
-				data->desktopGridH = gh;
-				data->desktopObstacles = std::move(obstacles);
-				data->desktopPlatforms = std::move(platforms);
-			}
+		if (auto* data = reinterpret_cast<HostScreen*>(GetWindowLongPtr(hwnd, GWLP_USERDATA))) {
+			data->workBottom = VisibleTaskbarTop(rect);
+			data->desktopGridW = gw;
+			data->desktopGridH = gh;
+			data->desktopObstacles = std::move(obstacles);
+			data->desktopPlatforms = std::move(platforms);
 		}
 		s_windows.push_back(hwnd);
 	}
@@ -333,6 +355,7 @@ void ReconcileMonitorWindows()
 		HWND hwnd = s_windows[i];
 		if (auto* data = reinterpret_cast<HostScreen*>(GetWindowLongPtr(hwnd, GWLP_USERDATA))) {
 			data->isPrimary = monitors[i].isPrimary;
+			data->workBottom = VisibleTaskbarTop(monitors[i].rect);
 		}
 		const RECT& r = monitors[i].rect;
 		SetWindowPos(hwnd, HWND_TOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top,

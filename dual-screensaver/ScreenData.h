@@ -62,6 +62,10 @@ struct ScreenData {
     int desktopGridH = 0;
     std::vector<uint8_t> desktopObstacles;
 
+    // Row where a taskbar visible along the bottom of the screen begins, so a saver drawn over
+    // the desktop can stand on it; 0 when there is none or it is unknown (preview, benchmark).
+    int workBottom = 0;
+
     // Optional visible window top-edge platforms in monitor-local pixels (left..right at y=top).
     std::vector<IRect> desktopPlatforms;
 

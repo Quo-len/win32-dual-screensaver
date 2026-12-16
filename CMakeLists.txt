@@ -54,9 +54,14 @@ add_executable(retro_canvas_test tests/retro_canvas_test.cpp ${SRC}/utils/RetroC
 target_link_libraries(retro_canvas_test PRIVATE dualsaver_portable)
 add_test(NAME retro_canvas COMMAND retro_canvas_test)
 
+add_executable(overlay_test tests/overlay_test.cpp ${SRC}/utils/Overlay.cpp ${SRC}/utils/PixelCanvas.cpp)
+target_include_directories(overlay_test PRIVATE ${SRC} ${SRC}/utils)
+add_test(NAME overlay COMMAND overlay_test)
+
 # The settings window model with its own fake savers; settings go through the OS store.
 add_executable(settings_model_test tests/settings_model_test.cpp
-    ${SRC}/settings/SettingsModel.cpp ${SRC}/ScreensaverRegistry.cpp ${SRC}/Settings.cpp)
+    ${SRC}/settings/SettingsModel.cpp ${SRC}/ScreensaverRegistry.cpp ${SRC}/Settings.cpp
+    ${SRC}/utils/Overlay.cpp ${SRC}/utils/PixelCanvas.cpp)
 target_include_directories(settings_model_test PRIVATE ${SRC})
 if(WIN32)
     target_sources(settings_model_test PRIVATE ${SRC}/utils/SettingsStoreWin32.cpp)

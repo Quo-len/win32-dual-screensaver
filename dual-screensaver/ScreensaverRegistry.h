@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "settings/SettingItem.h"
 #include "utils/Frame.h"
+#include "utils/Overlay.h"
 
 struct ScreenData;
 
@@ -54,7 +55,13 @@ struct ScreensaverDef {
     RenderCtxFn render;
     std::vector<SettingItem> settings;
     bool skipsClear = false;
-    bool transparent = false;
+    bool transparent = false;          // always drawn over the desktop
+    // Savers that draw on black can offer a "Transparent" setting (TransparentSetting): while
+    // it is on the window is see-through and the host keys out black after every frame.
+    const bool* transparentOption = nullptr;
+    OverlayKey overlayKey = OverlayKey::Glow;
+
+    bool IsTransparent() const { return transparent || (transparentOption && *transparentOption); }
 };
 
 namespace ScreensaverRegistry {
@@ -65,6 +72,8 @@ namespace ScreensaverRegistry {
     const ScreensaverDef* FindByAlias(const wchar_t* alias);
     const ScreensaverDef* FindByAlias(const char* alias);
     void Execute(int id, const RenderContext& ctx);
+    // After a frame of `def`: keys out black in what changed when its Transparent setting is on.
+    void KeyOptionalTransparency(const ScreensaverDef* def, const Frame& frame, const ScreenData& data);
 }
 
 // Helper struct for automatic self-registration at static initialization time

@@ -153,6 +153,7 @@ struct Screen {
     bool needsPresent = false;
     bool redrawAll = true;
     bool transparent = false;
+    int workBottom = 0;         // fullscreen screens: pixel row where the display's usable area ends
     ScreenData data;
     uint64_t lastFrameNs = 0;
     std::unique_ptr<RenderWorker> worker;
@@ -305,7 +306,7 @@ bool FinishScreen(Screen& s, bool primary) {
 bool OpenScreen(Screen& s, const SDL_Rect& bounds, bool fullscreen, bool hidden, bool primary) {
     const int mode = primary ? g_ModePrimary : g_ModeSecondary;
     const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
-    s.transparent = def && def->transparent && !hidden;
+    s.transparent = def && def->IsTransparent() && !hidden;
 
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (s.transparent) {
@@ -351,6 +352,13 @@ bool Resize(Screen& s) {
     s.scale = scale > 0.0f ? scale : 1.0f;
     s.width = w;
     s.height = h;
+    s.workBottom = 0;
+    SDL_Rect bounds{}, usable{};
+    if (s.display && SDL_GetDisplayBounds(s.display, &bounds) && SDL_GetDisplayUsableBounds(s.display, &usable) &&
+        bounds.h > 0) {
+        const int bottom = (usable.y + usable.h - bounds.y) * h / bounds.h;
+        if (bottom > 0 && bottom <= h) s.workBottom = bottom;
+    }
     s.pixels.assign(static_cast<size_t>(w) * h, s.transparent ? 0x00000000 : 0xFF000000);
     s.data.fullRedraw = true;
     return true;
@@ -417,8 +425,10 @@ void DrawScreen(Screen& s) {
     ctx.totalTime = static_cast<double>(NowMs() - s.data.startTime) / 1000.0;
     ctx.frameIndex = s.data.frameCounter;
 
+    s.data.workBottom = s.workBottom;
     s.data.BeginFrameDamage();
     ScreensaverRegistry::Execute(s.mode, ctx);
+    if (s.transparent) ScreensaverRegistry::KeyOptionalTransparency(def, frame, s.data);
     s.data.frameCounter++;
 
     const uint64_t done = SDL_GetTicksNS();

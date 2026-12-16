@@ -1,4 +1,5 @@
 #include "BlankSettings.h"
+#include "TransparentSetting.h"
 #include <vector>
 
 constexpr int DEFAULT_BLANK_SCENE_MINUTES = 5;
@@ -7,6 +8,7 @@ bool g_BlankSceneCow = true;
 bool g_BlankSceneDragon = true;
 bool g_BlankSceneCat = true;
 int g_BlankSceneMinutes = DEFAULT_BLANK_SCENE_MINUTES;
+bool g_BlankTransparent = false;
 
 std::vector<SettingItem> GetBlankSettings() {
     return {
@@ -17,6 +19,7 @@ std::vector<SettingItem> GetBlankSettings() {
         { L"BlankSceneCat",     L"Scene: Sleepy Cat",      SettingType::Bool, &g_BlankSceneCat,     1.0, 0, 1, 0,
             L"Include a cat snoozing while you are away in the random scene pool." },
         { L"BlankSceneMinutes", L"New scene every (min):", SettingType::Int,  &g_BlankSceneMinutes, DEFAULT_BLANK_SCENE_MINUTES, 0, 120, 0,
-            L"Minutes before switching to another random scene from the enabled ones. 0 keeps one scene for the whole session." }
+            L"Minutes before switching to another random scene from the enabled ones. 0 keeps one scene for the whole session." },
+        TransparentSetting(L"BlankTransparent", &g_BlankTransparent)
     };
 }

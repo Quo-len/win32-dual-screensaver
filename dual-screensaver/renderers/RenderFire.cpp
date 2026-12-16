@@ -113,6 +113,9 @@ REGISTER_SCREENSAVER(
     "fire",
     { "fire", "flame" },
     WRAP_FRAME(RenderFire),
-    GetFireSettings()
+    GetFireSettings(),
+    false,
+    false,
+    &g_FireTransparent
 );
 
