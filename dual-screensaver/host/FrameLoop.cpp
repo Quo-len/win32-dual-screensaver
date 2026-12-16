@@ -5,6 +5,7 @@
 #include "utils/PixelCanvas.h"
 #include "Clock.h"
 #include "Random.h"
+#include <array>
 #include <ctime>
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
@@ -12,6 +13,36 @@
 #endif
 
 namespace {
+
+// Watches the keyboard while another app has it: a saver that could not take the keyboard
+// (Windows refused to bring it forward) still quits on the first key pressed after it started.
+// While the saver has the keyboard its window gets the keys, so the sweep is skipped. Keys
+// already down at start (the Enter that launched it) count only once released and pressed
+// again; F5 is left to the window, which toggles the HUD with it.
+class KeyWatch {
+public:
+	KeyWatch()
+	{
+		for (int vk = FIRST_KEY; vk < 256; ++vk) held_[vk] = (GetAsyncKeyState(vk) & 0x8000) != 0;
+	}
+
+	bool AnyNewPress()
+	{
+		DWORD owner = 0;
+		if (HWND fg = GetForegroundWindow()) GetWindowThreadProcessId(fg, &owner);
+		if (owner == GetCurrentProcessId()) return false;
+		for (int vk = FIRST_KEY; vk < 256; ++vk) {
+			const bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+			if (down && !held_[vk] && vk != VK_F5) return true;
+			held_[vk] = down;
+		}
+		return false;
+	}
+
+private:
+	static constexpr int FIRST_KEY = VK_BACK; // below it are the mouse buttons
+	std::array<bool, 256> held_ = {};
+};
 
 LONGLONG GetQpf()
 {
@@ -295,6 +326,7 @@ int RunFrameLoop()
 		cursorInitialized = true;
 	}
 
+	KeyWatch keys;
 	MSG msg = {};
 	bool running = true;
 	while (running)
@@ -322,6 +354,11 @@ int RunFrameLoop()
 				PostQuitMessage(0);
 				continue;
 			}
+		}
+
+		if (keys.AnyNewPress()) {
+			PostQuitMessage(0);
+			continue;
 		}
 
 		ReconcileMonitorsIfRequested();

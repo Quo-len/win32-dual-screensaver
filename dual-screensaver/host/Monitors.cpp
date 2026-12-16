@@ -645,6 +645,14 @@ void CreateMonitorWindows(bool force4K)
 		for (const MonitorDesc& m : EnumerateMonitors()) OpenWindow(m.rect, m.isPrimary);
 	}
 	StartDesktopWatch();
+	// Take the keyboard, so keys reach the saver (and quit it) instead of the app underneath.
+	for (HWND hwnd : s_windows) {
+		const auto* data = reinterpret_cast<HostScreen*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
+		if (data && data->isPrimary) {
+			SetForegroundWindow(hwnd);
+			break;
+		}
+	}
 	ShowCursor(FALSE);
 }
 
