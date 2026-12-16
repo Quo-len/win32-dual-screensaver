@@ -26,6 +26,9 @@ enum class WalkerAction : uint8_t {
     DoorIn, // pulls its door open (stateTimer > 0 while pulling), then walks in
     Inside, // gone through a door; comes out of another one when stateTimer runs out
     DoorOut,// hidden behind its exit door until the door has swung open
+    Slide,  // at a window's edge, swings over it and slides down the side (wallIdx)
+    Lift,   // reaches for a piece of the screen (chunkId), then raises it over its head
+    Carry,  // walks around with the piece over its head, then puts it down
 };
 
 struct Walker {
@@ -41,7 +44,8 @@ struct Walker {
     float waveCooldown = 0.0f;
     float animPhase = 0.0f;
     int doorId = -1;     // the door it is opening or coming out of
-    float travel = 0.0f; // pixels walked or climbed, to step the walk and climb poses with the motion
+    float travel = 0.0f; // pixels climbed, to step the climb poses with the motion
+    int chunkId = -1;    // the piece of screen it lifts or carries
     float puffTimer = 0.0f;
     uint8_t colorIdx = 0;
 };
@@ -69,7 +73,7 @@ struct Wall {
 };
 
 // A door cut out of the desktop itself: the walker grabs a piece of the real screen and swings
-// it open toward the viewer, showing a rainbow tunnel behind; swung shut it fits back with no
+// it open toward the viewer, showing an LCD-subpixel tunnel behind; swung shut it fits back with no
 // trace. Without a copy of the desktop (no host support, preview, tests) it is a wooden door.
 constexpr float DOOR_OPEN_S = 0.6f;
 constexpr float DOOR_CLOSE_S = 0.5f;
@@ -94,6 +98,27 @@ struct Door {
     }
 };
 
+// A piece of the screen a walker picks up and carries off: where it was taken from shows the
+// bare LCD subpixels for a while, fading as the screen fills back in, and wherever it is put
+// down it fades away too.
+constexpr float CHUNK_LIFT_S = 0.35f;
+constexpr float CHUNK_HOLE_S = 5.0f;
+constexpr float CHUNK_FADE_S = 2.5f;
+
+struct Chunk {
+    int id = 0;
+    IRect src;                // where it was cut from
+    IRect at;                 // where it is drawn now
+    bool ready = false;       // its desktop copy arrived, or will not come
+    float waited = 0.0f;
+    float holeAge = 0.0f;     // since it was lifted off the screen
+    float looseAge = -1.0f;   // since it was put down; < 0 while a walker holds it
+    std::vector<uint32_t> px; // the desktop pixels (0x00RRGGBB rows); empty: nothing came
+
+    bool Lifted() const { return ready && !px.empty(); }
+    bool Done() const { return looseAge >= CHUNK_FADE_S && holeAge >= CHUNK_HOLE_S; }
+};
+
 struct WalkersState {
     int frameW = 0;
     int frameH = 0;
@@ -105,6 +130,8 @@ struct WalkersState {
     std::vector<ZzzParticle> particles;
     std::vector<Door> doors;
     int nextDoorId = 0;
+    std::vector<Chunk> chunks;
+    int nextChunkId = 0;
     OverlayDamage damage;
     uint64_t lastTick = 0;
 };
@@ -170,6 +197,15 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
         0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x128, 0x228,
         0x020, 0x050, 0x090, 0x110, 0x190, 0x010, 0x000
     };
+    // Hands up holding something over its head, legs apart then passing.
+    static constexpr uint16_t kCarryA[15] = {
+        0x174, 0x18C, 0x18C, 0x174, 0x124, 0x1FC, 0x020, 0x020,
+        0x020, 0x050, 0x088, 0x104, 0x104, 0x104, 0x000
+    };
+    static constexpr uint16_t kCarryB[15] = {
+        0x174, 0x18C, 0x18C, 0x174, 0x124, 0x1FC, 0x020, 0x020,
+        0x020, 0x020, 0x020, 0x020, 0x020, 0x070, 0x000
+    };
     // Side view facing right, mirrored when heading left: stepping over the top of a wall.
     static constexpr uint16_t kPassing[15] = {
         0x070, 0x088, 0x08C, 0x070, 0x020, 0x020, 0x070, 0x0A8,
@@ -228,12 +264,17 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
     } else if (wk.action == WalkerAction::Peek) {
         DrawBitmap11x15(f, cx, by, kPeek, scale, fg, outline, wk.dir < 0);
         DrawGlyph(f, cx - 2 * scale + wk.dir * 2 * scale, by - 23 * scale, '?', scale, fg, outline);
-    } else if (wk.action == WalkerAction::DoorIn && wk.stateTimer > 0.0f) {
+    } else if (wk.action == WalkerAction::Carry || (wk.action == WalkerAction::Lift && wk.stateTimer < 0.0f)) {
+        const bool a = wk.action == WalkerAction::Lift || (static_cast<int>(wk.animPhase * 1.4f) & 1) == 0;
+        DrawBitmap11x15(f, cx, by, a ? kCarryA : kCarryB, scale, fg, outline);
+    } else if ((wk.action == WalkerAction::DoorIn && wk.stateTimer > 0.0f) || wk.action == WalkerAction::Lift) {
         DrawBitmap11x15(f, cx, by, kReach, scale, fg, outline, wk.dir < 0);
     } else if (wk.action == WalkerAction::Mantle) {
         // Hangs on while its feet are well below the top (stateTimer), then steps over.
         const bool hauling = wk.stateTimer > 6.0f * scale;
         DrawBitmap11x15(f, cx, by, hauling ? kClimbA : kPassing, scale, fg, outline, wk.dir < 0);
+    } else if (wk.action == WalkerAction::Slide) {
+        DrawBitmap11x15(f, cx, by, kClimbA, scale, fg, outline, wk.dir < 0);
     } else if (wk.action == WalkerAction::Climb) {
         const bool a = (static_cast<int>(wk.travel / (4.0f * scale)) & 1) == 0;
         DrawBitmap11x15(f, cx, by, a ? kClimbA : kClimbB, scale, fg, outline, wk.dir < 0);
@@ -352,6 +393,75 @@ void DrawDoor(const Frame& f, const Door& d, int scale, float timeSec) {
     }
 }
 
+// The piece of screen held over a walker's head: chunk-sized, its bottom at the raised hands.
+IRect CarryRect(float x, float y, int scale) {
+    const int cx = static_cast<int>(std::lround(x));
+    const int by = static_cast<int>(std::lround(y));
+    return { cx - 6 * scale, by - 23 * scale, cx + 6 * scale, by - 14 * scale };
+}
+
+// Where a walker cuts a piece out or puts it down: just ahead of it, standing on y.
+IRect ChunkRect(float x, float y, int scale) {
+    const int cx = static_cast<int>(std::lround(x));
+    const int bottom = static_cast<int>(std::lround(y));
+    return { cx - 6 * scale, bottom - 9 * scale, cx + 6 * scale, bottom };
+}
+
+// The bare screen where a piece was lifted off: dim LCD subpixel stripes in the colors it had,
+// fading out as the desktop fills back in.
+void DrawChunkHole(const Frame& f, const Chunk& c, int scale) {
+    const float fill = c.holeAge / CHUNK_HOLE_S;
+    if (fill >= 1.0f) return;
+    float tint[3] = {};
+    for (const uint32_t px : c.px) {
+        tint[0] += static_cast<float>((px >> 16) & 0xFF);
+        tint[1] += static_cast<float>((px >> 8) & 0xFF);
+        tint[2] += static_cast<float>(px & 0xFF);
+    }
+    const float n = 255.0f * static_cast<float>(c.px.size());
+    const auto alpha = static_cast<uint8_t>(255.0f * (1.0f - fill * fill));
+    const int cell = (std::max)(1, scale);
+    const IRect r = IntersectRects(c.src, f.Bounds());
+    for (int y = r.top; y < r.bottom; ++y) {
+        uint32_t* row = f.Row(y);
+        const bool gap = ((y - c.src.top) / cell) % 4 == 3;
+        for (int x = r.left; x < r.right; ++x) {
+            const int col = (x - c.src.left) / cell;
+            uint8_t ch[3] = { 4, 4, 6 };
+            if (!gap && col % 4 != 3) {
+                const int stripe = col % 4;
+                ch[stripe] = static_cast<uint8_t>(255.0f * (0.15f + 0.45f * tint[stripe] / n));
+            }
+            BlendPremul(row[x], PremulARGB(alpha, ch[0], ch[1], ch[2]));
+        }
+    }
+}
+
+// The piece itself, wherever it is now, with a dark rim; fading once put down.
+void DrawChunk(const Frame& f, const Chunk& c) {
+    const float fade = c.looseAge < 0.0f ? 1.0f : 1.0f - c.looseAge / CHUNK_FADE_S;
+    if (fade <= 0.0f) return;
+    const auto alpha = static_cast<uint8_t>(255.0f * fade);
+    const IRect& a = c.at;
+    const int w = c.src.right - c.src.left;
+    const int h = c.src.bottom - c.src.top;
+    const IRect rim = IntersectRects({ a.left - 1, a.top - 1, a.right + 1, a.bottom + 1 }, f.Bounds());
+    for (int y = rim.top; y < rim.bottom; ++y) {
+        uint32_t* row = f.Row(y);
+        const int sy = std::clamp((y - a.top) * h / (std::max)(1, a.bottom - a.top), 0, h - 1);
+        for (int x = rim.left; x < rim.right; ++x) {
+            const bool edge = y < a.top || y >= a.bottom || x < a.left || x >= a.right;
+            uint32_t rgb = 0x0A0C12;
+            if (!edge) {
+                const int sx = std::clamp((x - a.left) * w / (std::max)(1, a.right - a.left), 0, w - 1);
+                rgb = c.px[static_cast<size_t>(sy) * w + sx];
+            }
+            BlendPremul(row[x], PremulARGB(alpha, static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8),
+                                           static_cast<uint8_t>(rgb)));
+        }
+    }
+}
+
 // A walker's color for the Colors setting: its pastel, a hue that drifts with time (each
 // walker a sixth of the wheel apart), or the chosen theme color for all.
 void WalkerColor(uint8_t idx, float timeSec, uint8_t& r, uint8_t& g, uint8_t& b) {
@@ -459,7 +569,7 @@ void AdoptPlatforms(WalkersState& s, std::vector<DesktopPlatform> next, const st
         int found = -1;
         float nx = wk.x;
         float ny = wk.y;
-        if (wk.action == WalkerAction::Climb || wk.action == WalkerAction::Mantle) {
+        if (wk.action == WalkerAction::Climb || wk.action == WalkerAction::Mantle || wk.action == WalkerAction::Slide) {
             if (wk.wallIdx < 0 || wk.wallIdx >= static_cast<int>(s.walls.size())) continue;
             const Wall& old = s.walls[wk.wallIdx];
             for (int w = 0; w < static_cast<int>(nextWalls.size()) && found < 0; ++w) {
@@ -573,6 +683,7 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         s.walkers.clear();
         s.particles.clear();
         s.doors.clear();
+        s.chunks.clear();
         data->desktopCopies.clear();
         s.lastTick = now;
     } else if (s.platformsVersion != data->desktopPlatformsVersion && !data->desktopPlatforms.empty()) {
@@ -769,6 +880,67 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         wk.action = WalkerAction::DoorOut;
     };
 
+    // At the end of a window's top edge: a wall going down from that corner (the window's side
+    // or a line in screen content) that the walker can hug from outside. It turns to face the
+    // wall, swings over the edge and slides down.
+    auto trySlide = [&](Walker& wk, const IRect& plat) -> bool {
+        const int edgeX = wk.dir > 0 ? plat.right : plat.left;
+        for (int w = 0; w < static_cast<int>(s.walls.size()); ++w) {
+            const Wall& wall = s.walls[w];
+            if (!(wk.dir > 0 ? wall.fromRight : wall.fromLeft)) continue;
+            if (std::abs(wall.x - edgeX) > 4 * scale) continue;
+            if (wall.top < plat.top - 4 * scale || wall.top > plat.top + 6 * scale) continue;
+            if (wall.bottom - plat.top < 30 * scale) continue;
+            wk.dir = -wk.dir;
+            wk.platIdx = -1;
+            wk.wallIdx = w;
+            wk.vx = 0.0f;
+            wk.vy = 0.0f;
+            wk.action = WalkerAction::Slide;
+            return true;
+        }
+        return false;
+    };
+
+    auto findChunk = [&](int id) -> Chunk* {
+        for (Chunk& c : s.chunks) {
+            if (c.id == id) return &c;
+        }
+        return nullptr;
+    };
+
+    // Reaches for the piece of screen just ahead, asking the host for a copy of it.
+    auto startLift = [&](Walker& wk) -> bool {
+        if (!data->canCopyDesktop || s.chunks.size() >= 4) return false;
+        const IRect& plat = s.platforms[wk.platIdx].rect;
+        const float x = wk.x + wk.dir * 10.0f * scale;
+        if (x < plat.left + 7.0f * scale || x > plat.right - 7.0f * scale) return false;
+        Chunk c;
+        c.id = s.nextChunkId++;
+        c.src = ChunkRect(x, static_cast<float>(plat.top), scale);
+        c.at = c.src;
+        data->desktopCopyRequests.push_back(c.src);
+        s.chunks.push_back(std::move(c));
+        wk.chunkId = s.chunks.back().id;
+        wk.action = WalkerAction::Lift;
+        wk.stateTimer = 0.0f;
+        return true;
+    };
+
+    // Puts the piece down just ahead, on whatever it stands on, to fade away there.
+    auto dropChunk = [&](Walker& wk) {
+        if (Chunk* c = findChunk(wk.chunkId)) {
+            if (wk.platIdx >= 0 && wk.action == WalkerAction::Carry) {
+                const IRect& plat = s.platforms[wk.platIdx].rect;
+                const float x = std::clamp(wk.x + wk.dir * 10.0f * scale, static_cast<float>(plat.left + 6 * scale),
+                                           static_cast<float>(plat.right - 6 * scale));
+                c->at = ChunkRect(x, static_cast<float>(plat.top), scale);
+            }
+            c->looseAge = 0.0f;
+        }
+        wk.chunkId = -1;
+    };
+
     // Update each walker's state machine
     for (size_t i = 0; i < s.walkers.size(); ++i) {
         Walker& wk = s.walkers[i];
@@ -783,7 +955,6 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             const IRect& plat = s.platforms[wk.platIdx].rect;
             const float prevX = wk.x;
             wk.x += wk.dir * walkSpeed * dt;
-            wk.travel += walkSpeed * dt;
             wk.y = static_cast<float>(plat.top);
             wk.stateTimer -= dt;
 
@@ -812,10 +983,12 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
                 const bool isFloor = wk.platIdx == s.floorIdx;
                 const int edgeRoll = Rand() % 100;
                 wk.x = std::clamp(wk.x, plat.left + margin, plat.right - margin);
-                if (!isFloor && edgeRoll < 55) {
+                if (!isFloor && edgeRoll < 30 && trySlide(wk, plat)) {
+                    continue;
+                } else if (!isFloor && edgeRoll < 60) {
                     wk.action = WalkerAction::Peek;
                     wk.stateTimer = 0.9f + static_cast<float>(Rand() % 6) * 0.1f;
-                } else if (!isFloor && edgeRoll < 75) {
+                } else if (!isFloor && edgeRoll < 78) {
                     wk.action = WalkerAction::Sit;
                     wk.stateTimer = 1.6f + static_cast<float>(Rand() % 20) * 0.1f;
                 } else {
@@ -823,9 +996,11 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
                 }
             } else if (wk.stateTimer <= 0.0f) {
                 const int roll = Rand() % 100;
-                if (roll < 25 && startDoor(wk)) {
+                if (roll < 18 && startDoor(wk)) {
                     continue;
-                } else if (roll < 32 && tryJumpUp(wk)) {
+                } else if (roll < 30 && startLift(wk)) {
+                    continue;
+                } else if (roll < 36 && tryJumpUp(wk)) {
                     continue;
                 } else if (roll < 55) {
                     startFall(wk, 0.9f, 0.85f); // playful hop in stride
@@ -853,7 +1028,6 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             wk.stateTimer = 0.0f;
             const float doorX = static_cast<float>(door->rect.left + door->rect.right) * 0.5f;
             wk.x += wk.dir * walkSpeed * dt;
-            wk.travel += walkSpeed * dt;
             if ((doorX - wk.x) * wk.dir <= 0.0f) {
                 wk.x = doorX;
                 wk.platIdx = -1;
@@ -866,6 +1040,79 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         } else if (wk.action == WalkerAction::DoorOut) {
             const Door* door = findDoor(wk.doorId);
             if (!door || (door->ready && door->age >= DOOR_OPEN_S * 0.8f)) resumeWalk(wk);
+        } else if (wk.action == WalkerAction::Lift) {
+            // stateTimer >= 0: reaching while the copy comes; < 0: raising it, counting up to 0.
+            Chunk* c = findChunk(wk.chunkId);
+            if (!c || (c->ready && c->px.empty()) || wk.platIdx < 0) {
+                if (c) c->looseAge = CHUNK_FADE_S;
+                wk.chunkId = -1;
+                resumeWalk(wk);
+                continue;
+            }
+            if (!c->ready) continue;
+            if (wk.stateTimer >= 0.0f) wk.stateTimer = -CHUNK_LIFT_S;
+            wk.stateTimer += dt;
+            const float k = std::clamp(1.0f + wk.stateTimer / CHUNK_LIFT_S, 0.0f, 1.0f);
+            const IRect head = CarryRect(wk.x, wk.y, scale);
+            const auto mix = [k](int a, int b) { return a + static_cast<int>(std::lround((b - a) * k)); };
+            c->at = { mix(c->src.left, head.left), mix(c->src.top, head.top), mix(c->src.right, head.right),
+                      mix(c->src.bottom, head.bottom) };
+            if (wk.stateTimer >= 0.0f) {
+                wk.action = WalkerAction::Carry;
+                wk.stateTimer = 3.0f + static_cast<float>(Rand() % 30) * 0.1f;
+            }
+        } else if (wk.action == WalkerAction::Carry) {
+            if (wk.platIdx < 0 || wk.platIdx >= static_cast<int>(s.platforms.size())) {
+                wk.action = WalkerAction::Fall;
+                dropChunk(wk);
+                continue;
+            }
+            const IRect& plat = s.platforms[wk.platIdx].rect;
+            wk.x += wk.dir * walkSpeed * 0.8f * dt;
+            wk.y = static_cast<float>(plat.top);
+            const float margin = 8.0f * scale;
+            if (wk.x <= plat.left + margin || wk.x >= plat.right - margin) {
+                wk.x = std::clamp(wk.x, plat.left + margin, plat.right - margin);
+                wk.dir = -wk.dir;
+            }
+            if (Chunk* c = findChunk(wk.chunkId)) c->at = CarryRect(wk.x, wk.y, scale);
+            wk.stateTimer -= dt;
+            if (wk.stateTimer <= 0.0f) {
+                dropChunk(wk);
+                resumeWalk(wk);
+            }
+        } else if (wk.action == WalkerAction::Slide) {
+            if (wk.wallIdx < 0 || wk.wallIdx >= static_cast<int>(s.walls.size())) {
+                wk.wallIdx = -1;
+                wk.action = WalkerAction::Fall;
+                continue;
+            }
+            const Wall& wall = s.walls[wk.wallIdx];
+            // Swings out to hug the wall while it starts to slide, picking up speed.
+            const float hugX = ClimbX(wall, wk.dir, scale);
+            const float step = walkSpeed * 1.5f * dt;
+            wk.x = std::abs(hugX - wk.x) <= step ? hugX : wk.x + (hugX > wk.x ? step : -step);
+            wk.vy = (std::min)(wk.vy + gravity * 0.3f * dt, climbSpeed * 2.5f);
+            const float prevY = wk.y;
+            wk.y += wk.vy * dt;
+            for (int p = 0; p < static_cast<int>(s.platforms.size()); ++p) {
+                const IRect& plat = s.platforms[p].rect;
+                if (wk.x >= plat.left && wk.x <= plat.right && prevY <= plat.top && wk.y >= plat.top) {
+                    wk.y = static_cast<float>(plat.top);
+                    wk.platIdx = p;
+                    wk.wallIdx = -1;
+                    wk.vy = 0.0f;
+                    wk.dir = -wk.dir; // steps away from the wall
+                    resumeWalk(wk);
+                    break;
+                }
+            }
+            if (wk.action == WalkerAction::Slide && wk.y >= static_cast<float>(wall.bottom)) {
+                // Off the bottom of the wall: lets go and drops.
+                wk.wallIdx = -1;
+                wk.action = WalkerAction::Fall;
+                wk.vx = -wk.dir * walkSpeed * 0.25f;
+            }
         } else if (wk.action == WalkerAction::Peek) {
             wk.stateTimer -= dt;
             if (wk.stateTimer <= 0.0f) {
@@ -970,8 +1217,13 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         }
     }
 
-    // Doors waiting for their piece of desktop take it when it arrives; copies nobody waits
-    // for any more are dropped.
+    // A walker that stopped holding its piece (knocked off its platform) lets it go where it is.
+    for (Walker& wk : s.walkers) {
+        if (wk.chunkId >= 0 && wk.action != WalkerAction::Lift && wk.action != WalkerAction::Carry) dropChunk(wk);
+    }
+
+    // Doors and pieces waiting for their bit of desktop take it when it arrives; copies nobody
+    // waits for any more are dropped.
     for (Door& d : s.doors) {
         if (d.ready) continue;
         const size_t size = static_cast<size_t>(d.rect.right - d.rect.left) * (d.rect.bottom - d.rect.top);
@@ -983,7 +1235,33 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             }
         }
     }
+    for (Chunk& c : s.chunks) {
+        if (c.ready) continue;
+        const size_t size = static_cast<size_t>(c.src.right - c.src.left) * (c.src.bottom - c.src.top);
+        for (ScreenData::DesktopCopy& copy : data->desktopCopies) {
+            if (copy.rect == c.src && copy.px.size() == size) {
+                c.px = std::move(copy.px);
+                c.ready = true;
+                break;
+            }
+        }
+    }
     data->desktopCopies.clear();
+    for (size_t i = 0; i < s.chunks.size();) {
+        Chunk& c = s.chunks[i];
+        if (!c.ready) {
+            c.waited += dt;
+            c.ready = c.waited >= DOOR_WAIT_S;
+        } else if (c.Lifted()) {
+            c.holeAge += dt;
+        }
+        if (c.looseAge >= 0.0f) c.looseAge += dt;
+        if (c.Done() || (c.looseAge >= CHUNK_FADE_S && !c.Lifted())) {
+            s.chunks.erase(s.chunks.begin() + static_cast<ptrdiff_t>(i));
+            continue;
+        }
+        ++i;
+    }
     for (size_t i = 0; i < s.doors.size();) {
         Door& d = s.doors[i];
         if (!d.ready) {
@@ -1026,6 +1304,11 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         const IRect& r = d.rect;
         s.damage.Add({ r.left - 1, r.top - 3 * scale, r.right + 1, r.bottom + 2 * scale });
     }
+    for (const Chunk& c : s.chunks) {
+        if (!c.Lifted()) continue;
+        s.damage.Add(c.src);
+        s.damage.Add({ c.at.left - 1, c.at.top - 1, c.at.right + 1, c.at.bottom + 1 });
+    }
     for (const ZzzParticle& p : s.particles) {
         const int px = static_cast<int>(p.x);
         const int py = static_cast<int>(p.y);
@@ -1050,13 +1333,21 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         }
     }
 
+    for (const Chunk& c : s.chunks) {
+        if (c.Lifted()) DrawChunkHole(frame, c, scale);
+    }
     for (const Door& d : s.doors) DrawDoor(frame, d, scale, timeSec);
+    for (const Chunk& c : s.chunks) {
+        if (c.Lifted() && c.looseAge >= 0.0f) DrawChunk(frame, c);
+    }
 
     // Draw walkers
     const uint32_t outline = PremulARGB(215, 10, 12, 18);
     for (const Walker& wk : s.walkers) {
         uint8_t r = 0, g = 0, b = 0;
         WalkerColor(wk.colorIdx, timeSec, r, g, b);
+        // A piece held up goes under the hands gripping it.
+        if (const Chunk* c = wk.chunkId >= 0 ? findChunk(wk.chunkId) : nullptr; c && c->Lifted()) DrawChunk(frame, *c);
         DrawWalkerSprite(frame, wk, scale, PremulARGB(248, r, g, b), outline);
     }
 

@@ -70,7 +70,7 @@ so it needs no GPU.
 | 43  | **Rubik's Cube Solver** | 3D cube scrambles itself, then solves layer by layer (cross, corners, middle, last layer) with the moves shown |
 | 44  | **Monitor Glitch** | Transparent monitor signal artifacts, RGB tears, dead pixels and VRAM glitches over your live desktop |
 | 45  | **PCB Auto-Router** | Transparent 45-degree circuit traces, vias and signal pulses routed through empty desktop zones |
-| 46  | **Window Walkers** | Transparent ASCII creatures that walk along real window titlebars and toolbars, climb window sides and panel edges, peek over edges, nap and wave; they ride along when windows move and react when screen content changes |
+| 46  | **Window Walkers** | Transparent ASCII creatures that walk along real window titlebars and toolbars, climb window sides and panel edges, slide down them, peek over edges, nap and wave, open doors cut out of the desktop and carry pieces of the screen around; they ride along when windows move and react when screen content changes |
 | 47  | **Pop-up Shells** | Transparent hacker terminals popping open, rapidly scrolling logs, hex dumps and packets, then closing |
 
 ---
