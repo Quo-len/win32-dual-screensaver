@@ -94,5 +94,17 @@ struct ScreenData {
     std::vector<IRect> desktopWalls;
     int desktopPlatformsVersion = 0;
 
+    // Copies of the desktop under the window, for savers that cut pieces out of it (Window
+    // Walkers' doors). Only a host that sets canCopyDesktop serves them: a saver adds a rect to
+    // desktopCopyRequests and finds its pixels (0x00RRGGBB rows, rect-sized) in desktopCopies a
+    // few frames later. The saver's own drawing is not in them.
+    struct DesktopCopy {
+        IRect rect;
+        std::vector<uint32_t> px;
+    };
+    bool canCopyDesktop = false;
+    std::vector<IRect> desktopCopyRequests;
+    std::vector<DesktopCopy> desktopCopies;
+
     int frameCounter = 0;
 };

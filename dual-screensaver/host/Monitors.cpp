@@ -390,6 +390,27 @@ ContentLines ScanContent(const RECT& rect)
 	return lines;
 }
 
+// The screen's pixels in `screen` as 0x00RRGGBB rows. The caller hides its own windows from
+// capture first. Safe to call from any thread.
+std::vector<uint32_t> CopyScreen(const RECT& screen)
+{
+	const int w = screen.right - screen.left;
+	const int h = screen.bottom - screen.top;
+	std::vector<uint32_t> px;
+	if (w <= 0 || h <= 0) return px;
+	HDC hdcScreen = GetDC(NULL);
+	if (!hdcScreen) return px;
+	{
+		SampledCopy copy(hdcScreen, w, h);
+		if (copy.px && BitBlt(copy.dc, 0, 0, w, h, hdcScreen, screen.left, screen.top, SRCCOPY)) {
+			GdiFlush();
+			px.assign(copy.px, copy.px + static_cast<size_t>(w) * h);
+		}
+	}
+	ReleaseDC(NULL, hdcScreen);
+	return px;
+}
+
 // The surfaces walkers see: window top edges, the content ledges not crowding them, and the
 // taskbar (or the bottom of the screen without one) as the floor.
 std::vector<DesktopPlatform> ComposePlatforms(const RECT& rect, const std::vector<IRect>& ledges)
@@ -490,6 +511,14 @@ struct ContentScan {
 	ContentLines lines;
 };
 
+// A piece of the desktop a saver asked for, in its window's pixels and on the screen.
+struct CopyJob {
+	HWND hwnd = NULL;
+	IRect local;
+	RECT screen = {};
+	std::vector<uint32_t> px;
+};
+
 struct DesktopWatch {
 	HWINEVENTHOOK hooks[2] = {};
 	bool windowsChanged = false;
@@ -499,6 +528,8 @@ struct DesktopWatch {
 	uint64_t lastScanMs = 0;
 	std::future<std::vector<ContentScan>> scan;
 	bool scanAfterMove = false;
+	std::future<std::vector<CopyJob>> copies;
+	bool hiddenFromCapture = false;
 } s_watch;
 
 constexpr uint64_t WINDOWS_REFRESH_MS = 50; // follow a moving window at 20 Hz
@@ -553,6 +584,7 @@ void OpenWindow(const RECT& rect, bool isPrimary)
 			data->desktopObstacles = std::move(obstacles);
 			data->desktopPlatforms = std::move(platforms);
 			data->desktopWalls = std::move(walls);
+			data->canCopyDesktop = def && def->id == WALKERS_ID && def->IsTransparent();
 			// The first scan is trusted: nothing has moved yet.
 			data->contentLedges = { lines.ledges, lines.ledges };
 			data->contentWalls = { lines.walls, lines.walls };
@@ -662,12 +694,51 @@ void RefreshDesktopPlatforms()
 		return WantsPlatforms(data) ? data : nullptr;
 	};
 
+	// Screen copies include layered windows: the walkers' windows are hidden from capture
+	// (they stay on screen) while any scan or copy is running.
+	auto hideFromCapture = [&](bool hide) {
+		if (hide == s_watch.hiddenFromCapture) return;
+		for (HWND hwnd : s_windows) {
+			if (walkersScreen(hwnd)) SetWindowDisplayAffinity(hwnd, hide ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+		}
+		s_watch.hiddenFromCapture = hide;
+	};
+
+	if (s_watch.copies.valid() && s_watch.copies.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+		for (CopyJob& job : s_watch.copies.get()) {
+			HostScreen* data = IsWindow(job.hwnd) ? walkersScreen(job.hwnd) : nullptr;
+			if (data && !job.px.empty()) data->desktopCopies.push_back({ job.local, std::move(job.px) });
+		}
+	}
+	if (!s_watch.copies.valid()) {
+		std::vector<CopyJob> jobs;
+		for (HWND hwnd : s_windows) {
+			HostScreen* data = walkersScreen(hwnd);
+			RECT win;
+			if (!data || data->desktopCopyRequests.empty() || !GetWindowRect(hwnd, &win)) continue;
+			for (const IRect& r : data->desktopCopyRequests) {
+				CopyJob job;
+				job.hwnd = hwnd;
+				job.local = r;
+				job.screen = { win.left + r.left, win.top + r.top, win.left + r.right, win.top + r.bottom };
+				jobs.push_back(std::move(job));
+			}
+			data->desktopCopyRequests.clear();
+		}
+		if (!jobs.empty()) {
+			hideFromCapture(true);
+			s_watch.copies = std::async(std::launch::async, [jobs = std::move(jobs)]() mutable {
+				for (CopyJob& job : jobs) job.px = CopyScreen(job.screen);
+				return std::move(jobs);
+			});
+		}
+	}
+
 	bool published = false;
 	if (s_watch.scan.valid() && s_watch.scan.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
 		for (ContentScan& result : s_watch.scan.get()) {
 			HostScreen* data = IsWindow(result.hwnd) ? walkersScreen(result.hwnd) : nullptr;
 			if (!data) continue;
-			SetWindowDisplayAffinity(result.hwnd, WDA_NONE);
 			UpdateStableLines(data->contentLedges, std::move(result.lines.ledges), s_watch.scanAfterMove, SameLedge);
 			UpdateStableLines(data->contentWalls, std::move(result.lines.walls), s_watch.scanAfterMove, SameWall);
 			publish(result.hwnd, data);
@@ -681,10 +752,9 @@ void RefreshDesktopPlatforms()
 		for (HWND hwnd : s_windows) {
 			ContentScan job;
 			job.hwnd = hwnd;
-			if (!walkersScreen(hwnd) || !GetWindowRect(hwnd, &job.rect)) continue;
-			SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
-			jobs.push_back(std::move(job));
+			if (walkersScreen(hwnd) && GetWindowRect(hwnd, &job.rect)) jobs.push_back(std::move(job));
 		}
+		hideFromCapture(true);
 		s_watch.scanAfterMove = settled;
 		s_watch.settleScan = false;
 		s_watch.lastScanMs = now;
@@ -701,11 +771,13 @@ void RefreshDesktopPlatforms()
 		s_watch.windowsChanged = false;
 		s_watch.lastWindowsMs = now;
 	}
+	if (!s_watch.scan.valid() && !s_watch.copies.valid()) hideFromCapture(false);
 }
 
 void StopDesktopWatch()
 {
 	if (s_watch.scan.valid()) s_watch.scan.wait();
+	if (s_watch.copies.valid()) s_watch.copies.wait();
 	for (HWINEVENTHOOK& hook : s_watch.hooks) {
 		if (hook) UnhookWinEvent(hook);
 		hook = NULL;

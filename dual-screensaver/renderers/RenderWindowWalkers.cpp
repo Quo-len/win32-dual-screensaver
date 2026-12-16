@@ -21,7 +21,11 @@ enum class WalkerAction : uint8_t {
     Wave,
     Sit,
     Peek,  // stops at an edge, looks down with a '?', then jumps or turns back
-    Climb, // hangs on a wall (wallIdx) and climbs to its top
+    Climb,  // hangs on a wall (wallIdx) and climbs to its top
+    Mantle, // pulls itself up over the top of the wall and steps on
+    DoorIn, // pulls its door open (stateTimer > 0 while pulling), then walks in
+    Inside, // gone through a door; comes out of another one when stateTimer runs out
+    DoorOut,// hidden behind its exit door until the door has swung open
 };
 
 struct Walker {
@@ -31,11 +35,13 @@ struct Walker {
     float vy = 0.0f;
     int dir = 1;
     int platIdx = -1; // platform stood on, -1 while falling or climbing
-    int wallIdx = -1; // wall climbed
+    int wallIdx = -1; // wall climbed, or jumped at to grab
     WalkerAction action = WalkerAction::Fall;
     float stateTimer = 0.0f;
     float waveCooldown = 0.0f;
     float animPhase = 0.0f;
+    int doorId = -1;     // the door it is opening or coming out of
+    float travel = 0.0f; // pixels walked or climbed, to step the walk and climb poses with the motion
     float puffTimer = 0.0f;
     uint8_t colorIdx = 0;
 };
@@ -62,6 +68,32 @@ struct Wall {
     int platIdx = -1;       // that window's top edge
 };
 
+// A door cut out of the desktop itself: the walker grabs a piece of the real screen and swings
+// it open toward the viewer, showing a rainbow tunnel behind; swung shut it fits back with no
+// trace. Without a copy of the desktop (no host support, preview, tests) it is a wooden door.
+constexpr float DOOR_OPEN_S = 0.6f;
+constexpr float DOOR_CLOSE_S = 0.5f;
+constexpr float DOOR_WAIT_S = 0.6f; // longest wait for the desktop copy
+
+struct Door {
+    int id = 0;
+    IRect rect;                 // the piece of screen, in frame pixels
+    bool hingeRight = false;
+    bool ready = false;         // its desktop copy arrived, or will not come
+    float waited = 0.0f;
+    float age = 0.0f;           // since it started to swing open
+    float hold = 0.0f;          // seconds it stays open
+    std::vector<uint32_t> leaf; // the desktop pixels it is cut from (0x00RRGGBB rows)
+
+    float Life() const { return DOOR_OPEN_S + hold + DOOR_CLOSE_S; }
+    float Openness() const {
+        if (!ready) return 0.0f;
+        if (age < DOOR_OPEN_S) return age / DOOR_OPEN_S;
+        if (age < DOOR_OPEN_S + hold) return 1.0f;
+        return (std::max)(0.0f, 1.0f - (age - DOOR_OPEN_S - hold) / DOOR_CLOSE_S);
+    }
+};
+
 struct WalkersState {
     int frameW = 0;
     int frameH = 0;
@@ -71,6 +103,8 @@ struct WalkersState {
     std::vector<Wall> walls;
     std::vector<Walker> walkers;
     std::vector<ZzzParticle> particles;
+    std::vector<Door> doors;
+    int nextDoorId = 0;
     OverlayDamage damage;
     uint64_t lastTick = 0;
 };
@@ -136,6 +170,11 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
         0x070, 0x088, 0x088, 0x070, 0x020, 0x0F8, 0x128, 0x228,
         0x020, 0x050, 0x090, 0x110, 0x190, 0x010, 0x000
     };
+    // Side view facing right, mirrored when heading left: stepping over the top of a wall.
+    static constexpr uint16_t kPassing[15] = {
+        0x070, 0x088, 0x08C, 0x070, 0x020, 0x020, 0x070, 0x0A8,
+        0x020, 0x020, 0x030, 0x028, 0x028, 0x020, 0x000
+    };
     static constexpr uint16_t kFall[15] = {
         0x070, 0x088, 0x28A, 0x272, 0x124, 0x0F8, 0x020, 0x020,
         0x020, 0x050, 0x088, 0x104, 0x088, 0x000, 0x000
@@ -161,6 +200,10 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
         0x000, 0x01C, 0x022, 0x022, 0x01C, 0x020, 0x1F0, 0x240,
         0x040, 0x060, 0x090, 0x108, 0x108, 0x108, 0x000
     };
+    static constexpr uint16_t kReach[15] = {
+        0x070, 0x088, 0x08C, 0x070, 0x020, 0x03F, 0x060, 0x0A0,
+        0x020, 0x050, 0x088, 0x088, 0x088, 0x18C, 0x000
+    };
     static constexpr uint16_t kClimbA[15] = {
         0x000, 0x071, 0x08A, 0x08C, 0x070, 0x020, 0x03C, 0x022,
         0x021, 0x050, 0x048, 0x086, 0x081, 0x080, 0x000
@@ -170,6 +213,7 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
         0x020, 0x050, 0x088, 0x084, 0x083, 0x080, 0x000
     };
 
+    if (wk.action == WalkerAction::Inside || wk.action == WalkerAction::DoorOut) return;
     const int cx = static_cast<int>(std::lround(wk.x));
     const int by = static_cast<int>(std::lround(wk.y));
 
@@ -184,8 +228,14 @@ void DrawWalkerSprite(const Frame& f, const Walker& wk, int scale, uint32_t fg, 
     } else if (wk.action == WalkerAction::Peek) {
         DrawBitmap11x15(f, cx, by, kPeek, scale, fg, outline, wk.dir < 0);
         DrawGlyph(f, cx - 2 * scale + wk.dir * 2 * scale, by - 23 * scale, '?', scale, fg, outline);
+    } else if (wk.action == WalkerAction::DoorIn && wk.stateTimer > 0.0f) {
+        DrawBitmap11x15(f, cx, by, kReach, scale, fg, outline, wk.dir < 0);
+    } else if (wk.action == WalkerAction::Mantle) {
+        // Hangs on while its feet are well below the top (stateTimer), then steps over.
+        const bool hauling = wk.stateTimer > 6.0f * scale;
+        DrawBitmap11x15(f, cx, by, hauling ? kClimbA : kPassing, scale, fg, outline, wk.dir < 0);
     } else if (wk.action == WalkerAction::Climb) {
-        const bool a = (static_cast<int>(wk.animPhase * 1.4f) & 1) == 0;
+        const bool a = (static_cast<int>(wk.travel / (4.0f * scale)) & 1) == 0;
         DrawBitmap11x15(f, cx, by, a ? kClimbA : kClimbB, scale, fg, outline, wk.dir < 0);
     } else if (wk.action == WalkerAction::Fall) {
         DrawBitmap11x15(f, cx, by, kFall, scale, fg, outline);
@@ -202,6 +252,104 @@ IRect WalkerBox(const Walker& wk, int scale) {
     const int cx = static_cast<int>(std::lround(wk.x));
     const int by = static_cast<int>(std::lround(wk.y));
     return { cx - 6 * scale - 1, by - 24 * scale - 1, cx + 6 * scale + 1, by + 4 * scale + 2 };
+}
+
+// The piece of screen a door is cut from: centered on x, standing on y.
+IRect DoorRect(float x, float y, int scale) {
+    const int w = 10 * scale;
+    const int h = 18 * scale;
+    const int x0 = static_cast<int>(std::lround(x)) - w / 2;
+    const int bottom = static_cast<int>(std::lround(y));
+    return { x0, bottom - h, x0 + w, bottom };
+}
+
+uint32_t ShadeRgb(uint32_t c, float k) {
+    const auto ch = [k](uint32_t v) { return static_cast<uint32_t>((std::min)(255.0f, static_cast<float>(v & 0xFF) * k)); };
+    return 0xFF000000u | (ch(c >> 16) << 16) | (ch(c >> 8) << 8) | ch(c);
+}
+
+// The hole: a tunnel lined with magnified LCD subpixels (red, green and blue stripes in
+// cells) flowing out of a vanishing point that drifts, darker the deeper it goes, each stripe
+// as bright as that channel of the cut-out piece, with a dark crack along the cut. The leaf: the cut-out
+// piece turning up to 80 degrees toward the viewer on its hinge, each column a slice of it in
+// perspective (narrower as it turns, the free edge taller and the face darker).
+void DrawDoor(const Frame& f, const Door& d, int scale, float timeSec) {
+    const float open = d.Openness();
+    if (open <= 0.0f) return; // shut: the desktop itself shows, nothing to draw
+    const IRect& r = d.rect;
+    const int w = r.right - r.left;
+    const int h = r.bottom - r.top;
+    const float hw = static_cast<float>(w) * 0.5f;
+    const float hh = static_cast<float>(h) * 0.5f;
+    const float vpX = static_cast<float>(r.left) + hw + std::sin(timeSec * 1.3f) * hw * 0.35f;
+    const float vpY = static_cast<float>(r.top) + hh * 0.85f + std::cos(timeSec * 0.9f) * hh * 0.2f;
+    float tint[3] = { 0.5f, 0.5f, 0.5f };
+    if (!d.leaf.empty()) {
+        uint64_t sum[3] = {};
+        for (const uint32_t c : d.leaf) {
+            sum[0] += (c >> 16) & 0xFF;
+            sum[1] += (c >> 8) & 0xFF;
+            sum[2] += c & 0xFF;
+        }
+        for (int ch = 0; ch < 3; ++ch) {
+            tint[ch] = static_cast<float>(sum[ch]) / (255.0f * static_cast<float>(d.leaf.size()));
+        }
+    }
+    const IRect hole = IntersectRects(r, f.Bounds());
+    for (int y = hole.top; y < hole.bottom; ++y) {
+        uint32_t* row = f.Row(y);
+        const float dy = (static_cast<float>(y) + 0.5f - vpY) / hh;
+        for (int x = hole.left; x < hole.right; ++x) {
+            const float dx = (static_cast<float>(x) + 0.5f - vpX) / hw;
+            const float ax = std::abs(dx);
+            const float ay = std::abs(dy) * 0.85f;
+            const bool side = ax >= ay;
+            const float depth = 1.0f / (std::max)((std::max)(ax, ay), 0.06f);
+            // Across the wall, then into it: sides and floor/ceiling get their own offsets.
+            float across = side ? dy / (std::max)(ax, 0.06f) : dx / (std::max)(ay, 0.06f);
+            if (side) across += dx < 0.0f ? 3.1f : 0.0f;
+            else across += 7.3f;
+            const float sub = across * 9.0f;
+            const float along = (depth + timeSec * 1.5f) * 2.4f;
+            const bool gap = sub - std::floor(sub) < 0.18f || along - std::floor(along) < 0.2f;
+            uint32_t rgb = 0x060608;
+            if (!gap) {
+                const int stripe = ((static_cast<int>(std::floor(sub)) % 3) + 3) % 3;
+                const auto level = static_cast<uint32_t>(255.0f * (0.35f + 0.65f * tint[stripe]));
+                rgb = level << (16 - 8 * stripe);
+            }
+            row[x] = ShadeRgb(rgb, std::exp(-(depth - 1.0f) * 0.28f));
+        }
+    }
+    const uint32_t crack = PremulARGB(255, 8, 8, 12);
+    FillRectPremul(f, r.left, r.top, r.right, r.top + 1, crack);
+    FillRectPremul(f, r.left, r.top, r.left + 1, r.bottom, crack);
+    FillRectPremul(f, r.right - 1, r.top, r.right, r.bottom, crack);
+
+    const float angle = open * 1.4f;
+    const int leafW = static_cast<int>(std::lround(static_cast<float>(w) * std::cos(angle)));
+    const float grow = static_cast<float>(h) * 0.2f * std::sin(angle);
+    const float face = 1.0f - 0.35f * std::sin(angle);
+    for (int k = 0; k < leafW; ++k) {
+        const float t = leafW > 1 ? static_cast<float>(k) / static_cast<float>(leafW - 1) : 0.0f;
+        const int x = d.hingeRight ? r.right - 1 - k : r.left + k;
+        if (x < 0 || x >= f.width) continue;
+        const int fromHinge = (std::min)(w - 1, k * w / leafW);
+        const int srcCol = d.hingeRight ? w - 1 - fromHinge : fromHinge;
+        const int top = r.top - static_cast<int>(grow * t * 0.5f);
+        const int bottom = r.bottom + static_cast<int>(grow * t * 0.25f);
+        const float shade = k == leafW - 1 ? face * 0.45f : face;
+        for (int y = (std::max)(0, top); y < (std::min)(f.height, bottom); ++y) {
+            const int srcRow = std::clamp((y - top) * h / (std::max)(1, bottom - top), 0, h - 1);
+            uint32_t c = 0x704A2A; // wood
+            if (!d.leaf.empty()) {
+                c = d.leaf[static_cast<size_t>(srcRow) * w + srcCol];
+            } else if ((srcCol / scale) % 4 == 0) {
+                c = 0x5A3A20;
+            }
+            f.Row(y)[x] = ShadeRgb(c, shade);
+        }
+    }
 }
 
 // A walker's color for the Colors setting: its pastel, a hue that drifts with time (each
@@ -311,7 +459,7 @@ void AdoptPlatforms(WalkersState& s, std::vector<DesktopPlatform> next, const st
         int found = -1;
         float nx = wk.x;
         float ny = wk.y;
-        if (wk.action == WalkerAction::Climb) {
+        if (wk.action == WalkerAction::Climb || wk.action == WalkerAction::Mantle) {
             if (wk.wallIdx < 0 || wk.wallIdx >= static_cast<int>(s.walls.size())) continue;
             const Wall& old = s.walls[wk.wallIdx];
             for (int w = 0; w < static_cast<int>(nextWalls.size()) && found < 0; ++w) {
@@ -368,7 +516,8 @@ void AdoptPlatforms(WalkersState& s, std::vector<DesktopPlatform> next, const st
                 continue;
             }
         } else {
-            continue; // falling
+            wk.wallIdx = -1; // falling; a pending grab may point at a wall that is gone
+            continue;
         }
         wk.action = WalkerAction::Fall;
         wk.platIdx = -1;
@@ -423,6 +572,8 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         s.floorIdx = LowestPlatform(s.platforms);
         s.walkers.clear();
         s.particles.clear();
+        s.doors.clear();
+        data->desktopCopies.clear();
         s.lastTick = now;
     } else if (s.platformsVersion != data->desktopPlatformsVersion && !data->desktopPlatforms.empty()) {
         // Windows moved or screen content changed: the host found the surfaces again.
@@ -483,8 +634,9 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         return true;
     };
 
-    // A wall the walker's hands reach as it walks past: its top is above the walker, its
-    // bottom no lower than where the walker's raised hands are.
+    // A wall within reach as the walker passes it: its top well above the walker and its
+    // bottom at most a small jump up. When the wall starts above its feet, the walker jumps
+    // and grabs it at the top of the jump.
     auto tryClimb = [&](Walker& wk, float prevX) -> bool {
         const float reach = 9.0f * scale;
         for (int w = 0; w < static_cast<int>(s.walls.size()); ++w) {
@@ -494,13 +646,21 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             const float front = wk.x + wk.dir * reach;
             const float prevFront = prevX + wk.dir * reach;
             if ((prevFront - wallX) * (front - wallX) > 0.0f) continue;
-            if (wall.top > wk.y - 24.0f * scale || wall.bottom < wk.y - 13.0f * scale) continue;
+            if (wall.top > wk.y - 24.0f * scale || wall.bottom < wk.y - 14.0f * scale) continue;
             if (wk.y - wall.top > frame.height * 0.7f) continue;
             if (Rand() % 100 >= 40) return false;
-            wk.action = WalkerAction::Climb;
             wk.platIdx = -1;
             wk.wallIdx = w;
-            wk.x = ClimbX(wall, wk.dir, scale);
+            const float gap = wk.y - static_cast<float>(wall.bottom);
+            if (gap > 1.0f * scale) {
+                const float vy = -std::sqrt(2.0f * gravity * (gap + 3.0f * scale));
+                wk.action = WalkerAction::Fall;
+                wk.vy = vy;
+                wk.vx = (ClimbX(wall, wk.dir, scale) - wk.x) * gravity / -vy;
+            } else {
+                wk.action = WalkerAction::Climb;
+                wk.x = ClimbX(wall, wk.dir, scale);
+            }
             return true;
         }
         return false;
@@ -509,6 +669,7 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
     auto startFall = [&](Walker& wk, float vxScale, float vyScale) {
         wk.action = WalkerAction::Fall;
         wk.platIdx = -1;
+        wk.wallIdx = -1;
         wk.vx = wk.dir * walkSpeed * vxScale;
         wk.vy = jumpVel * vyScale;
     };
@@ -518,26 +679,94 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         wk.stateTimer = 1.2f + static_cast<float>(Rand() % 18) * 0.1f;
     };
 
-    // Over the top of a wall: onto the window's edge, onto a ledge meeting the wall's top, or
-    // a hop over it.
-    auto finishClimb = [&](Walker& wk, const Wall& wall) {
+    // Once its hands reach the top of the wall the walker hauls itself up and over in one
+    // move, its feet reaching the top just as it is over the edge; stateTimer keeps how far
+    // its feet still have to rise. It then stands on the window's edge or a ledge meeting the
+    // wall's top, or with nothing there hops down the far side.
+    const float handsUp = 12.0f * scale;
+    auto mantleStep = [&](Walker& wk, const Wall& wall) {
+        const float top = static_cast<float>(wall.top);
+        // Clear of the 8-block edge margin, so it walks on instead of turning at the edge.
+        const float landX = static_cast<float>(wall.x) + wk.dir * 11.0f * scale;
+        const float rise = wk.y - top;
+        if (rise > 0.5f) {
+            const float k = (std::min)(1.0f, climbSpeed * 2.5f * dt / rise);
+            wk.y -= rise * k;
+            wk.x += (landX - wk.x) * k;
+            wk.stateTimer = wk.y - top;
+            return;
+        }
+        wk.y = top;
+        wk.x = landX;
         wk.wallIdx = -1;
-        wk.y = static_cast<float>(wall.top);
-        const float landX = static_cast<float>(wall.x) + wk.dir * 10.0f * scale;
         int target = wall.platIdx;
         for (int p = 0; p < static_cast<int>(s.platforms.size()) && target < 0; ++p) {
             const IRect& r = s.platforms[p].rect;
             if (std::abs(r.top - wall.top) <= 6 * scale && landX >= r.left && landX <= r.right) target = p;
         }
         if (target < 0) {
-            startFall(wk, 0.6f, 0.6f);
+            startFall(wk, 0.5f, 0.35f);
             return;
         }
-        const IRect& r = s.platforms[target].rect;
         wk.platIdx = target;
-        wk.y = static_cast<float>(r.top);
-        wk.x = std::clamp(landX, static_cast<float>(r.left), static_cast<float>(r.right));
+        wk.y = static_cast<float>(s.platforms[target].rect.top);
         resumeWalk(wk);
+    };
+
+    // Cuts a door out of the screen at x on a platform top, asking the host for that piece of
+    // the desktop; it opens once the copy is in.
+    auto makeDoor = [&](float x, float y, bool hingeRight, float hold) -> int {
+        Door door;
+        door.id = s.nextDoorId++;
+        door.rect = DoorRect(x, y, scale);
+        door.hingeRight = hingeRight;
+        door.hold = hold;
+        door.ready = !data->canCopyDesktop;
+        if (data->canCopyDesktop) data->desktopCopyRequests.push_back(door.rect);
+        s.doors.push_back(std::move(door));
+        return s.doors.back().id;
+    };
+    auto findDoor = [&](int id) -> const Door* {
+        for (const Door& d : s.doors) {
+            if (d.id == id) return &d;
+        }
+        return nullptr;
+    };
+
+    // A door just ahead, its near edge at the walker's outstretched hand and its hinge on the
+    // far side, so the walker pulls it open toward itself.
+    auto startDoor = [&](Walker& wk) -> bool {
+        const IRect& plat = s.platforms[wk.platIdx].rect;
+        const float doorX = wk.x + wk.dir * 11.0f * scale;
+        if (doorX < plat.left + 7.0f * scale || doorX > plat.right - 7.0f * scale) return false;
+        wk.doorId = makeDoor(doorX, static_cast<float>(plat.top), wk.dir > 0, 11.0f * scale / walkSpeed + 0.2f);
+        wk.action = WalkerAction::DoorIn;
+        wk.stateTimer = 1.0f;
+        return true;
+    };
+
+    // Puts the walker behind a new door somewhere else, to step out once it has swung open.
+    auto openExitDoor = [&](Walker& wk) {
+        const int margin = 16 * scale;
+        int pick = s.floorIdx;
+        for (int tries = 0; tries < 6; ++tries) {
+            const int p = Rand() % static_cast<int>(s.platforms.size());
+            const IRect& r = s.platforms[p].rect;
+            if (r.right - r.left > 2 * margin + 1) {
+                pick = p;
+                break;
+            }
+        }
+        const IRect& r = s.platforms[pick].rect;
+        const int span = (std::max)(1, r.right - r.left - 2 * margin);
+        const int x = r.left + margin + Rand() % span;
+        const int dir = (Rand() % 2) == 0 ? 1 : -1;
+        wk.platIdx = pick;
+        wk.x = static_cast<float>(x);
+        wk.y = static_cast<float>(r.top);
+        wk.dir = dir;
+        wk.doorId = makeDoor(wk.x, wk.y, dir < 0, 12.0f * scale / walkSpeed + 0.3f);
+        wk.action = WalkerAction::DoorOut;
     };
 
     // Update each walker's state machine
@@ -554,6 +783,7 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             const IRect& plat = s.platforms[wk.platIdx].rect;
             const float prevX = wk.x;
             wk.x += wk.dir * walkSpeed * dt;
+            wk.travel += walkSpeed * dt;
             wk.y = static_cast<float>(plat.top);
             wk.stateTimer -= dt;
 
@@ -593,7 +823,9 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
                 }
             } else if (wk.stateTimer <= 0.0f) {
                 const int roll = Rand() % 100;
-                if (roll < 32 && tryJumpUp(wk)) {
+                if (roll < 25 && startDoor(wk)) {
+                    continue;
+                } else if (roll < 32 && tryJumpUp(wk)) {
                     continue;
                 } else if (roll < 55) {
                     startFall(wk, 0.9f, 0.85f); // playful hop in stride
@@ -608,6 +840,32 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
                     wk.stateTimer = 1.1f + static_cast<float>(Rand() % 18) * 0.1f;
                 }
             }
+        } else if (wk.action == WalkerAction::DoorIn) {
+            const Door* door = findDoor(wk.doorId);
+            if (!door) {
+                resumeWalk(wk);
+                continue;
+            }
+            if (!door->ready || door->age < DOOR_OPEN_S) {
+                wk.stateTimer = 1.0f; // still pulling
+                continue;
+            }
+            wk.stateTimer = 0.0f;
+            const float doorX = static_cast<float>(door->rect.left + door->rect.right) * 0.5f;
+            wk.x += wk.dir * walkSpeed * dt;
+            wk.travel += walkSpeed * dt;
+            if ((doorX - wk.x) * wk.dir <= 0.0f) {
+                wk.x = doorX;
+                wk.platIdx = -1;
+                wk.action = WalkerAction::Inside;
+                wk.stateTimer = DOOR_CLOSE_S + 0.6f;
+            }
+        } else if (wk.action == WalkerAction::Inside) {
+            wk.stateTimer -= dt;
+            if (wk.stateTimer <= 0.0f) openExitDoor(wk);
+        } else if (wk.action == WalkerAction::DoorOut) {
+            const Door* door = findDoor(wk.doorId);
+            if (!door || (door->ready && door->age >= DOOR_OPEN_S * 0.8f)) resumeWalk(wk);
         } else if (wk.action == WalkerAction::Peek) {
             wk.stateTimer -= dt;
             if (wk.stateTimer <= 0.0f) {
@@ -625,7 +883,18 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
                 continue;
             }
             wk.y -= climbSpeed * dt;
-            if (wk.y <= static_cast<float>(s.walls[wk.wallIdx].top)) finishClimb(wk, s.walls[wk.wallIdx]);
+            wk.travel += climbSpeed * dt;
+            if (wk.y - handsUp <= static_cast<float>(s.walls[wk.wallIdx].top)) {
+                wk.action = WalkerAction::Mantle;
+                wk.stateTimer = wk.y - static_cast<float>(s.walls[wk.wallIdx].top);
+            }
+        } else if (wk.action == WalkerAction::Mantle) {
+            if (wk.wallIdx < 0 || wk.wallIdx >= static_cast<int>(s.walls.size())) {
+                wk.wallIdx = -1;
+                wk.action = WalkerAction::Fall;
+                continue;
+            }
+            mantleStep(wk, s.walls[wk.wallIdx]);
         } else if (wk.action == WalkerAction::Sit) {
             wk.stateTimer -= dt;
             if (wk.stateTimer <= 0.0f) {
@@ -654,6 +923,15 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             wk.stateTimer -= dt;
             if (wk.stateTimer <= 0.0f) resumeWalk(wk);
         } else { // Fall
+            if (wk.wallIdx >= 0 && wk.vy >= 0.0f) {
+                // Top of a jump at a wall: grab it.
+                const Wall& wall = s.walls[wk.wallIdx];
+                wk.action = WalkerAction::Climb;
+                wk.x = ClimbX(wall, wk.dir, scale);
+                wk.vx = 0.0f;
+                wk.vy = 0.0f;
+                continue;
+            }
             const float prevY = wk.y;
             wk.x += wk.vx * dt;
             wk.vy += gravity * dt;
@@ -692,6 +970,35 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         }
     }
 
+    // Doors waiting for their piece of desktop take it when it arrives; copies nobody waits
+    // for any more are dropped.
+    for (Door& d : s.doors) {
+        if (d.ready) continue;
+        const size_t size = static_cast<size_t>(d.rect.right - d.rect.left) * (d.rect.bottom - d.rect.top);
+        for (ScreenData::DesktopCopy& copy : data->desktopCopies) {
+            if (copy.rect == d.rect && copy.px.size() == size) {
+                d.leaf = std::move(copy.px);
+                d.ready = true;
+                break;
+            }
+        }
+    }
+    data->desktopCopies.clear();
+    for (size_t i = 0; i < s.doors.size();) {
+        Door& d = s.doors[i];
+        if (!d.ready) {
+            d.waited += dt;
+            d.ready = d.waited >= DOOR_WAIT_S;
+        } else {
+            d.age += dt;
+        }
+        if (d.age >= d.Life()) {
+            s.doors.erase(s.doors.begin() + static_cast<ptrdiff_t>(i));
+            continue;
+        }
+        ++i;
+    }
+
     // Update floating 'z'/'Z' particles
     for (size_t i = 0; i < s.particles.size();) {
         ZzzParticle& p = s.particles[i];
@@ -714,6 +1021,11 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
         for (const Wall& wall : s.walls) s.damage.Add({ wall.x - 1, wall.top, wall.x + 1, wall.bottom });
     }
     for (const Walker& wk : s.walkers) s.damage.Add(WalkerBox(wk, scale));
+    for (const Door& d : s.doors) {
+        // The swinging leaf reaches past the cut in perspective.
+        const IRect& r = d.rect;
+        s.damage.Add({ r.left - 1, r.top - 3 * scale, r.right + 1, r.bottom + 2 * scale });
+    }
     for (const ZzzParticle& p : s.particles) {
         const int px = static_cast<int>(p.x);
         const int py = static_cast<int>(p.y);
@@ -737,6 +1049,8 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
             FillRectPremul(frame, wall.x - 1, wall.top, wall.x + 1, wall.bottom, wall.owner != 0 ? sideCol : contentWallCol);
         }
     }
+
+    for (const Door& d : s.doors) DrawDoor(frame, d, scale, timeSec);
 
     // Draw walkers
     const uint32_t outline = PremulARGB(215, 10, 12, 18);
