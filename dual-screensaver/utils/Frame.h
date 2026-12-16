@@ -15,6 +15,7 @@ struct IRect {
     int bottom = 0;
 
     bool Empty() const { return right <= left || bottom <= top; }
+    bool operator==(const IRect&) const = default;
 };
 
 inline IRect UnionRects(const IRect& a, const IRect& b) {

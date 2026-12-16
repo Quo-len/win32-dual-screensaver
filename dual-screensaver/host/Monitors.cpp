@@ -2,10 +2,13 @@
 #include "HostScreen.h"
 #include "Settings.h"
 #include "ScreensaverRegistry.h"
+#include "Clock.h"
 #include <dwmapi.h>
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cwchar>
+#include <future>
 
 namespace {
 
@@ -13,6 +16,7 @@ std::vector<HWND> s_windows;
 bool s_force4K = false;
 bool s_reconcileRequested = false;
 bool s_removingWindows = false;
+constexpr int WALKERS_ID = 46;
 
 struct MonitorDesc {
 	RECT rect;
@@ -164,26 +168,27 @@ void CaptureDesktopObstacles(const RECT& rect, int& outW, int& outH, std::vector
 	}
 }
 
-// Collects visible, unobstructed top edges of open windows on `rect` in Z-order so
-// transparent walkers can stand on real titlebars and drop onto lower windows or the taskbar.
-void CaptureDesktopPlatforms(const RECT& rect, std::vector<IRect>& outPlatforms)
+// Visible, unobstructed top edges of open windows on `rect` in Z-order, so walkers can stand
+// on real titlebars and drop onto lower windows. Skips this program's own windows.
+std::vector<DesktopPlatform> CaptureWindowPlatforms(const RECT& rect)
 {
-	outPlatforms.clear();
-	const int monW = rect.right - rect.left;
-	const int monH = rect.bottom - rect.top;
-	if (monW < 64 || monH < 64) return;
-
 	struct EnumCtx {
 		RECT monRect;
+		DWORD ownPid;
 		std::vector<IRect> occluders;
-		std::vector<IRect> platforms;
+		std::vector<DesktopPlatform> platforms;
 	} ctx;
 	ctx.monRect = rect;
+	ctx.ownPid = GetCurrentProcessId();
 
 	EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
+		auto* c = reinterpret_cast<EnumCtx*>(lp);
 		if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return TRUE;
 		const LONG exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
 		if (exStyle & WS_EX_TOOLWINDOW) return TRUE;
+		DWORD pid = 0;
+		GetWindowThreadProcessId(hwnd, &pid);
+		if (pid == c->ownPid) return TRUE;
 
 		DWORD cloaked = 0;
 		if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0) {
@@ -195,23 +200,22 @@ void CaptureDesktopPlatforms(const RECT& rect, std::vector<IRect>& outPlatforms)
 			if (!GetWindowRect(hwnd, &wr)) return TRUE;
 		}
 
-		auto* c = reinterpret_cast<EnumCtx*>(lp);
 		const int monW = c->monRect.right - c->monRect.left;
 		const int monH = c->monRect.bottom - c->monRect.top;
+		const IRect raw = {
+			static_cast<int>(wr.left - c->monRect.left), static_cast<int>(wr.top - c->monRect.top),
+			static_cast<int>(wr.right - c->monRect.left), static_cast<int>(wr.bottom - c->monRect.top)
+		};
 		const IRect local = {
-			(std::max)(0, static_cast<int>(wr.left - c->monRect.left)),
-			(std::max)(0, static_cast<int>(wr.top - c->monRect.top)),
-			(std::min)(monW, static_cast<int>(wr.right - c->monRect.left)),
-			(std::min)(monH, static_cast<int>(wr.bottom - c->monRect.top))
+			(std::max)(0, raw.left), (std::max)(0, raw.top), (std::min)(monW, raw.right), (std::min)(monH, raw.bottom)
 		};
 		if (local.right - local.left < 60 || local.bottom - local.top < 32) return TRUE;
 
 		// Top edge is a walkable platform if there is headroom above it and it's above the floor.
-		const int rawTop = static_cast<int>(wr.top - c->monRect.top);
-		if (rawTop >= 24 && rawTop < monH - 24) {
+		if (raw.top >= 24 && raw.top < monH - 24) {
 			std::vector<std::pair<int, int>> segs = { { local.left, local.right } };
 			for (const IRect& occ : c->occluders) {
-				if (rawTop < occ.top || rawTop >= occ.bottom) continue;
+				if (raw.top < occ.top || raw.top >= occ.bottom) continue;
 				std::vector<std::pair<int, int>> next;
 				for (const auto& s : segs) {
 					if (occ.right <= s.first || occ.left >= s.second) {
@@ -224,10 +228,25 @@ void CaptureDesktopPlatforms(const RECT& rect, std::vector<IRect>& outPlatforms)
 				segs.swap(next);
 				if (segs.empty()) break;
 			}
-			for (const auto& s : segs) {
-				if (s.second - s.first >= 48) {
-					c->platforms.push_back({ s.first, rawTop, s.second, local.bottom });
+			// A side can be climbed when no window in front covers it and there is room beside it.
+			auto sideClear = [&](int x) {
+				if (x < 16 || x > monW - 16) return false;
+				for (const IRect& occ : c->occluders) {
+					if (x >= occ.left - 1 && x <= occ.right && occ.top < local.bottom && occ.bottom > raw.top) return false;
 				}
+				return true;
+			};
+			const bool leftClear = sideClear(raw.left);
+			const bool rightClear = sideClear(raw.right);
+			for (const auto& s : segs) {
+				if (s.second - s.first < 48) continue;
+				DesktopPlatform p;
+				p.rect = { s.first, raw.top, s.second, local.bottom };
+				p.owner = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(hwnd));
+				p.ownerLeft = raw.left;
+				p.climbLeft = leftClear && s.first == raw.left;
+				p.climbRight = rightClear && s.second == raw.right;
+				c->platforms.push_back(p);
 			}
 		}
 
@@ -235,97 +254,221 @@ void CaptureDesktopPlatforms(const RECT& rect, std::vector<IRect>& outPlatforms)
 		return TRUE;
 	}, reinterpret_cast<LPARAM>(&ctx));
 
-	outPlatforms = std::move(ctx.platforms);
+	return std::move(ctx.platforms);
+}
 
-	// Also scan the desktop for strong horizontal UI ledges (tab/address bars, toolbars,
-	// panel dividers inside maximized windows) so walkers have platforms everywhere.
-	if (HDC hdcScreen = GetDC(NULL)) {
-		HDC memDC = CreateCompatibleDC(hdcScreen);
-		HBITMAP bmp = memDC ? CreateCompatibleBitmap(hdcScreen, monW, monH) : NULL;
-		if (memDC && bmp) {
-			HGDIOBJ oldBmp = SelectObject(memDC, bmp);
-			BitBlt(memDC, 0, 0, monW, monH, hdcScreen, rect.left, rect.top, SRCCOPY);
-			SelectObject(memDC, oldBmp);
+// A point-sampled copy of part of the screen in a DIB section the scan reads directly.
+struct SampledCopy {
+	HDC dc = NULL;
+	HBITMAP bmp = NULL;
+	HGDIOBJ oldBmp = NULL;
+	const uint32_t* px = nullptr;
 
-			BITMAPINFO bmi = {};
-			bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-			bmi.bmiHeader.biWidth = monW;
-			bmi.bmiHeader.biHeight = -monH;
-			bmi.bmiHeader.biPlanes = 1;
-			bmi.bmiHeader.biBitCount = 32;
-			bmi.bmiHeader.biCompression = BI_RGB;
+	SampledCopy(HDC screen, int w, int h) {
+		dc = CreateCompatibleDC(screen);
+		if (!dc) return;
+		BITMAPINFO bmi = {};
+		bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+		bmi.bmiHeader.biWidth = w;
+		bmi.bmiHeader.biHeight = -h;
+		bmi.bmiHeader.biPlanes = 1;
+		bmi.bmiHeader.biBitCount = 32;
+		bmi.bmiHeader.biCompression = BI_RGB;
+		void* bits = nullptr;
+		bmp = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
+		if (!bmp) return;
+		px = static_cast<const uint32_t*>(bits);
+		oldBmp = SelectObject(dc, bmp);
+		SetStretchBltMode(dc, COLORONCOLOR);
+	}
+	~SampledCopy() {
+		if (oldBmp) SelectObject(dc, oldBmp);
+		if (bmp) DeleteObject(bmp);
+		if (dc) DeleteDC(dc);
+	}
+	SampledCopy(const SampledCopy&) = delete;
+	SampledCopy& operator=(const SampledCopy&) = delete;
+};
 
-			std::vector<uint32_t> px(static_cast<size_t>(monW) * monH);
-			if (GetDIBits(memDC, bmp, 0, static_cast<UINT>(monH), px.data(), &bmi, DIB_RGB_COLORS)) {
-				auto luma = [](uint32_t c) -> int {
-					return (static_cast<int>((c >> 16) & 0xFF) * 77 +
-					        static_cast<int>((c >> 8) & 0xFF) * 150 +
-					        static_cast<int>(c & 0xFF) * 29) >> 8;
-				};
-				const int yMax = monH - 56;
-				const int minSegW = (std::max)(90, monW / 12);
-				for (int y = 28; y < yMax; y += 3) {
-					const uint32_t* rPrev = px.data() + static_cast<size_t>(y - 1) * monW;
-					const uint32_t* rCur = px.data() + static_cast<size_t>(y) * monW;
-					int runStart = -1;
-					for (int x = 0; x < monW; x += 4) {
-						const int d = std::abs(luma(rCur[x]) - luma(rPrev[x]));
-						if (d >= 14) {
-							if (runStart < 0) runStart = x;
-						} else {
-							if (runStart >= 0 && (x - runStart) >= minSegW) {
-								bool tooClose = false;
-								for (const IRect& p : outPlatforms) {
-									if (std::abs(p.top - y) < 28 &&
-									    !(x <= p.left || runStart >= p.right)) {
-										tooClose = true;
-										break;
-									}
-								}
-								if (!tooClose) {
-									outPlatforms.push_back({ runStart, y, x, monH });
-								}
-							}
-							runStart = -1;
-						}
+// Long horizontal lines in the screen's pixels (tab and address bars, toolbars, panel dividers
+// inside maximized windows): every third row is compared with the row above it, every fourth
+// column. Two point-sampled copies, the second one row higher, hold just those pixels, so a
+// 4K screen needs about 1 MB. Copies without CAPTUREBLT leave out layered windows, so the saver
+// never finds its own drawing. Safe to call from any thread.
+std::vector<IRect> ScanContentLedges(const RECT& rect)
+{
+	constexpr int FIRST_ROW = 28;
+	constexpr int ROW_STEP = 3;
+	constexpr int COL_STEP = 4;
+	constexpr size_t MAX_LEDGES = 64;
+	std::vector<IRect> ledges;
+	const int monW = rect.right - rect.left;
+	const int monH = rect.bottom - rect.top;
+	const int cols = monW / COL_STEP;
+	const int rows = (monH - 56 - FIRST_ROW) / ROW_STEP;
+	if (cols <= 0 || rows <= 0) return ledges;
+
+	HDC hdcScreen = GetDC(NULL);
+	if (!hdcScreen) return ledges;
+	{
+		SampledCopy cur(hdcScreen, cols, rows);
+		SampledCopy above(hdcScreen, cols, rows);
+		const int srcW = cols * COL_STEP;
+		const int srcH = rows * ROW_STEP;
+		if (cur.px && above.px &&
+		    StretchBlt(cur.dc, 0, 0, cols, rows, hdcScreen, rect.left, rect.top + FIRST_ROW, srcW, srcH, SRCCOPY) &&
+		    StretchBlt(above.dc, 0, 0, cols, rows, hdcScreen, rect.left, rect.top + FIRST_ROW - 1, srcW, srcH, SRCCOPY)) {
+			GdiFlush();
+			auto luma = [](uint32_t c) -> int {
+				return (static_cast<int>((c >> 16) & 0xFF) * 77 +
+				        static_cast<int>((c >> 8) & 0xFF) * 150 +
+				        static_cast<int>(c & 0xFF) * 29) >> 8;
+			};
+			const int minSegCols = ((std::max)(90, monW / 12) + COL_STEP - 1) / COL_STEP;
+			for (int k = 0; k < rows && ledges.size() < MAX_LEDGES; ++k) {
+				const uint32_t* rCur = cur.px + static_cast<size_t>(k) * cols;
+				const uint32_t* rAbove = above.px + static_cast<size_t>(k) * cols;
+				const int y = FIRST_ROW + k * ROW_STEP;
+				int runStart = -1;
+				for (int i = 0; i <= cols; ++i) {
+					if (i < cols && std::abs(luma(rCur[i]) - luma(rAbove[i])) >= 14) {
+						if (runStart < 0) runStart = i;
+						continue;
 					}
-					if (runStart >= 0 && (monW - runStart) >= minSegW) {
-						bool tooClose = false;
-						for (const IRect& p : outPlatforms) {
-							if (std::abs(p.top - y) < 28 && !(monW <= p.left || runStart >= p.right)) {
-								tooClose = true;
-								break;
-							}
-						}
-						if (!tooClose) {
-							outPlatforms.push_back({ runStart, y, monW, monH });
-						}
+					if (runStart >= 0 && i - runStart >= minSegCols) {
+						ledges.push_back({ runStart * COL_STEP, y, (std::min)(monW, i * COL_STEP), y });
 					}
-					if (outPlatforms.size() >= 18) break;
+					runStart = -1;
 				}
 			}
 		}
-		if (bmp) DeleteObject(bmp);
-		if (memDC) DeleteDC(memDC);
-		ReleaseDC(NULL, hdcScreen);
 	}
+	ReleaseDC(NULL, hdcScreen);
+	return ledges;
+}
 
-	// The taskbar, or the bottom of the screen without one, is the base floor platform.
+// The surfaces walkers see: window top edges, the content ledges not crowding them, and the
+// taskbar (or the bottom of the screen without one) as the floor.
+std::vector<DesktopPlatform> ComposePlatforms(const RECT& rect, const std::vector<IRect>& ledges)
+{
+	const int monW = rect.right - rect.left;
+	const int monH = rect.bottom - rect.top;
+	std::vector<DesktopPlatform> out;
+	if (monW < 64 || monH < 64) return out;
+	out = CaptureWindowPlatforms(rect);
+	for (const IRect& l : ledges) {
+		if (out.size() >= 18) break;
+		const bool tooClose = std::any_of(out.begin(), out.end(), [&](const DesktopPlatform& p) {
+			return std::abs(p.rect.top - l.top) < 28 && l.left < p.rect.right && l.right > p.rect.left;
+		});
+		if (tooClose) continue;
+		DesktopPlatform p;
+		p.rect = l;
+		p.ledge = true;
+		out.push_back(p);
+	}
 	const int taskbarTop = VisibleTaskbarTop(rect);
-	const int floorY = taskbarTop > 0 ? taskbarTop : monH;
-	outPlatforms.push_back({ 0, floorY, monW, monH });
+	DesktopPlatform floor;
+	floor.rect = { 0, taskbarTop > 0 ? taskbarTop : monH, monW, monH };
+	out.push_back(floor);
+	return out;
+}
+
+bool SameLedge(const IRect& a, const IRect& b)
+{
+	return std::abs(a.top - b.top) <= 2 && std::abs(a.left - b.left) <= 12 && std::abs(a.right - b.right) <= 12;
+}
+
+bool HasLedge(const std::vector<IRect>& list, const IRect& r)
+{
+	return std::any_of(list.begin(), list.end(), [&](const IRect& o) { return SameLedge(o, r); });
+}
+
+// A ledge appears once two scans in a row see it and goes once two in a row miss it, so
+// playing video and half-finished scrolls never become surfaces. Right after windows moved,
+// missing ledges go at once: they belonged to where the windows used to be.
+void UpdateLedges(HostScreen& data, std::vector<IRect> scan, bool windowsMoved)
+{
+	std::vector<IRect> kept;
+	for (const IRect& k : data.ledgesKept) {
+		if (HasLedge(scan, k) || (!windowsMoved && HasLedge(data.ledgesSeen, k))) kept.push_back(k);
+	}
+	for (const IRect& r : scan) {
+		if (HasLedge(data.ledgesSeen, r) && !HasLedge(kept, r)) kept.push_back(r);
+	}
+	data.ledgesKept = std::move(kept);
+	data.ledgesSeen = std::move(scan);
+}
+
+bool WantsPlatforms(const HostScreen* data)
+{
+	if (!data || data->isPreview) return false;
+	const ScreensaverDef* def = ScreensaverRegistry::GetById(data->isPrimary ? g_ModePrimary : g_ModeSecondary);
+	return def && def->id == WALKERS_ID && def->IsTransparent();
+}
+
+// Window moves, resizes, opens, closes, minimizes and the taskbar showing or hiding arrive as
+// WinEvents; screen content (scrolling, video) has none, so it is rescanned on a timer. The
+// screen copies wait on the compositor for tens of milliseconds, so scans run off the frame
+// thread and their ledges are taken in on a later frame.
+struct LedgeScan {
+	HWND hwnd = NULL;
+	RECT rect = {};
+	std::vector<IRect> ledges;
+};
+
+struct DesktopWatch {
+	HWINEVENTHOOK hooks[2] = {};
+	bool windowsChanged = false;
+	bool settleScan = false;
+	uint64_t lastEventMs = 0;
+	uint64_t lastWindowsMs = 0;
+	uint64_t lastScanMs = 0;
+	std::future<std::vector<LedgeScan>> scan;
+	bool scanAfterMove = false;
+} s_watch;
+
+constexpr uint64_t WINDOWS_REFRESH_MS = 50; // follow a moving window at 20 Hz
+constexpr uint64_t SETTLE_MS = 500;         // rescan content once the windows stop moving
+constexpr uint64_t CONTENT_SCAN_MS = 2000;
+
+void CALLBACK OnWindowEvent(HWINEVENTHOOK, DWORD, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD)
+{
+	if (!hwnd || idObject != OBJID_WINDOW || idChild != CHILDID_SELF) return;
+	if (GetAncestor(hwnd, GA_ROOT) != hwnd) return;
+	s_watch.windowsChanged = true;
+	s_watch.settleScan = true;
+	s_watch.lastEventMs = NowMs();
+}
+
+void StartDesktopWatch()
+{
+	if (s_watch.hooks[0] || s_watch.hooks[1]) return;
+	const bool needed = std::any_of(s_windows.begin(), s_windows.end(), [](HWND hwnd) {
+		return WantsPlatforms(reinterpret_cast<HostScreen*>(GetWindowLongPtr(hwnd, GWLP_USERDATA)));
+	});
+	if (!needed) return;
+	constexpr DWORD flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+	s_watch.hooks[0] = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, NULL, OnWindowEvent, 0, 0, flags);
+	s_watch.hooks[1] = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, NULL, OnWindowEvent, 0, 0, flags);
+	s_watch.lastScanMs = NowMs();
 }
 
 void OpenWindow(const RECT& rect, bool isPrimary)
 {
 	int gw = 0, gh = 0;
 	std::vector<uint8_t> obstacles;
-	std::vector<IRect> platforms;
+	std::vector<IRect> ledges;
+	std::vector<DesktopPlatform> platforms;
 	const int mode = isPrimary ? g_ModePrimary : g_ModeSecondary;
 	const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
 	if (def && def->IsTransparent()) {
-		if (def->id == 45) CaptureDesktopObstacles(rect, gw, gh, obstacles);
-		else if (def->id == 46) CaptureDesktopPlatforms(rect, platforms);
+		if (def->id == 45) {
+			CaptureDesktopObstacles(rect, gw, gh, obstacles);
+		} else if (def->id == WALKERS_ID) {
+			ledges = ScanContentLedges(rect);
+			platforms = ComposePlatforms(rect, ledges);
+		}
 	}
 	if (HWND hwnd = CreateScreenWindow(rect, isPrimary)) {
 		if (auto* data = reinterpret_cast<HostScreen*>(GetWindowLongPtr(hwnd, GWLP_USERDATA))) {
@@ -334,6 +477,9 @@ void OpenWindow(const RECT& rect, bool isPrimary)
 			data->desktopGridH = gh;
 			data->desktopObstacles = std::move(obstacles);
 			data->desktopPlatforms = std::move(platforms);
+			// The first scan is trusted: nothing has moved yet.
+			data->ledgesSeen = ledges;
+			data->ledgesKept = std::move(ledges);
 		}
 		s_windows.push_back(hwnd);
 	}
@@ -372,6 +518,12 @@ void ReconcileMonitorWindows()
 	s_removingWindows = false;
 
 	for (size_t i = s_windows.size(); i < monitors.size(); ++i) OpenWindow(monitors[i].rect, monitors[i].isPrimary);
+
+	// The monitors moved under the windows: find the walkers' surfaces again.
+	s_watch.windowsChanged = true;
+	s_watch.settleScan = true;
+	s_watch.lastEventMs = NowMs();
+	StartDesktopWatch();
 }
 
 } // namespace
@@ -384,6 +536,7 @@ void CreateMonitorWindows(bool force4K)
 	} else {
 		for (const MonitorDesc& m : EnumerateMonitors()) OpenWindow(m.rect, m.isPrimary);
 	}
+	StartDesktopWatch();
 	ShowCursor(FALSE);
 }
 
@@ -408,4 +561,71 @@ bool ForgetMonitorWindow(HWND hwnd)
 {
 	s_windows.erase(std::remove(s_windows.begin(), s_windows.end(), hwnd), s_windows.end());
 	return !s_removingWindows;
+}
+
+void RefreshDesktopPlatforms()
+{
+	if (!s_watch.hooks[0] && !s_watch.hooks[1]) return;
+	const uint64_t now = NowMs();
+
+	// Gives a window its surfaces again; tells its renderer only when something changed.
+	auto publish = [](HWND hwnd, HostScreen* data) {
+		RECT rect;
+		if (!GetWindowRect(hwnd, &rect)) return;
+		std::vector<DesktopPlatform> next = ComposePlatforms(rect, data->ledgesKept);
+		data->workBottom = VisibleTaskbarTop(rect);
+		if (next != data->desktopPlatforms) {
+			data->desktopPlatforms = std::move(next);
+			++data->desktopPlatformsVersion;
+		}
+	};
+	auto walkersScreen = [](HWND hwnd) {
+		auto* data = reinterpret_cast<HostScreen*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
+		return WantsPlatforms(data) ? data : nullptr;
+	};
+
+	bool published = false;
+	if (s_watch.scan.valid() && s_watch.scan.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+		for (LedgeScan& result : s_watch.scan.get()) {
+			HostScreen* data = IsWindow(result.hwnd) ? walkersScreen(result.hwnd) : nullptr;
+			if (!data) continue;
+			UpdateLedges(*data, std::move(result.ledges), s_watch.scanAfterMove);
+			publish(result.hwnd, data);
+		}
+		published = true;
+	}
+
+	const bool settled = s_watch.settleScan && now - s_watch.lastEventMs >= SETTLE_MS;
+	if (!s_watch.scan.valid() && (settled || now - s_watch.lastScanMs >= CONTENT_SCAN_MS)) {
+		std::vector<LedgeScan> jobs;
+		for (HWND hwnd : s_windows) {
+			LedgeScan job;
+			job.hwnd = hwnd;
+			if (walkersScreen(hwnd) && GetWindowRect(hwnd, &job.rect)) jobs.push_back(std::move(job));
+		}
+		s_watch.scanAfterMove = settled;
+		s_watch.settleScan = false;
+		s_watch.lastScanMs = now;
+		s_watch.scan = std::async(std::launch::async, [jobs = std::move(jobs)]() mutable {
+			for (LedgeScan& job : jobs) job.ledges = ScanContentLedges(job.rect);
+			return std::move(jobs);
+		});
+	}
+
+	if (s_watch.windowsChanged && now - s_watch.lastWindowsMs >= WINDOWS_REFRESH_MS && !published) {
+		for (HWND hwnd : s_windows) {
+			if (HostScreen* data = walkersScreen(hwnd)) publish(hwnd, data);
+		}
+		s_watch.windowsChanged = false;
+		s_watch.lastWindowsMs = now;
+	}
+}
+
+void StopDesktopWatch()
+{
+	if (s_watch.scan.valid()) s_watch.scan.wait();
+	for (HWINEVENTHOOK& hook : s_watch.hooks) {
+		if (hook) UnhookWinEvent(hook);
+		hook = NULL;
+	}
 }

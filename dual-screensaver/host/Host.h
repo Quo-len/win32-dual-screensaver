@@ -23,6 +23,10 @@ void RequestMonitorReconcile();
 void ReconcileMonitorsIfRequested();
 // Drops a destroyed window; returns false while windows are being removed on purpose.
 bool ForgetMonitorWindow(HWND hwnd);
+// Window Walkers over the desktop: finds the surfaces again after windows move or screen
+// content changes (polled by the frame loop between frames), and stops listening at exit.
+void RefreshDesktopPlatforms();
+void StopDesktopWatch();
 
 // FrameLoop.cpp: rendering and presenting.
 void RenderFrames(const std::vector<HWND>& windows);

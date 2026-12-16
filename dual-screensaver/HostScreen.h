@@ -29,6 +29,10 @@ struct HostScreen : ScreenData {
 
     bool hudShown = false;
 
+    // Window Walkers: content ledges from the latest screen scan, and those two scans agreed on
+    std::vector<IRect> ledgesSeen;
+    std::vector<IRect> ledgesKept;
+
     // Live Diagnostics & Performance HUD
     double lastRenderTimeMs = 0.0;
     double avgRenderTimeMs = 0.0;

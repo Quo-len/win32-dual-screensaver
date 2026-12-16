@@ -330,6 +330,7 @@ int RunFrameLoop()
 		if (now >= nextTickQpc) {
 			// After a long stall, start counting again instead of rendering a burst of frames.
 			nextTickQpc = (now - nextTickQpc > frameTicks * 3) ? now + frameTicks : nextTickQpc + frameTicks;
+			RefreshDesktopPlatforms();
 			RenderFrames(MonitorWindows());
 		}
 
@@ -346,6 +347,7 @@ int RunFrameLoop()
 		}
 	}
 
+	StopDesktopWatch();
 	if (hTimer) CloseHandle(hTimer);
 	return (int)msg.wParam;
 }

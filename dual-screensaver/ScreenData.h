@@ -5,6 +5,19 @@
 #include "utils/Frame.h"
 #include "utils/Font.h"
 
+// A surface on the desktop, in monitor-local pixels: its top edge runs from rect.left to
+// rect.right at rect.top. For a window, rect.bottom is where the window's sides end.
+struct DesktopPlatform {
+    IRect rect;
+    uint64_t owner = 0;       // the window it belongs to; 0 for a content ledge or the floor
+    int ownerLeft = 0;        // that window's left edge, to follow it when it moves
+    bool climbLeft = false;   // the window's left side is uncovered from top to bottom
+    bool climbRight = false;
+    bool ledge = false;       // a line found in the screen's pixels (toolbar, tab bar, divider)
+
+    bool operator==(const DesktopPlatform&) const = default;
+};
+
 // Per-window state a renderer sees. Portable: platform handles live in the host's HostScreen.
 struct ScreenData {
     bool isPrimary = false;
@@ -72,8 +85,10 @@ struct ScreenData {
         return overDesktop && workBottom > 0 && workBottom < height ? workBottom : height;
     }
 
-    // Optional visible window top-edge platforms in monitor-local pixels (left..right at y=top).
-    std::vector<IRect> desktopPlatforms;
+    // Surfaces the host found on the desktop for savers to stand on (empty in headless/preview).
+    // The host replaces them when windows or screen content change and bumps the version.
+    std::vector<DesktopPlatform> desktopPlatforms;
+    int desktopPlatformsVersion = 0;
 
     int frameCounter = 0;
 };

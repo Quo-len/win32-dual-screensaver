@@ -640,11 +640,14 @@ void RenderBonsai(const Frame& frame, ScreenData* data) {
     if (cW <= 0) cW = 8;
     if (cH <= 0) cH = 16;
 
-    // Over the desktop the pot stands on the taskbar instead of hiding behind it.
+    // Over the desktop the pot stands on the taskbar instead of hiding behind it: the rows
+    // move down by the pixels left over under the last whole row, so the pot's feet touch it.
+    const int floorY = data->FloorY(height, g_BonsaiTransparent);
     int screenCols = width / cW;
-    int screenRows = data->FloorY(height, g_BonsaiTransparent) / cH;
+    int screenRows = floorY / cH;
     if (screenCols < 24) screenCols = 24;
     if (screenRows < 15) screenRows = 15;
+    const int baseY = g_BonsaiTransparent ? (std::max)(0, floorY - screenRows * cH) : 0;
 
     int cols = (std::min)(screenCols, g_BonsaiMaxWidth);
     int rows = (std::min)(screenRows, g_BonsaiMaxHeight);
@@ -758,7 +761,7 @@ void RenderBonsai(const Frame& frame, ScreenData* data) {
     s.canvas.Begin(frame, 0, 0, width, height);
 
     for (int y = 0; y < rows; ++y) {
-        const int py = (offsetY + y) * cH;
+        const int py = (offsetY + y) * cH + baseY;
         for (int x = 0; x < cols; ++x) {
             const BonsaiCell& cell = s.grid[y * cols + x];
             if (cell.ch == ' ') continue;
@@ -770,7 +773,7 @@ void RenderBonsai(const Frame& frame, ScreenData* data) {
         int screenX = offsetX + (int)p.x;
         int screenY = offsetY + (int)p.y;
         if (screenX >= 0 && screenX < screenCols && screenY >= 0 && screenY < screenRows && p.ch != ' ') {
-            s.atlas.Draw(s.canvas, screenX * cW, screenY * cH, p.ch - ' ', toRgb(p.color));
+            s.atlas.Draw(s.canvas, screenX * cW, screenY * cH + baseY, p.ch - ' ', toRgb(p.color));
         }
     }
 
