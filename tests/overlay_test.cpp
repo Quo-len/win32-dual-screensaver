@@ -2,6 +2,7 @@
 #include "Overlay.h"
 #include "ScreenData.h"
 #include <cstdio>
+#include <initializer_list>
 #include <vector>
 
 static int failures = 0;
@@ -36,6 +37,31 @@ static void TestKeyOutBlack() {
     KeyOutBlack(solid.AsFrame(), solid.AsFrame().Bounds(), OverlayKey::Solid);
     Check(solid.At(0, 0) == 0x00000000u, "solid: black becomes fully transparent");
     Check(solid.At(2, 0) == 0xFF102030u, "solid: any color stays opaque");
+}
+
+// Wide rows go through the 4-pixel fast path; every pixel must match the per-pixel rule.
+static void TestKeyOutBlackWide() {
+    const uint32_t samples[] = { 0x00000000u, 0xFF000000u, 0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFF010203u,
+                                 0x7F808080u, 0xFFFFFFFFu, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
+                                 0xFF203040u, 0xFF402010u, 0x12345678u, 0xFF000001u, 0xFFC80000u };
+    for (OverlayKey key : { OverlayKey::Glow, OverlayKey::Solid }) {
+        Buffer b(17, 1, 0);
+        for (int x = 0; x < 17; ++x) b.At(x, 0) = samples[x];
+        KeyOutBlack(b.AsFrame(), b.AsFrame().Bounds(), key);
+        bool ok = true;
+        for (int x = 0; x < 17; ++x) {
+            const uint32_t rgb = samples[x] & 0x00FFFFFFu;
+            uint32_t a = 0;
+            if (key == OverlayKey::Solid) {
+                a = rgb != 0 ? 255u : 0u;
+            } else {
+                const uint32_t r = rgb >> 16, g = (rgb >> 8) & 0xFF, bl = rgb & 0xFF;
+                a = r > g ? (r > bl ? r : bl) : (g > bl ? g : bl);
+            }
+            ok = ok && b.At(x, 0) == ((a << 24) | rgb);
+        }
+        Check(ok, key == OverlayKey::Glow ? "glow: wide rows match per-pixel keying" : "solid: wide rows match per-pixel keying");
+    }
 }
 
 static void TestBlendPremul() {
@@ -84,6 +110,7 @@ static void TestOverlayDamage() {
 
 int main() {
     TestKeyOutBlack();
+    TestKeyOutBlackWide();
     TestBlendPremul();
     TestOverlayDamage();
     if (failures == 0) std::printf("overlay: all checks passed\n");

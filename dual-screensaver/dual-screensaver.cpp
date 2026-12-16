@@ -55,7 +55,8 @@ int RunBenchmarkFromArgs(const wchar_t* cmdLine)
 		height = 720;
 	}
 	const bool visual = HasArg(cmdLine, { L"visual", L"show", L"gui", L"window" });
-	return RunBenchmark(width, height, 25, 75, visual);
+	const bool transparent = HasArg(cmdLine, { L"transparent" });
+	return RunBenchmark(width, height, 25, 75, visual, transparent);
 }
 
 // "DualScreenSaver matrix" shows one saver on every display and "DualScreenSaver matrix fire"

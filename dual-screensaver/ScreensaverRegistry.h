@@ -74,6 +74,8 @@ namespace ScreensaverRegistry {
     void Execute(int id, const RenderContext& ctx);
     // After a frame of `def`: keys out black in what changed when its Transparent setting is on.
     void KeyOptionalTransparency(const ScreensaverDef* def, const Frame& frame, const ScreenData& data);
+    // Keys out black in the part of `frame` that `data` reports as changed.
+    void KeyChangedArea(OverlayKey key, const Frame& frame, const ScreenData& data);
 }
 
 // Helper struct for automatic self-registration at static initialization time

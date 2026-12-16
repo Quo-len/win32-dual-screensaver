@@ -254,6 +254,7 @@ the random pool, **←/→** move the last-used slider (hold **Shift** for ten s
 | `/debug`                  | Launches with live Performance HUD overlay enabled by default      | `DualScreenSaver.exe /debug`                |
 | `--benchmark [4k]`        | Runs headless benchmark & GDI leak test on all modes (1080p or 4K) | `DualScreenSaver.exe --benchmark 4k`        |
 | `--benchmark visual [4k]` | Runs on-screen visual benchmark showcase (1080p or 4K)             | `DualScreenSaver.exe --benchmark visual 4k` |
+| `--benchmark transparent [4k]` | Benchmarks the savers with a Transparent option, see-through mode on | `DualScreenSaver.exe --benchmark transparent` |
 | `<mode1> [mode2]`         | Launch immediately with specific modes by name                     | `DualScreenSaver.exe matrix earth`          |
 
 > [!TIP]

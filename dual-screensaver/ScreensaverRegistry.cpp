@@ -88,13 +88,16 @@ void Execute(int id, const RenderContext& ctx) {
     }
 }
 
-void KeyOptionalTransparency(const ScreensaverDef* def, const Frame& frame, const ScreenData& data) {
-    if (!def || def->transparent || !def->IsTransparent()) return;
+void KeyChangedArea(OverlayKey key, const Frame& frame, const ScreenData& data) {
     if (data.dirtyAll || data.fullRedraw) {
-        KeyOutBlack(frame, frame.Bounds(), def->overlayKey);
+        KeyOutBlack(frame, frame.Bounds(), key);
         return;
     }
-    for (const IRect& r : data.dirtyRects) KeyOutBlack(frame, r, def->overlayKey);
+    for (const IRect& r : data.dirtyRects) KeyOutBlack(frame, r, key);
+}
+
+void KeyOptionalTransparency(const ScreensaverDef* def, const Frame& frame, const ScreenData& data) {
+    if (def && !def->transparent && def->IsTransparent()) KeyChangedArea(def->overlayKey, frame, data);
 }
 
 } // namespace ScreensaverRegistry

@@ -217,6 +217,7 @@ backends `*Win32.cpp`, `*Posix.cpp`, `*Linux.cpp` or `*Mac.cpp` so the build fil
 | Linux/macOS: run one mode in a window | `dualsaver <alias> --window` |
 | Linux/macOS: render every mode, save PNGs | `dualsaver --smoke --shots DIR` |
 | Benchmark 1080p / 4K / on screen | `DualScreenSaver.exe --benchmark` / `--benchmark 4k` / `--benchmark visual` (same flags for `dualsaver`) |
+| Benchmark the Transparent option (Windows): time with keying, share of the screen changed | `DualScreenSaver.exe --benchmark transparent [4k]` |
 | Run one mode in a window | `DualScreenSaver.exe <alias>` |
 
 MSBuild directly:

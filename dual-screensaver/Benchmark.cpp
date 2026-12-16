@@ -31,6 +31,7 @@ struct BenchResult {
 	double ramMB;
 	double cpuPercent;
 	int gdiLeaks;
+	double changedPct;
 	bool passed;
 	std::string status;
 };
@@ -51,7 +52,7 @@ static LRESULT CALLBACK BenchWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM 
 	return DefWindowProc(hWnd, msg, wParam, lParam);
 }
 
-int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool visual)
+int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool visual, bool transparent)
 {
 	AllocConsole();
 	FILE* fDummy;
@@ -79,8 +80,10 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 	       << "                         DUAL SCREENSAVER " << (visual ? "VISUAL SHOWCASE &" : "HEADLESS") << " BENCHMARK\n"
 	       << "                Resolution: " << width << "x" << height 
 	       << " | Frames: " << benchFrames << " (" << warmupFrames << " warmup) | Engine: Win32 GDI (0% GPU)\n"
+	       << (transparent ? "                Transparent: savers with the option, keying out black included in the time\n" : "")
 	       << "==========================================================================================================\n"
-	       << " #   Renderer Name                 Avg (ms)   P95 (ms)   Max FPS   CPU %     RAM (MB)   GDI Leaks  Status     \n"
+	       << " #   Renderer Name                 Avg (ms)   P95 (ms)   Max FPS   CPU %     RAM (MB)   GDI Leaks  Status     "
+	       << (transparent ? "Changed" : "") << "\n"
 	       << "----------------------------------------------------------------------------------------------------------\n";
 	logBoth(header.str());
 
@@ -141,6 +144,8 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 	for (int mode = 0; mode < g_numScreensavers; ++mode)
 	{
 		if (s_abortVisual) break;
+		const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
+		if (transparent && (!def || !def->transparentOption)) continue;
 		DWORD gdiInitial = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
 
 		HostScreen* data = new HostScreen();
@@ -161,7 +166,6 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		ctx.frameIndex = 0;
 
 		// Like the window loop, savers that keep their previous frame get an uncleared buffer.
-		const ScreensaverDef* def = ScreensaverRegistry::GetById(mode);
 		const bool clearsFrame = !def || !def->skipsClear;
 
 		// 1. Warmup iterations (settles simulation and initial GDI subsystem cache)
@@ -188,6 +192,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		std::vector<double> frameTimes;
 		frameTimes.reserve(benchFrames);
 		double totalMs = 0.0;
+		double changedPixels = 0.0;
 		double minMs = 1e9;
 		double maxMs = 0.0;
 
@@ -215,7 +220,16 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 			LARGE_INTEGER t0, t1;
 			QueryPerformanceCounter(&t0);
 			ScreensaverRegistry::Execute(mode, ctx);
+			if (transparent) ScreensaverRegistry::KeyChangedArea(def->overlayKey, ctx.frame, *data);
 			QueryPerformanceCounter(&t1);
+			if (data->dirtyAll || data->fullRedraw) {
+				changedPixels += static_cast<double>(width) * height;
+			} else {
+				for (const IRect& r : data->dirtyRects) {
+					const IRect c = IntersectRects(r, ctx.frame.Bounds());
+					changedPixels += static_cast<double>(c.right - c.left) * (c.bottom - c.top);
+				}
+			}
 			data->fullRedraw = false;
 
 			double ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)freq.QuadPart;
@@ -298,6 +312,7 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		res.ramMB = ramMB;
 		res.cpuPercent = cpuPercent;
 		res.gdiLeaks = sustainedLeak;
+		res.changedPct = changedPixels * 100.0 / (static_cast<double>(width) * height * benchFrames);
 
 		if (sustainedLeak > 0) {
 			res.passed = false;
@@ -327,8 +342,9 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 		     << std::setw(7) << std::setprecision(1) << cpuPercent << " %"
 		     << std::setw(8) << std::setprecision(1) << ramMB << " MB"
 		     << std::setw(11) << res.gdiLeaks << "  "
-		     << std::left << std::setw(10) << res.status
-		     << "\n";
+		     << std::left << std::setw(10) << res.status;
+		if (transparent) line << std::right << std::setw(6) << std::setprecision(1) << res.changedPct << " %";
+		line << "\n";
 		logBoth(line.str());
 	}
 
@@ -363,8 +379,8 @@ int RunBenchmark(int width, int height, int warmupFrames, int benchFrames, bool 
 	// Summary
 	std::stringstream summary;
 	summary << "----------------------------------------------------------------------------------------------------------\n"
-	        << " Summary: " << g_numScreensavers << " screensavers tested | "
-	        << (g_numScreensavers - totalFails) << " Passed | "
+	        << " Summary: " << static_cast<int>(results.size()) << " screensavers tested | "
+	        << (static_cast<int>(results.size()) - totalFails) << " Passed | "
 	        << totalFails << " Failed | Duration: "
 	        << std::fixed << std::setprecision(2) << totalDurationSec << "s\n"
 	        << "==========================================================================================================\n"
