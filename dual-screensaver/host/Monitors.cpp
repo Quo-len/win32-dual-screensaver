@@ -22,6 +22,7 @@ bool s_reconcileRequested = false;
 bool s_removingWindows = false;
 constexpr int WALKERS_ID = 46;
 constexpr int MELT_ID = 48;
+constexpr int SNOW_ID = 49;
 
 struct MonitorDesc {
 	RECT rect;
@@ -496,7 +497,7 @@ void UpdateStableLines(StableLines& lines, std::vector<IRect> scan, bool windows
 
 bool UsesDesktopSurface(const ScreensaverDef* def)
 {
-	return def && (def->id == WALKERS_ID || def->id == MELT_ID) && def->IsTransparent();
+	return def && (def->id == WALKERS_ID || def->id == MELT_ID || def->id == SNOW_ID) && def->IsTransparent();
 }
 
 bool WantsPlatforms(const HostScreen* data)
@@ -576,7 +577,7 @@ void OpenWindow(const RECT& rect, bool isPrimary)
 	if (def && def->IsTransparent()) {
 		if (def->id == 45) {
 			CaptureDesktopObstacles(rect, gw, gh, obstacles);
-		} else if (def->id == WALKERS_ID || def->id == MELT_ID) {
+		} else if (def->id == WALKERS_ID || def->id == MELT_ID || def->id == SNOW_ID) {
 			lines = ScanContent(rect);
 			platforms = ComposePlatforms(rect, lines.ledges);
 			walls = ComposeWalls(rect, platforms, lines.walls);
@@ -590,7 +591,7 @@ void OpenWindow(const RECT& rect, bool isPrimary)
 			data->desktopObstacles = std::move(obstacles);
 			data->desktopPlatforms = std::move(platforms);
 			data->desktopWalls = std::move(walls);
-			data->canCopyDesktop = UsesDesktopSurface(def);
+			data->canCopyDesktop = def && (def->id == WALKERS_ID || def->id == MELT_ID) && def->IsTransparent();
 			// The first scan is trusted: nothing has moved yet.
 			data->contentLedges = { lines.ledges, lines.ledges };
 			data->contentWalls = { lines.walls, lines.walls };
