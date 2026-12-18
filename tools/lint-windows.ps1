@@ -1,5 +1,5 @@
 # Static analysis of the Windows-only code that `just lint` (tools/lint.sh, Linux) never compiles:
-# the Win32 host, the settings window in config/, the *Win32 backends, GDI helpers, the benchmark
+# the Win32 host, the settings window in platform/win32/config/, the *Win32 backends, GDI helpers, the benchmark
 # and the entry point. Configures the Windows CMake build only for its MSVC compile database, then
 # runs the clang-tidy that ships with Visual Studio with the checks in .clang-tidy. Run by
 # `just lint-windows`; exits 1 when clang-tidy reports anything.
@@ -18,7 +18,7 @@ cmd /c "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>nul && cmake -S `"$r
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 # The portable code and the Linux backends are already covered by tools/lint.sh.
-$windowsOnly = '[\\/](host|config)[\\/]|Win32\.cpp$|FontGdi\.cpp$|BackBuffer\.cpp$|SystemMetrics\.cpp$|[\\/]Benchmark\.cpp$|[\\/]dual-screensaver\.cpp$'
+$windowsOnly = '[\\/]platform[\\/]win32[\\/]'
 $files = (Get-Content (Join-Path $build 'compile_commands.json') -Raw | ConvertFrom-Json) |
     ForEach-Object { $_.file } | Where-Object { $_ -match $windowsOnly } | Sort-Object -Unique
 

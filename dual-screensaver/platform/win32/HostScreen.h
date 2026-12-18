@@ -1,8 +1,8 @@
 #pragma once
 #include <windows.h>
 #include "ScreenData.h"
-#include "utils/BackBuffer.h"
-#include "utils/FontGdi.h"
+#include "BackBuffer.h"
+#include "FontGdi.h"
 
 // Lines from the latest screen scan, and those two scans in a row agreed on.
 struct StableLines {

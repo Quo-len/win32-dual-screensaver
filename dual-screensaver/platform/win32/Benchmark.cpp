@@ -1,8 +1,8 @@
 #include "Benchmark.h"
 #include "HostScreen.h"
 #include "dual-screensaver.h"
-#include "utils/SystemMetrics.h"
-#include "utils/BackBuffer.h"
+#include "SystemMetrics.h"
+#include "BackBuffer.h"
 #include "utils/PixelCanvas.h"
 
 #include <iostream>

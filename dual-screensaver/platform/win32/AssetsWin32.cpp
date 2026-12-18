@@ -1,7 +1,7 @@
 #include "Assets.h"
 #include <windows.h>
 #include <string>
-#include "../Resource.h"
+#include "Resource.h"
 
 static AssetView LoadRcData(int id) {
     HMODULE mod = GetModuleHandle(NULL);

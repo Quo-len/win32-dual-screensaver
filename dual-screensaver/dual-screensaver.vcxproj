@@ -82,7 +82,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)utils;$(ProjectDir)assets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)core;$(ProjectDir)utils;$(ProjectDir)assets;$(ProjectDir)platform\win32;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -97,7 +97,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)utils;$(ProjectDir)assets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)core;$(ProjectDir)utils;$(ProjectDir)assets;$(ProjectDir)platform\win32;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>MaxSpeed</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
@@ -123,7 +123,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)utils;$(ProjectDir)assets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)core;$(ProjectDir)utils;$(ProjectDir)assets;$(ProjectDir)platform\win32;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -139,7 +139,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)utils;$(ProjectDir)assets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)core;$(ProjectDir)utils;$(ProjectDir)assets;$(ProjectDir)platform\win32;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>MaxSpeed</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
@@ -165,33 +165,28 @@
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClInclude Include="Benchmark.h" />
-    <ClInclude Include="config\*.h" />
-    <ClInclude Include="host\*.h" />
-    <ClInclude Include="dual-screensaver.h" />
-    <ClInclude Include="framework.h" />
-    <ClInclude Include="ScreensaverRegistry.h" />
-    <ClInclude Include="Resource.h" />
-    <ClInclude Include="ScreenData.h" />
-    <ClInclude Include="Settings.h" />
+    <ClInclude Include="core\*.h" />
+    <ClInclude Include="platform\win32\*.h" />
+    <ClInclude Include="platform\win32\config\*.h" />
+    <ClInclude Include="platform\win32\host\*.h" />
     <ClInclude Include="settings\*.h" />
     <ClInclude Include="utils\*.h" />
     <ClInclude Include="assets\*.h" />
-    <ClInclude Include="targetver.h" />
+    <ClInclude Include="Resource.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="dual-screensaver.cpp" />
-    <ClCompile Include="Benchmark.cpp" />
-    <ClCompile Include="ScreensaverRegistry.cpp" />
+    <ClCompile Include="core\*.cpp" />
+    <ClCompile Include="platform\win32\*.cpp" />
+    <ClCompile Include="platform\win32\config\*.cpp" />
+    <ClCompile Include="platform\win32\host\*.cpp" />
     <ClCompile Include="renderers\*.cpp" />
     <ClCompile Include="settings\*.cpp" />
-    <ClCompile Include="utils\*.cpp" Exclude="utils\*Posix.cpp;utils\*Linux.cpp;utils\*Mac.cpp" />
-    <ClCompile Include="Settings.cpp" />
-    <ClCompile Include="config\*.cpp" />
-    <ClCompile Include="host\*.cpp" />
+    <ClCompile Include="utils\*.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="dual-screensaver.rc" />
+    <ResourceCompile Include="dual-screensaver.rc">
+      <AdditionalIncludeDirectories>$(ProjectDir)platform\win32</AdditionalIncludeDirectories>
+    </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
     <Image Include="dual-screensaver.ico" />

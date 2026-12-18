@@ -25,7 +25,7 @@ file(GLOB CORE_RENDERERS CONFIGURE_DEPENDS ${SRC}/renderers/*.cpp)
 file(GLOB CORE_SETTINGS  CONFIGURE_DEPENDS ${SRC}/settings/*.cpp)
 add_library(dualsaver_core_check OBJECT
     ${CORE_RENDERERS} ${CORE_SETTINGS}
-    ${SRC}/ScreensaverRegistry.cpp
+    ${SRC}/core/ScreensaverRegistry.cpp
     ${SRC}/utils/GlyphAtlas.cpp
     ${SRC}/utils/Overlay.cpp
     ${SRC}/utils/Perlin.cpp
@@ -33,9 +33,9 @@ add_library(dualsaver_core_check OBJECT
     ${SRC}/utils/RetroCanvas.cpp
     ${SRC}/utils/RubikCube.cpp
     ${SRC}/utils/SettingsStoreIni.cpp
-    ${SRC}/Settings.cpp
+    ${SRC}/core/Settings.cpp
 )
-target_include_directories(dualsaver_core_check PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets)
+target_include_directories(dualsaver_core_check PRIVATE ${SRC} ${SRC}/core ${SRC}/utils ${SRC}/assets)
 if(MSVC)
     target_compile_options(dualsaver_core_check PRIVATE /FI${CMAKE_SOURCE_DIR}/tests/no_windows.h /permissive-)
 endif()
@@ -60,11 +60,11 @@ add_test(NAME overlay COMMAND overlay_test)
 
 # The settings window model with its own fake savers; settings go through the OS store.
 add_executable(settings_model_test tests/settings_model_test.cpp
-    ${SRC}/settings/SettingsModel.cpp ${SRC}/ScreensaverRegistry.cpp ${SRC}/Settings.cpp
+    ${SRC}/settings/SettingsModel.cpp ${SRC}/core/ScreensaverRegistry.cpp ${SRC}/core/Settings.cpp
     ${SRC}/utils/Overlay.cpp ${SRC}/utils/PixelCanvas.cpp)
-target_include_directories(settings_model_test PRIVATE ${SRC})
+target_include_directories(settings_model_test PRIVATE ${SRC} ${SRC}/core)
 if(WIN32)
-    target_sources(settings_model_test PRIVATE ${SRC}/utils/SettingsStoreWin32.cpp)
+    target_sources(settings_model_test PRIVATE ${SRC}/platform/win32/SettingsStoreWin32.cpp)
     target_link_libraries(settings_model_test PRIVATE dualsaver_portable advapi32)
 endif()
 add_test(NAME settings_model COMMAND settings_model_test)
@@ -76,16 +76,16 @@ if(NOT WIN32)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SRC}/renderers/RenderSource.cpp)
     set_source_files_properties(${EMBEDDED_ASSET_SOURCES} PROPERTIES OBJECT_DEPENDS "${EMBEDDED_ASSET_FILES}")
     if(APPLE)
-        set(SYSINFO_SOURCE ${SRC}/utils/SysInfoMac.cpp)
+        set(SYSINFO_SOURCE ${SRC}/platform/posix/SysInfoMac.cpp)
     else()
-        set(SYSINFO_SOURCE ${SRC}/utils/SysInfoLinux.cpp)
+        set(SYSINFO_SOURCE ${SRC}/platform/posix/SysInfoLinux.cpp)
     endif()
     add_library(dualsaver_platform STATIC
         ${EMBEDDED_ASSET_SOURCES}
-        ${SRC}/utils/AssetsPosix.cpp
-        ${SRC}/utils/SettingsStorePosix.cpp
+        ${SRC}/platform/posix/AssetsPosix.cpp
+        ${SRC}/platform/posix/SettingsStorePosix.cpp
         ${SRC}/utils/SysInfo.cpp
-        ${SRC}/utils/SysInfoPosix.cpp
+        ${SRC}/platform/posix/SysInfoPosix.cpp
         ${SYSINFO_SOURCE}
     )
     target_include_directories(dualsaver_platform PUBLIC ${SRC}/utils ${CMAKE_BINARY_DIR}/generated)
@@ -102,11 +102,18 @@ if(WIN32)
     file(GLOB RENDERERS CONFIGURE_DEPENDS ${SRC}/renderers/*.cpp)
     file(GLOB SETTINGS  CONFIGURE_DEPENDS ${SRC}/settings/*.cpp)
     file(GLOB UTILS     CONFIGURE_DEPENDS ${SRC}/utils/*.cpp)
-    file(GLOB CONFIG_UI CONFIGURE_DEPENDS ${SRC}/config/*.cpp)
-    file(GLOB WIN32_HOST CONFIGURE_DEPENDS ${SRC}/host/*.cpp)
+    file(GLOB CONFIG_UI CONFIGURE_DEPENDS ${SRC}/platform/win32/config/*.cpp)
+    file(GLOB WIN32_HOST CONFIGURE_DEPENDS ${SRC}/platform/win32/host/*.cpp)
+    set(WIN32_BACKENDS
+        ${SRC}/platform/win32/AssetsWin32.cpp
+        ${SRC}/platform/win32/BackBuffer.cpp
+        ${SRC}/platform/win32/FontGdi.cpp
+        ${SRC}/platform/win32/SettingsStoreWin32.cpp
+        ${SRC}/platform/win32/SysInfoWin32.cpp
+        ${SRC}/platform/win32/SystemMetrics.cpp
+    )
     list(SORT RENDERERS CASE INSENSITIVE)
     list(SORT SETTINGS CASE INSENSITIVE)
-    list(FILTER UTILS EXCLUDE REGEX "(Posix|Linux|Mac)\\.cpp$")
     list(SORT UTILS CASE INSENSITIVE)
     list(SORT CONFIG_UI CASE INSENSITIVE)
     list(SORT WIN32_HOST CASE INSENSITIVE)
@@ -115,16 +122,16 @@ if(WIN32)
     # optimization the link order can change floating-point results, which the golden
     # frame test would catch.
     add_executable(DualScreenSaver WIN32
-        ${SRC}/dual-screensaver.cpp
-        ${SRC}/Benchmark.cpp
-        ${SRC}/ScreensaverRegistry.cpp
-        ${RENDERERS} ${SETTINGS} ${UTILS}
-        ${SRC}/Settings.cpp
+        ${SRC}/platform/win32/dual-screensaver.cpp
+        ${SRC}/platform/win32/Benchmark.cpp
+        ${SRC}/core/ScreensaverRegistry.cpp
+        ${RENDERERS} ${SETTINGS} ${UTILS} ${WIN32_BACKENDS}
+        ${SRC}/core/Settings.cpp
         ${CONFIG_UI}
         ${WIN32_HOST}
         ${SRC}/dual-screensaver.rc
     )
-    target_include_directories(DualScreenSaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets)
+    target_include_directories(DualScreenSaver PRIVATE ${SRC} ${SRC}/core ${SRC}/utils ${SRC}/assets ${SRC}/platform/win32)
     target_compile_definitions(DualScreenSaver PRIVATE WIN32 _WINDOWS UNICODE _UNICODE $<$<CONFIG:Release>:NDEBUG>)
     target_link_options(DualScreenSaver PRIVATE /DELAYLOAD:gdiplus.dll /DELAYLOAD:dwmapi.dll)
     # The resource compiler reports no dependencies: rebuild the resources when a file they embed
@@ -186,10 +193,11 @@ if(DUALSAVER_SDL)
         # Same renderers and Win32 services (GDI fonts, registry, RCDATA) as DualScreenSaver,
         # so its golden frames must match tests/golden/windows.txt.
         add_executable(dualsaver ${SDL_HOST_SOURCES}
-            ${SRC}/ScreensaverRegistry.cpp
-            ${RENDERERS} ${SETTINGS} ${UTILS}
-            ${SRC}/Settings.cpp
+            ${SRC}/core/ScreensaverRegistry.cpp
+            ${RENDERERS} ${SETTINGS} ${UTILS} ${WIN32_BACKENDS}
+            ${SRC}/core/Settings.cpp
             ${SRC}/dual-screensaver.rc)
+        target_include_directories(dualsaver PRIVATE ${SRC}/platform/win32)
         set_target_properties(dualsaver PROPERTIES OUTPUT_NAME DualSaver-sdl)
         target_compile_definitions(dualsaver PRIVATE WIN32 _WINDOWS UNICODE _UNICODE $<$<CONFIG:Release>:NDEBUG>)
         target_link_libraries(dualsaver PRIVATE SDL3::SDL3)
@@ -202,9 +210,9 @@ if(DUALSAVER_SDL)
         # Every renderer plus the portable drawing code; hosts add their platform layer.
         set(PORTABLE_CORE_SOURCES
             ${CORE_RENDERERS} ${CORE_SETTINGS}
-            ${SRC}/ScreensaverRegistry.cpp
-            ${SRC}/Settings.cpp
-            ${SRC}/utils/FontPosix.cpp
+            ${SRC}/core/ScreensaverRegistry.cpp
+            ${SRC}/core/Settings.cpp
+            ${SRC}/platform/posix/FontPosix.cpp
             ${SRC}/utils/GlyphAtlas.cpp
             ${SRC}/utils/Overlay.cpp
             ${SRC}/utils/Perlin.cpp
@@ -220,7 +228,7 @@ if(DUALSAVER_SDL)
             set(GOLDEN_FILE ${CMAKE_SOURCE_DIR}/tests/golden/linux.txt)
         endif()
     endif()
-    target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets ${SRC}/platform/sdl)
+    target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/core ${SRC}/utils ${SRC}/assets ${SRC}/platform/sdl)
 
     # macOS: DualSaver.app (the SDL app) and DualSaver.saver (a ScreenSaverView bundle for
     # System Settings). Both are ad-hoc signed by CI; release builds need a Developer ID.
@@ -248,7 +256,7 @@ if(DUALSAVER_SDL)
             MACOSX_BUNDLE_ICON_FILE DualSaver.icns
             MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
             MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
-        target_include_directories(DualSaverSaver PRIVATE ${SRC} ${SRC}/utils ${SRC}/assets ${stb_SOURCE_DIR})
+        target_include_directories(DualSaverSaver PRIVATE ${SRC} ${SRC}/core ${SRC}/utils ${SRC}/assets ${stb_SOURCE_DIR})
         target_link_libraries(DualSaverSaver PRIVATE dualsaver_platform "-framework ScreenSaver" "-framework Cocoa")
         target_compile_options(DualSaverSaver PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>
             $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)

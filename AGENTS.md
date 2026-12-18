@@ -42,19 +42,13 @@ dual-screensaver/                 # app sources
 ├── renderers/Render*.cpp         # one file per screensaver (portable)
 ├── settings/*Settings.h/.cpp     # per-saver settings tables (portable)
 ├── settings/SettingsModel.h/.cpp # what both settings windows show: catalog, value helpers, Cancel snapshot
-├── utils/                        # shared code, see §3.4 for which files are portable
+├── core/                         # portable core: ScreenData, ScreensaverRegistry, Settings
+├── utils/                        # portable shared helpers (drawing, math, clock, interfaces)
 ├── assets/                       # embedded data (bad_apple.bin, headers, icons)
-├── dual-screensaver.cpp          # Win32 entry point: command line, picks what to run
-├── host/                         # Win32 host: monitor windows, frame loop, window proc, F5 HUD
-├── platform/sdl/HostSdl.cpp      # SDL3 host: the Linux/macOS app `dualsaver`, displays, F5 HUD, visual benchmark
-├── platform/sdl/ConfigScreen*.cpp # SDL settings window, same layout and split as config/; painted with UiDraw.*
-├── HostScreen.h                  # Win32-only per-monitor state (HostScreen : ScreenData)
-├── ScreenData.h                  # portable per-monitor state + custom state cache
-├── ScreensaverRegistry.h/.cpp    # REGISTER_SCREENSAVER, aliases, dispatch (portable)
-├── Settings.h/.cpp               # loads/saves all settings through SettingsStore (portable)
-├── ConfigUI.h                    # Win32 settings window entry point
-├── config/                       # Win32 settings window: theme, preview, widgets, paint, window proc
-├── Benchmark.h/.cpp              # headless benchmark and golden-frame harness (Win32)
+├── platform/win32/               # Win32 entry point, Benchmark, HostScreen, backends, host/, config/
+├── platform/posix/               # Linux/macOS backend implementations
+├── platform/sdl/                 # SDL3 host & config UI (Linux/macOS app `dualsaver`)
+├── platform/macos/               # macOS `.saver` bundle wrapper
 ├── dual-screensaver.rc           # Win32 resources (UTF-16 LE!): dialogs, icons, RCDATA
 └── dual-screensaver.vcxproj      # MSBuild project, wildcard includes
 cmake/EmbedAssets.cmake           # non-Windows asset embedding (.incbin)
@@ -65,9 +59,9 @@ CMakeLists.txt, CMakePresets.json # CMake build (Windows app + portable targets 
 justfile                          # task runner (PowerShell)
 ```
 
-The vcxproj compiles `renderers\*.cpp`, `settings\*.cpp`, `utils\*.cpp`, `config\*.cpp` and
-`host\*.cpp` by wildcard, so new files there need no project edit. It excludes
-`utils\*Posix.cpp`, `*Linux.cpp` and `*Mac.cpp`; the Windows CMake build filters the same names.
+The vcxproj compiles `renderers\*.cpp`, `settings\*.cpp`, `utils\*.cpp`, `core\*.cpp`,
+`platform\win32\*.cpp`, `platform\win32\config\*.cpp` and `platform\win32\host\*.cpp` by wildcard,
+so new files there need no project edit.
 
 ---
 
@@ -130,14 +124,14 @@ Portable code calls an interface header; each OS provides its own `.cpp`:
 
 | Interface | Purpose | Windows | Linux / macOS |
 |---|---|---|---|
-| `utils/Assets.h` | built-in data, exe folder | `AssetsWin32.cpp` (RCDATA) | `AssetsPosix.cpp` + generated `AssetsEmbedded.cpp` |
-| `utils/SettingsStore.h` | key/value settings | `SettingsStoreWin32.cpp` (HKCU registry) | `SettingsStorePosix.cpp` → `SettingsStoreIni.cpp` |
-| `utils/SysInfo.h` | CPU, memory, GPU, processes | `SysInfoWin32.cpp` | `SysInfoLinux.cpp`, `SysInfoMac.cpp` |
-| `utils/Font.h` | font metrics, atlas build | `FontGdi.cpp` (GDI) | `FontPosix.cpp` (stb_truetype, system font) |
+| `utils/Assets.h` | built-in data, exe folder | `platform/win32/AssetsWin32.cpp` (RCDATA) | `platform/posix/AssetsPosix.cpp` + generated `AssetsEmbedded.cpp` |
+| `utils/SettingsStore.h` | key/value settings | `platform/win32/SettingsStoreWin32.cpp` (HKCU registry) | `platform/posix/SettingsStorePosix.cpp` → `utils/SettingsStoreIni.cpp` |
+| `utils/SysInfo.h` | CPU, memory, GPU, processes | `platform/win32/SysInfoWin32.cpp` | `platform/posix/SysInfoLinux.cpp`, `SysInfoMac.cpp` |
+| `utils/Font.h` | font metrics, atlas build | `platform/win32/FontGdi.cpp` (GDI) | `platform/posix/FontPosix.cpp` (stb_truetype, system font) |
 
-Win32-only helpers: `utils/BackBuffer.*`, `utils/FontGdi.*`, `utils/SystemMetrics.*`.
-When adding a new OS dependency, add an interface header plus one backend per OS, and name
-backends `*Win32.cpp`, `*Posix.cpp`, `*Linux.cpp` or `*Mac.cpp` so the build filters work.
+Win32-only helpers live in `platform/win32/`: `BackBuffer.*`, `FontGdi.*`, `SystemMetrics.*`.
+When adding a new OS dependency, add an interface header in `utils/` plus backends under
+`platform/win32/` and `platform/posix/`.
 
 ---
 
@@ -252,7 +246,7 @@ Run these before calling anything done:
 2. `just golden` passes, or the hash changes are intended and explained.
 3. `--benchmark`: every mode `PASS`, 0 GDI leaks; check `benchmark_report.txt`.
 4. If portable code changed: `just cmake-test`, plus `just linux-test` when Docker is available.
-5. If Win32 code changed (`host/`, `config/`, `*Win32.cpp`, `Benchmark.cpp`): `just lint-windows`.
+5. If Win32 code changed (`platform/win32/`): `just lint-windows`.
 
 Don't take over the user's screens to test (no `/s` fullscreen runs) unless asked; use the
 headless benchmark and golden checks.
