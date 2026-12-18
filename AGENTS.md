@@ -41,9 +41,9 @@ Break any of these and the change is wrong, even if it builds.
 dual-screensaver/                 # app sources
 ├── renderers/Render*.cpp         # one file per screensaver (portable)
 ├── settings/*Settings.h/.cpp     # per-saver settings tables (portable)
-├── settings/SettingsModel.h/.cpp # what both settings windows show: catalog, value helpers, Cancel snapshot
-├── core/                         # portable core: ScreenData, ScreensaverRegistry, Settings
-├── utils/                        # portable shared helpers (drawing, math, clock, interfaces)
+├── core/                         # portable core: ScreenData, ScreensaverRegistry, Settings, SettingsModel
+├── gfx/                          # portable drawing helpers (Frame, Color, PixelCanvas, RetroCanvas, GlyphAtlas, Overlay)
+├── utils/                        # portable shared helpers (math, clock, OS interfaces)
 ├── assets/                       # embedded data (bad_apple.bin, headers, icons)
 ├── platform/win32/               # Win32 entry point, Benchmark, HostScreen, backends, host/, config/
 ├── platform/posix/               # Linux/macOS backend implementations
@@ -59,9 +59,9 @@ CMakeLists.txt, CMakePresets.json # CMake build (Windows app + portable targets 
 justfile                          # task runner (PowerShell)
 ```
 
-The vcxproj compiles `renderers\*.cpp`, `settings\*.cpp`, `utils\*.cpp`, `core\*.cpp`,
-`platform\win32\*.cpp`, `platform\win32\config\*.cpp` and `platform\win32\host\*.cpp` by wildcard,
-so new files there need no project edit.
+The vcxproj compiles `renderers\*.cpp`, `settings\*.cpp`, `gfx\*.cpp`, `utils\*.cpp`,
+`core\*.cpp`, `platform\win32\*.cpp`, `platform\win32\config\*.cpp` and
+`platform\win32\host\*.cpp` by wildcard, so new files there need no project edit.
 
 ---
 

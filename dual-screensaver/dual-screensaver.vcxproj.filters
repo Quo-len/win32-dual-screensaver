@@ -18,6 +18,12 @@
     <Filter Include="Source Files\core">
       <UniqueIdentifier>{1d98fb82-f542-4919-864a-2895690b2eb9}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Header Files\gfx">
+      <UniqueIdentifier>{bd98fb82-f542-4919-864a-2895690b2eba}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\gfx">
+      <UniqueIdentifier>{cd98fb82-f542-4919-864a-2895690b2ebb}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Header Files\platform\win32">
       <UniqueIdentifier>{9d98fb82-f542-4919-864a-2895690b2eb7}</UniqueIdentifier>
     </Filter>
@@ -57,14 +63,11 @@
     <ClInclude Include="platform\win32\host\*.h">
       <Filter>Header Files\platform\win32</Filter>
     </ClInclude>
-    <ClInclude Include="core\ScreenData.h">
+    <ClInclude Include="core\*.h">
       <Filter>Header Files\core</Filter>
     </ClInclude>
-    <ClInclude Include="core\Settings.h">
-      <Filter>Header Files\core</Filter>
-    </ClInclude>
-    <ClInclude Include="core\ScreensaverRegistry.h">
-      <Filter>Header Files\core</Filter>
+    <ClInclude Include="gfx\*.h">
+      <Filter>Header Files\gfx</Filter>
     </ClInclude>
     <ClInclude Include="Resource.h">
       <Filter>Header Files</Filter>
@@ -94,6 +97,9 @@
     </ClCompile>
     <ClCompile Include="core\ScreensaverRegistry.cpp">
       <Filter>Source Files\core</Filter>
+    </ClCompile>
+    <ClCompile Include="gfx\*.cpp">
+      <Filter>Source Files\gfx</Filter>
     </ClCompile>
     <ClCompile Include="renderers\*.cpp">
       <Filter>Source Files\renderers</Filter>

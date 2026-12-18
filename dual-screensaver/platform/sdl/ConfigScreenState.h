@@ -3,7 +3,7 @@
 // split like the Win32 one in config/: model, preview, widgets, painting and the window.
 #include "UiDraw.h"
 #include "ScreenData.h"
-#include "settings/SettingsModel.h"
+#include "SettingsModel.h"
 #include <SDL3/SDL.h>
 #include <cmath>
 #include <cstdint>

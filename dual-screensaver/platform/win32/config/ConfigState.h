@@ -3,7 +3,7 @@
 #include "framework.h"
 #include "ScreensaverRegistry.h"
 #include "HostScreen.h"
-#include "settings/SettingsModel.h"
+#include "SettingsModel.h"
 #include <cmath>
 #include <cstdint>
 #include <memory>

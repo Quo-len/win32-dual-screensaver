@@ -697,7 +697,7 @@ void RenderWindowWalkers(const Frame& frame, ScreenData* data) {
     const float timeSec = static_cast<float>(now - data->startTime) / 1000.0f;
 
     const int targetCount = std::clamp(g_WalkersCount, 2, 20);
-    const float speed = static_cast<float>(std::clamp(g_WalkersSpeed, 0.5, 2.5));
+    const float speed = std::clamp(g_WalkersSpeed, 0.5f, 2.5f);
 
     while (static_cast<int>(s.walkers.size()) < targetCount) {
         Walker wk;

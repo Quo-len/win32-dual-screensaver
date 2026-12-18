@@ -2,11 +2,11 @@
 #include <vector>
 
 constexpr int DEFAULT_WALKERS_COUNT = 8;
-constexpr double DEFAULT_WALKERS_SPEED = 1.0;
+constexpr float DEFAULT_WALKERS_SPEED = 1.0f;
 constexpr int DEFAULT_WALKERS_SCALE = 2;
 
 int g_WalkersCount = DEFAULT_WALKERS_COUNT;
-double g_WalkersSpeed = DEFAULT_WALKERS_SPEED;
+float g_WalkersSpeed = DEFAULT_WALKERS_SPEED;
 int g_WalkersScale = DEFAULT_WALKERS_SCALE;
 bool g_WalkersShowPlatforms = false;
 bool g_WalkersShowParticles = true;

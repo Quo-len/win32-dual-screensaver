@@ -2,11 +2,11 @@
 #include <vector>
 
 constexpr int DEFAULT_PCB_DENSITY = 12;
-constexpr double DEFAULT_PCB_SPEED = 1.0;
+constexpr float DEFAULT_PCB_SPEED = 1.0f;
 constexpr int DEFAULT_PCB_COLOR_MODE = 0;
 
 int g_PcbDensity = DEFAULT_PCB_DENSITY;
-double g_PcbSpeed = DEFAULT_PCB_SPEED;
+float g_PcbSpeed = DEFAULT_PCB_SPEED;
 int g_PcbColorMode = DEFAULT_PCB_COLOR_MODE;
 
 std::vector<SettingItem> GetPcbSettings() {

@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <vector>
-#include "utils/Frame.h"
+#include "Frame.h"
 #include "utils/Font.h"
 
 // A surface on the desktop, in monitor-local pixels: its top edge runs from rect.left to

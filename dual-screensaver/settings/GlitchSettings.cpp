@@ -1,9 +1,9 @@
 #include "GlitchSettings.h"
 #include <vector>
 
-constexpr double DEFAULT_GLITCH_INTENSITY = 1.0;
+constexpr float DEFAULT_GLITCH_INTENSITY = 1.0f;
 
-double g_GlitchIntensity = DEFAULT_GLITCH_INTENSITY;
+float g_GlitchIntensity = DEFAULT_GLITCH_INTENSITY;
 bool g_GlitchColorShift = true;
 
 std::vector<SettingItem> GetGlitchSettings() {

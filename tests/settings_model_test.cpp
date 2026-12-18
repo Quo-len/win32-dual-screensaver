@@ -1,7 +1,7 @@
 // What both settings windows rely on: value helpers, the Cancel snapshot and the sidebar rows.
 #include "ScreensaverRegistry.h"
 #include "Settings.h"
-#include "settings/SettingsModel.h"
+#include "SettingsModel.h"
 #include <cmath>
 #include <cstdio>
 #include <iterator>

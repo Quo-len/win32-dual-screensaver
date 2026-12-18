@@ -448,7 +448,7 @@ void RenderPopupShells(const Frame& frame, ScreenData* data) {
     s.lastTick = now;
 
     const int maxShells = std::clamp(g_ShellsCount, 2, 12);
-    const float speed = static_cast<float>(std::clamp(g_ShellsSpeed, 0.5, 3.0));
+    const float speed = std::clamp(g_ShellsSpeed, 0.5f, 3.0f);
 
     int activeCount = 0;
     for (int i = 0; i < maxShells; ++i) {

@@ -3,7 +3,7 @@
 #include "dual-screensaver.h"
 #include "SystemMetrics.h"
 #include "BackBuffer.h"
-#include "utils/PixelCanvas.h"
+#include "PixelCanvas.h"
 
 #include <iostream>
 #include <fstream>

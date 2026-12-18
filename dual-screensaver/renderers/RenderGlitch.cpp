@@ -299,7 +299,7 @@ void RenderGlitch(const Frame& frame, ScreenData* data) {
     const float dt = static_cast<float>((std::min<uint64_t>)(now - s.lastTick, 200)) / 1000.0f;
     s.lastTick = now;
 
-    const double intensity = std::clamp(g_GlitchIntensity, 0.3, 3.0);
+    const double intensity = std::clamp(static_cast<double>(g_GlitchIntensity), 0.3, 3.0);
 
     // Occasional signal-loss bursts interspersed with sparse ambient glitches.
     s.burstTimer -= dt;

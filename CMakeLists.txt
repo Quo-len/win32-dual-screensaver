@@ -17,7 +17,7 @@ add_library(dualsaver_portable STATIC
     ${SRC}/utils/Clock.cpp
     ${SRC}/utils/SettingsStoreIni.cpp
 )
-target_include_directories(dualsaver_portable PUBLIC ${SRC}/utils)
+target_include_directories(dualsaver_portable PUBLIC ${SRC}/utils ${SRC}/gfx)
 
 # Everything renderers compile against must build without <windows.h>. This object library
 # is never linked; it only proves that, on every OS (on Windows, windows.h is stubbed out).
@@ -26,16 +26,16 @@ file(GLOB CORE_SETTINGS  CONFIGURE_DEPENDS ${SRC}/settings/*.cpp)
 add_library(dualsaver_core_check OBJECT
     ${CORE_RENDERERS} ${CORE_SETTINGS}
     ${SRC}/core/ScreensaverRegistry.cpp
-    ${SRC}/utils/GlyphAtlas.cpp
-    ${SRC}/utils/Overlay.cpp
+    ${SRC}/gfx/GlyphAtlas.cpp
+    ${SRC}/gfx/Overlay.cpp
     ${SRC}/utils/Perlin.cpp
-    ${SRC}/utils/PixelCanvas.cpp
-    ${SRC}/utils/RetroCanvas.cpp
+    ${SRC}/gfx/PixelCanvas.cpp
+    ${SRC}/gfx/RetroCanvas.cpp
     ${SRC}/utils/RubikCube.cpp
     ${SRC}/utils/SettingsStoreIni.cpp
     ${SRC}/core/Settings.cpp
 )
-target_include_directories(dualsaver_core_check PRIVATE ${SRC} ${SRC}/core ${SRC}/utils ${SRC}/assets)
+target_include_directories(dualsaver_core_check PRIVATE ${SRC} ${SRC}/core ${SRC}/gfx ${SRC}/utils ${SRC}/assets)
 if(MSVC)
     target_compile_options(dualsaver_core_check PRIVATE /FI${CMAKE_SOURCE_DIR}/tests/no_windows.h /permissive-)
 endif()
@@ -50,19 +50,19 @@ add_executable(settings_store_test tests/settings_store_test.cpp)
 target_link_libraries(settings_store_test PRIVATE dualsaver_portable)
 add_test(NAME settings_store COMMAND settings_store_test)
 
-add_executable(retro_canvas_test tests/retro_canvas_test.cpp ${SRC}/utils/RetroCanvas.cpp)
+add_executable(retro_canvas_test tests/retro_canvas_test.cpp ${SRC}/gfx/RetroCanvas.cpp)
 target_link_libraries(retro_canvas_test PRIVATE dualsaver_portable)
 add_test(NAME retro_canvas COMMAND retro_canvas_test)
 
-add_executable(overlay_test tests/overlay_test.cpp ${SRC}/utils/Overlay.cpp ${SRC}/utils/PixelCanvas.cpp)
-target_include_directories(overlay_test PRIVATE ${SRC} ${SRC}/utils)
+add_executable(overlay_test tests/overlay_test.cpp ${SRC}/gfx/Overlay.cpp ${SRC}/gfx/PixelCanvas.cpp)
+target_include_directories(overlay_test PRIVATE ${SRC} ${SRC}/core ${SRC}/gfx ${SRC}/utils)
 add_test(NAME overlay COMMAND overlay_test)
 
 # The settings window model with its own fake savers; settings go through the OS store.
 add_executable(settings_model_test tests/settings_model_test.cpp
-    ${SRC}/settings/SettingsModel.cpp ${SRC}/core/ScreensaverRegistry.cpp ${SRC}/core/Settings.cpp
-    ${SRC}/utils/Overlay.cpp ${SRC}/utils/PixelCanvas.cpp)
-target_include_directories(settings_model_test PRIVATE ${SRC} ${SRC}/core)
+    ${SRC}/core/SettingsModel.cpp ${SRC}/core/ScreensaverRegistry.cpp ${SRC}/core/Settings.cpp
+    ${SRC}/gfx/Overlay.cpp ${SRC}/gfx/PixelCanvas.cpp)
+target_include_directories(settings_model_test PRIVATE ${SRC} ${SRC}/core ${SRC}/gfx)
 if(WIN32)
     target_sources(settings_model_test PRIVATE ${SRC}/platform/win32/SettingsStoreWin32.cpp)
     target_link_libraries(settings_model_test PRIVATE dualsaver_portable advapi32)
@@ -101,6 +101,7 @@ endif()
 if(WIN32)
     file(GLOB RENDERERS CONFIGURE_DEPENDS ${SRC}/renderers/*.cpp)
     file(GLOB SETTINGS  CONFIGURE_DEPENDS ${SRC}/settings/*.cpp)
+    file(GLOB GFX       CONFIGURE_DEPENDS ${SRC}/gfx/*.cpp)
     file(GLOB UTILS     CONFIGURE_DEPENDS ${SRC}/utils/*.cpp)
     file(GLOB CONFIG_UI CONFIGURE_DEPENDS ${SRC}/platform/win32/config/*.cpp)
     file(GLOB WIN32_HOST CONFIGURE_DEPENDS ${SRC}/platform/win32/host/*.cpp)
@@ -114,6 +115,7 @@ if(WIN32)
     )
     list(SORT RENDERERS CASE INSENSITIVE)
     list(SORT SETTINGS CASE INSENSITIVE)
+    list(SORT GFX CASE INSENSITIVE)
     list(SORT UTILS CASE INSENSITIVE)
     list(SORT CONFIG_UI CASE INSENSITIVE)
     list(SORT WIN32_HOST CASE INSENSITIVE)
@@ -125,13 +127,14 @@ if(WIN32)
         ${SRC}/platform/win32/dual-screensaver.cpp
         ${SRC}/platform/win32/Benchmark.cpp
         ${SRC}/core/ScreensaverRegistry.cpp
-        ${RENDERERS} ${SETTINGS} ${UTILS} ${WIN32_BACKENDS}
+        ${SRC}/core/SettingsModel.cpp
+        ${RENDERERS} ${SETTINGS} ${GFX} ${UTILS} ${WIN32_BACKENDS}
         ${SRC}/core/Settings.cpp
         ${CONFIG_UI}
         ${WIN32_HOST}
         ${SRC}/dual-screensaver.rc
     )
-    target_include_directories(DualScreenSaver PRIVATE ${SRC} ${SRC}/core ${SRC}/utils ${SRC}/assets ${SRC}/platform/win32)
+    target_include_directories(DualScreenSaver PRIVATE ${SRC} ${SRC}/core ${SRC}/gfx ${SRC}/utils ${SRC}/assets ${SRC}/platform/win32)
     target_compile_definitions(DualScreenSaver PRIVATE WIN32 _WINDOWS UNICODE _UNICODE $<$<CONFIG:Release>:NDEBUG>)
     target_link_options(DualScreenSaver PRIVATE /DELAYLOAD:gdiplus.dll /DELAYLOAD:dwmapi.dll)
     # The resource compiler reports no dependencies: rebuild the resources when a file they embed
@@ -194,7 +197,8 @@ if(DUALSAVER_SDL)
         # so its golden frames must match tests/golden/windows.txt.
         add_executable(dualsaver ${SDL_HOST_SOURCES}
             ${SRC}/core/ScreensaverRegistry.cpp
-            ${RENDERERS} ${SETTINGS} ${UTILS} ${WIN32_BACKENDS}
+            ${SRC}/core/SettingsModel.cpp
+            ${RENDERERS} ${SETTINGS} ${GFX} ${UTILS} ${WIN32_BACKENDS}
             ${SRC}/core/Settings.cpp
             ${SRC}/dual-screensaver.rc)
         target_include_directories(dualsaver PRIVATE ${SRC}/platform/win32)
@@ -211,13 +215,14 @@ if(DUALSAVER_SDL)
         set(PORTABLE_CORE_SOURCES
             ${CORE_RENDERERS} ${CORE_SETTINGS}
             ${SRC}/core/ScreensaverRegistry.cpp
+            ${SRC}/core/SettingsModel.cpp
             ${SRC}/core/Settings.cpp
             ${SRC}/platform/posix/FontPosix.cpp
-            ${SRC}/utils/GlyphAtlas.cpp
-            ${SRC}/utils/Overlay.cpp
+            ${SRC}/gfx/GlyphAtlas.cpp
+            ${SRC}/gfx/Overlay.cpp
             ${SRC}/utils/Perlin.cpp
-            ${SRC}/utils/PixelCanvas.cpp
-            ${SRC}/utils/RetroCanvas.cpp)
+            ${SRC}/gfx/PixelCanvas.cpp
+            ${SRC}/gfx/RetroCanvas.cpp)
         add_executable(dualsaver ${SDL_HOST_SOURCES} ${PORTABLE_CORE_SOURCES})
         target_include_directories(dualsaver PRIVATE ${stb_SOURCE_DIR})
         target_link_libraries(dualsaver PRIVATE dualsaver_platform SDL3::SDL3)
@@ -228,7 +233,7 @@ if(DUALSAVER_SDL)
             set(GOLDEN_FILE ${CMAKE_SOURCE_DIR}/tests/golden/linux.txt)
         endif()
     endif()
-    target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/core ${SRC}/utils ${SRC}/assets ${SRC}/platform/sdl)
+    target_include_directories(dualsaver PRIVATE ${SRC} ${SRC}/core ${SRC}/gfx ${SRC}/utils ${SRC}/assets ${SRC}/platform/sdl)
 
     # macOS: DualSaver.app (the SDL app) and DualSaver.saver (a ScreenSaverView bundle for
     # System Settings). Both are ad-hoc signed by CI; release builds need a Developer ID.
@@ -256,7 +261,7 @@ if(DUALSAVER_SDL)
             MACOSX_BUNDLE_ICON_FILE DualSaver.icns
             MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
             MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
-        target_include_directories(DualSaverSaver PRIVATE ${SRC} ${SRC}/core ${SRC}/utils ${SRC}/assets ${stb_SOURCE_DIR})
+        target_include_directories(DualSaverSaver PRIVATE ${SRC} ${SRC}/core ${SRC}/gfx ${SRC}/utils ${SRC}/assets ${stb_SOURCE_DIR})
         target_link_libraries(DualSaverSaver PRIVATE dualsaver_platform "-framework ScreenSaver" "-framework Cocoa")
         target_compile_options(DualSaverSaver PRIVATE -Wall -Wextra $<$<CONFIG:Release>:-O2 -ffast-math>
             $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)

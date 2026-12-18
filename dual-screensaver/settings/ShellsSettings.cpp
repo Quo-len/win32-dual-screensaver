@@ -2,11 +2,11 @@
 #include <vector>
 
 constexpr int DEFAULT_SHELLS_COUNT = 6;
-constexpr double DEFAULT_SHELLS_SPEED = 1.5;
+constexpr float DEFAULT_SHELLS_SPEED = 1.5f;
 constexpr int DEFAULT_SHELLS_COLOR = 0;
 
 int g_ShellsCount = DEFAULT_SHELLS_COUNT;
-double g_ShellsSpeed = DEFAULT_SHELLS_SPEED;
+float g_ShellsSpeed = DEFAULT_SHELLS_SPEED;
 int g_ShellsColor = DEFAULT_SHELLS_COLOR;
 
 std::vector<SettingItem> GetShellsSettings() {

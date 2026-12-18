@@ -2,7 +2,7 @@
 #include "HostScreen.h"
 #include "Settings.h"
 #include "ScreensaverRegistry.h"
-#include "utils/PixelCanvas.h"
+#include "PixelCanvas.h"
 #include "Clock.h"
 #include "Random.h"
 #include <array>

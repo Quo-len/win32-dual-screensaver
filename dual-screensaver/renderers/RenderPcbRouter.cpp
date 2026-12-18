@@ -417,7 +417,7 @@ void RenderPcbRouter(const Frame& frame, ScreenData* data) {
     s.lastTick = now;
 
     const int maxTraces = std::clamp(g_PcbDensity, 4, 24);
-    const float speed = static_cast<float>(std::clamp(g_PcbSpeed, 0.5, 3.0));
+    const float speed = std::clamp(g_PcbSpeed, 0.5f, 3.0f);
 
     s.spawnCooldown -= dt;
     if (static_cast<int>(s.traces.size()) < maxTraces && s.spawnCooldown <= 0.0f) {

@@ -2,9 +2,9 @@
 #include <vector>
 #include <string>
 #include <cstdint>
-#include "settings/SettingItem.h"
-#include "utils/Frame.h"
-#include "utils/Overlay.h"
+#include "SettingItem.h"
+#include "Frame.h"
+#include "Overlay.h"
 
 struct ScreenData;
 
