@@ -2,6 +2,8 @@
 #include "ScreensaverRegistry.h"
 #include "utils/SettingsStore.h"
 #include "utils/Random.h"
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 constexpr int DEFAULT_MODEPRIMARY = 11;
@@ -32,13 +34,23 @@ void LoadSettings()
     for (const auto& def : ScreensaverRegistry::GetAll()) {
         for (const auto& item : def.settings) {
             if (item.type == SettingType::Float) {
-                store->ReadFloat(item.key, *static_cast<float*>(item.valPtr));
+                float v = 0.0f;
+                if (store->ReadFloat(item.key, v)) {
+                    if (!std::isfinite(v)) v = static_cast<float>(item.defVal);
+                    v = std::clamp(v, static_cast<float>(item.minVal), static_cast<float>(item.maxVal));
+                    *static_cast<float*>(item.valPtr) = v;
+                }
                 continue;
             }
             uint32_t raw = 0;
             if (!store->Read32(item.key, raw)) continue;
-            if (item.type == SettingType::Int) *static_cast<int*>(item.valPtr) = static_cast<int>(raw);
-            else *static_cast<bool*>(item.valPtr) = raw != 0;
+            if (item.type == SettingType::Int) {
+                const int lo = static_cast<int>(item.minVal);
+                const int hi = static_cast<int>(item.maxVal);
+                *static_cast<int*>(item.valPtr) = std::clamp(static_cast<int>(raw), lo, hi);
+            } else {
+                *static_cast<bool*>(item.valPtr) = raw != 0;
+            }
         }
     }
 }

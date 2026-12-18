@@ -35,6 +35,7 @@ struct MeltCol {
     float duration = 2.0f;
     float fadeDelay = 0.0f;
     int curDrop = 0;
+    int cachedAlpha = 255;
 };
 
 struct MeltStreak {
@@ -65,6 +66,7 @@ struct MeltPatch {
     float phaseTime = 0.0f;
     float holdDuration = 6.0f;
     float fadeProgress = 0.0f; // 0.0 = full, 1.0 = healed
+    bool visualChanged = true;
 };
 
 struct MeltState {
@@ -407,6 +409,7 @@ bool SpawnPatch(MeltState& s, ScreenData* data, int frameW, int frameH, bool pre
     const float holdJitter = 0.75f + Rand01() * 0.50f;
     slot->holdDuration = (std::max)(1.5f, g_MeltResetSec * holdJitter);
     slot->fadeProgress = 0.0f;
+    slot->visualChanged = true;
     slot->streaks.clear();
 
     BuildColumns(*slot, frameW, floorY);
@@ -448,6 +451,7 @@ void UpdatePlatformAnchors(MeltState& s, const ScreenData* data) {
                 p.phase = PatchPhase::Fading;
                 p.phaseTime = 0.0f;
                 p.fadeProgress = 0.0f;
+                p.visualChanged = true;
             }
         }
     }
@@ -465,8 +469,10 @@ void AdvancePatch(MeltPatch& p, float dt, int floorY) {
     }
 
     if (p.phase == PatchPhase::Melting) {
+        p.visualChanged = true;
         bool allDone = true;
         for (MeltCol& col : p.cols) {
+            col.cachedAlpha = 255;
             if (col.maxDrop <= 0) continue;
             const float activeT = p.phaseTime - col.delay;
             if (activeT <= 0.0f) {
@@ -497,42 +503,57 @@ void AdvancePatch(MeltPatch& p, float dt, int floorY) {
     }
 
     if (p.phase == PatchPhase::Holding) {
+        bool streaksMoved = false;
         // Keep columns frozen at maxDrop and finish any remaining streaks
         for (MeltStreak& st : p.streaks) {
             if (st.len < st.maxLen) {
+                const float prevLen = st.len;
                 const float nextLen = st.len + (st.vel * g_MeltSpeed) * dt;
                 st.len = (std::min)(st.maxLen, nextLen);
                 if (st.y + static_cast<int>(st.len) >= floorY) {
                     st.len = static_cast<float>((std::max)(0, floorY - st.y - 1));
                 }
+                if (static_cast<int>(st.len) != static_cast<int>(prevLen)) {
+                    streaksMoved = true;
+                }
             }
         }
+        p.visualChanged = streaksMoved;
         if (p.phaseTime >= p.holdDuration) {
             p.phase = PatchPhase::Fading;
             p.phaseTime = 0.0f;
             p.fadeProgress = 0.0f;
+            p.visualChanged = true;
         }
         return;
     }
 
     if (p.phase == PatchPhase::Fading) {
+        p.visualChanged = true;
         p.fadeProgress = std::clamp(p.phaseTime / FADE_DURATION_S, 0.0f, 1.0f);
+        for (MeltCol& col : p.cols) {
+            const float localT = (p.fadeProgress - col.fadeDelay) / (1.0f - 0.35f);
+            col.cachedAlpha = static_cast<int>(std::lround(SmoothStepFade(localT) * 255.0f));
+        }
         if (p.fadeProgress >= 1.0f) {
             p.phase = PatchPhase::Inactive;
         }
     }
 }
 
-void DrawPatch(const Frame& frame, const MeltPatch& p) {
+void DrawPatch(const Frame& frame, const MeltPatch& p, const IRect& clip) {
     if (p.phase == PatchPhase::Inactive || p.phase == PatchPhase::WaitingCopy || p.px.empty()) return;
+
+    const IRect hit = IntersectRects(p.bounds, clip);
+    if (hit.Empty()) return;
 
     const int srcW = p.src.right - p.src.left;
     const int srcH = p.src.bottom - p.src.top;
-    const int yStart = (std::max)(0, p.src.top);
-    const int yEnd = (std::min)(frame.height, p.src.bottom);
+    const int yStart = (std::max)(hit.top, p.src.top);
+    const int yEnd = (std::min)(hit.bottom, p.src.bottom);
     const bool fading = (p.phase == PatchPhase::Fading);
 
-    // Row-by-row drawing clamped strictly inside [src.top, src.bottom)
+    // Row-by-row drawing clamped strictly inside [src.top, src.bottom) and clip
     for (int y = yStart; y < yEnd; ++y) {
         const int localY = y - p.src.top;
         const int distFromBottom = srcH - 1 - localY;
@@ -544,22 +565,17 @@ void DrawPatch(const Frame& frame, const MeltPatch& p) {
             const int drop = col.curDrop;
             if (drop <= 0) continue;
 
-            float colFade = 1.0f;
-            if (fading) {
-                const float localT = (p.fadeProgress - col.fadeDelay) / (1.0f - 0.35f);
-                colFade = SmoothStepFade(localT);
-            }
-            const int colAlphaScale = static_cast<int>(std::lround(colFade * 255.0f));
+            const int colAlphaScale = col.cachedAlpha;
             if (colAlphaScale <= 0) continue;
 
-            const int cx0 = (std::max)(0, col.x0);
-            const int cx1 = (std::min)(frame.width, col.x1);
+            const int cx0 = (std::max)(hit.left, col.x0);
+            const int cx1 = (std::min)(hit.right, col.x1);
             if (cx0 >= cx1) continue;
 
             if (localY < drop) {
                 if (g_MeltStyle == MELT_STYLE_DRIPS) {
                     const int topFeather = (localY < 5) ? ((localY + 1) * 255 / 5) : 255;
-                    const int finalAlpha = (245 * topFeather / 255) * colAlphaScale / 255;
+                    const int finalAlpha = (topFeather * colAlphaScale) / 255;
                     if (finalAlpha <= 0) continue;
 
                     const int distY = (std::min)(srcH - 1, (localY * 3) / 5);
@@ -577,23 +593,36 @@ void DrawPatch(const Frame& frame, const MeltPatch& p) {
                     const uint32_t* row2 = p.px.data() + static_cast<size_t>(smearY) * srcW;
                     const uint32_t* row3 = p.px.data() + static_cast<size_t>(stretchY) * srcW;
 
-                    for (int x = cx0; x < cx1; ++x) {
-                        const int sx = std::clamp((x - p.src.left) + ripple, 0, srcW - 1);
-                        const uint32_t c1 = row1[sx];
-                        const uint32_t c2 = row2[sx];
-                        const uint32_t c3 = row3[sx];
+                    if (finalAlpha == 255) {
+                        for (int x = cx0; x < cx1; ++x) {
+                            const int sx = std::clamp((x - p.src.left) + ripple, 0, srcW - 1);
+                            const uint32_t c1 = row1[sx];
+                            const uint32_t c2 = row2[sx];
+                            const uint32_t c3 = row3[sx];
 
-                        const uint32_t r = (2u * ((c1 >> 16) & 0xFFu) + ((c2 >> 16) & 0xFFu) + ((c3 >> 16) & 0xFFu)) >> 2;
-                        const uint32_t g = (2u * ((c1 >> 8) & 0xFFu) + ((c2 >> 8) & 0xFFu) + ((c3 >> 8) & 0xFFu)) >> 2;
-                        const uint32_t b = (2u * (c1 & 0xFFu) + (c2 & 0xFFu) + (c3 & 0xFFu)) >> 2;
+                            const uint32_t r = (2u * ((c1 >> 16) & 0xFFu) + ((c2 >> 16) & 0xFFu) + ((c3 >> 16) & 0xFFu)) >> 2;
+                            const uint32_t g = (2u * ((c1 >> 8) & 0xFFu) + ((c2 >> 8) & 0xFFu) + ((c3 >> 8) & 0xFFu)) >> 2;
+                            const uint32_t b = (2u * (c1 & 0xFFu) + (c2 & 0xFFu) + (c3 & 0xFFu)) >> 2;
 
-                        const uint8_t sr = static_cast<uint8_t>((r * static_cast<uint32_t>(shade)) / 255u);
-                        const uint8_t sg = static_cast<uint8_t>((g * static_cast<uint32_t>(shade)) / 255u);
-                        const uint8_t sb = static_cast<uint8_t>((b * static_cast<uint32_t>(shade)) / 255u);
-
-                        if (finalAlpha == 255) {
+                            const uint8_t sr = static_cast<uint8_t>((r * static_cast<uint32_t>(shade)) >> 8);
+                            const uint8_t sg = static_cast<uint8_t>((g * static_cast<uint32_t>(shade)) >> 8);
+                            const uint8_t sb = static_cast<uint8_t>((b * static_cast<uint32_t>(shade)) >> 8);
                             dstRow[x] = 0xFF000000u | (static_cast<uint32_t>(sr) << 16) | (static_cast<uint32_t>(sg) << 8) | sb;
-                        } else {
+                        }
+                    } else {
+                        for (int x = cx0; x < cx1; ++x) {
+                            const int sx = std::clamp((x - p.src.left) + ripple, 0, srcW - 1);
+                            const uint32_t c1 = row1[sx];
+                            const uint32_t c2 = row2[sx];
+                            const uint32_t c3 = row3[sx];
+
+                            const uint32_t r = (2u * ((c1 >> 16) & 0xFFu) + ((c2 >> 16) & 0xFFu) + ((c3 >> 16) & 0xFFu)) >> 2;
+                            const uint32_t g = (2u * ((c1 >> 8) & 0xFFu) + ((c2 >> 8) & 0xFFu) + ((c3 >> 8) & 0xFFu)) >> 2;
+                            const uint32_t b = (2u * (c1 & 0xFFu) + (c2 & 0xFFu) + (c3 & 0xFFu)) >> 2;
+
+                            const uint8_t sr = static_cast<uint8_t>((r * static_cast<uint32_t>(shade)) >> 8);
+                            const uint8_t sg = static_cast<uint8_t>((g * static_cast<uint32_t>(shade)) >> 8);
+                            const uint8_t sb = static_cast<uint8_t>((b * static_cast<uint32_t>(shade)) >> 8);
                             BlendPremul(dstRow[x], PremulARGB(static_cast<uint8_t>(finalAlpha), sr, sg, sb));
                         }
                     }
@@ -657,7 +686,7 @@ void DrawPatch(const Frame& frame, const MeltPatch& p) {
     if (g_MeltStreaks) {
         for (const MeltStreak& st : p.streaks) {
             const int len = static_cast<int>(st.len);
-            if (len <= 0 || st.x < 0 || st.x >= frame.width) continue;
+            if (len <= 0 || st.x < hit.left || st.x >= hit.right) continue;
 
             float stFade = 1.0f;
             if (fading) {
@@ -667,10 +696,10 @@ void DrawPatch(const Frame& frame, const MeltPatch& p) {
             const int stAlphaScale = static_cast<int>(std::lround(stFade * 255.0f));
             if (stAlphaScale <= 0) continue;
 
-            for (int k = 0; k <= len; ++k) {
+            const int kStart = (std::max)(0, hit.top - st.y);
+            const int kEnd = (std::min)(len, hit.bottom - 1 - st.y);
+            for (int k = kStart; k <= kEnd; ++k) {
                 const int yy = st.y + k;
-                if (yy < 0 || yy >= frame.height) continue;
-
                 const float t = static_cast<float>(k) / static_cast<float>(len + 1);
                 const float tailFade = 1.0f - t;
                 const int a = (static_cast<int>(st.baseAlpha * tailFade) * stAlphaScale) / 255;
@@ -717,6 +746,7 @@ void RenderMelt(const Frame& frame, ScreenData* data) {
                     p.bounds.bottom = (std::max)(p.bounds.bottom, maxReach);
                     p.phase = PatchPhase::Melting;
                     p.phaseTime = 0.0f;
+                    p.visualChanged = true;
                     break;
                 }
             }
@@ -747,15 +777,27 @@ void RenderMelt(const Frame& frame, ScreenData* data) {
 
     for (MeltPatch& p : s.pool) {
         AdvancePatch(p, dt, floorY);
-        if (p.phase != PatchPhase::Inactive && p.phase != PatchPhase::WaitingCopy) {
-            s.damage.Add(p.bounds);
+        if (p.visualChanged) {
+            if (p.phase != PatchPhase::WaitingCopy) {
+                s.damage.Add(p.bounds);
+            }
+            p.visualChanged = false;
         }
     }
 
     s.damage.Begin(frame, *data);
 
-    for (const MeltPatch& p : s.pool) {
-        DrawPatch(frame, p);
+    if (data->dirtyAll) {
+        const IRect full = frame.Bounds();
+        for (const MeltPatch& p : s.pool) {
+            DrawPatch(frame, p, full);
+        }
+    } else {
+        for (const IRect& r : data->dirtyRects) {
+            for (const MeltPatch& p : s.pool) {
+                DrawPatch(frame, p, r);
+            }
+        }
     }
 }
 

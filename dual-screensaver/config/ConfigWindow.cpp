@@ -237,6 +237,16 @@ void OnMouseDown(ConfigState& st, POINT pt) {
         SetSliderFromX(st, hit.index, pt.x);
         break;
     case HitKind::ValueBox:
+        if (const SettingItem* item = SelectedItem(st, hit.index)) {
+            if (item->type == SettingType::Int && item->choiceNames && item->choiceCount > 0) {
+                EndEdit(st, true);
+                const int next = (static_cast<int>(GetValue(*item)) + 1) % item->choiceCount;
+                SetValue(*item, next);
+                RestartPreview(st);
+                Redraw(st);
+                break;
+            }
+        }
         st.activeSlider = hit.index;
         BeginEdit(st, hit);
         break;

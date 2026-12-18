@@ -59,6 +59,7 @@ const SaverInfo kSaverInfo[] = {
     { "shells",          CatRetro,       L"Transparent pop-up terminal windows rapidly scrolling logs, hex dumps and packets over your desktop." },
     { "melt",            CatRetro,       L"Transparent melting screen that drips pixels and bright streaks downward from windows." },
     { "snow",            CatRetro,       L"Transparent snowfall of unique generated 6-fold ice crystals that pile onto windows and spill off edges." },
+    { "fifteen",         CatRetro,       L"Transparent sliding-tile puzzle that splits your screen (or a region) into tiles, shuffles and solves itself." },
     { "invaders-legacy", CatLegacy,      L"Original raster version of the alien defense game." },
     { "pong-legacy",     CatLegacy,      L"Minimalist classic two-player table tennis." },
     { "sort-legacy",     CatLegacy,      L"Traditional bar-chart comparison of sorting algorithms." },

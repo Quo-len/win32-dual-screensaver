@@ -266,12 +266,16 @@ void PaintDetail(ConfigState& st, HDC dc) {
             AddHit(st, hit, HitKind::BoolSwitch, idx, viewport);
         }
         else {
-            RECT box = { card.right - rowPadX - st.S(76), lineMid - st.S(15), card.right - rowPadX, lineMid + st.S(15) };
+            const int boxW = (item.choiceNames && item.choiceCount > 0) ? st.S(112) : st.S(76);
+            RECT box = { card.right - rowPadX - boxW, lineMid - st.S(15), card.right - rowPadX, lineMid + st.S(15) };
             bool editing = st.editItem == idx && st.edit;
             bool boxHover = IsHover(st, HitKind::ValueBox, idx);
             FillRound(st, box, 4.0f * st.scale, boxHover ? t.hover : t.bg);
             StrokeRound(st, box, 4.0f * st.scale, editing ? t.accent : (boxHover ? t.subtle : t.border));
-            if (!editing) DrawTextIn(st, dc, FormatDisplayValue(item), box, st.fonts.body, t.text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            if (!editing) {
+                RECT textBox = { box.left + st.S(6), box.top, box.right - st.S(6), box.bottom };
+                DrawTextIn(st, dc, FormatDisplayValue(item), textBox, st.fonts.body, t.text, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            }
             AddHit(st, box, HitKind::ValueBox, idx, viewport);
 
             RECT track = { label.right + st.S(16), lineMid - st.S(12), box.left - st.S(22), lineMid + st.S(12) };

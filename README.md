@@ -74,6 +74,7 @@ so it needs no GPU.
 | 47  | **Pop-up Shells** | Transparent hacker terminals popping open, rapidly scrolling logs, hex dumps and packets, then closing |
 | 48  | **Melting Screen** | Transparent melting columns and bright pixel-sorting streaks dripping downward from desktop windows |
 | 49  | **Snowfall & Drift** | Transparent snowfall of big unique 6-fold ice crystals that pile up on desktop windows and the taskbar and spill off corners |
+| 50  | **Sliding Tile Puzzle** | Transparent 3x3 or 4x4 sliding puzzle that splits your live screen (or a floating region) into tiles, shuffles and solves itself, then fades back seamlessly |
 
 ---
 
@@ -110,7 +111,7 @@ To uninstall, choose another screensaver and delete `DualScreenSaver.scr` (from 
 
 ### Transparent Modes on Idle (Task Scheduler)
 
-On Windows 10/11, the built-in `.scr` idle timer switches to an isolated `Screen-saver` desktop with no wallpaper or windows, so transparent modes (`glitch`, `pcb`, `walkers`, `shells`, `melt`, `snow`, and `blank`, `matrix`, `fire`, `ant`, `pipes`, `bonsai` or `sand` with their **Transparent** setting on) render over a black background when triggered automatically. To run them over your **live desktop** on idle with zero background CPU/RAM overhead, use **Task Scheduler**:
+On Windows 10/11, the built-in `.scr` idle timer switches to an isolated `Screen-saver` desktop with no wallpaper or windows, so transparent modes (`glitch`, `pcb`, `walkers`, `shells`, `melt`, `snow`, `fifteen`, and `blank`, `matrix`, `fire`, `ant`, `pipes`, `bonsai` or `sand` with their **Transparent** setting on) render over a black background when triggered automatically. To run them over your **live desktop** on idle with zero background CPU/RAM overhead, use **Task Scheduler**:
 
 1. Open `control desk.cpl,,@screensaver` and set **Screen saver** to **(None)**.
 2. Press `Win + R`, run `taskschd.msc`, and click **Create Task...** in the right pane.
@@ -284,7 +285,7 @@ the random pool, **←/→** move the last-used slider (hold **Shift** for ten s
 `donut`, `gol`, `matrix`, `earth`, `blank`, `julia`, `stars`, `dvd`, `grid`, `pong`, `maze`, `clock`, `perlin`, `fire`,
 `memory`, `sort`, `ant`, `pipes`, `brain`, `mandelbrot`, `clifford`, `curl`, `harmonograph`, `badapple`, `asciiquarium`,
 `cbonsai`, `nyancat`, `snake`, `invaders`, `pacman`, `tetris`, `invaders-legacy`, `pong-legacy`, `sort-legacy`,
-`maze-legacy`, `arkanoid`, `asteroids`, `dungeon`, `graph`, `sand`, `source`, `monitor`, `pendulum`, `rubik`, `glitch`, `pcb`, `walkers`, `shells`, `melt`, `snow`.
+`maze-legacy`, `arkanoid`, `asteroids`, `dungeon`, `graph`, `sand`, `source`, `monitor`, `pendulum`, `rubik`, `glitch`, `pcb`, `walkers`, `shells`, `melt`, `snow`, `fifteen`.
 
 Aliases also work, e.g. `bonsai`, `tree`, `aquarium`, `fish`, `nyan`, `pac`, `blocks`, `space`, `breakout`, `rocks`,
 `cube`, `chaos`, `code`, `top`. `just modes` lists them all.
