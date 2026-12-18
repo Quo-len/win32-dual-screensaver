@@ -57,6 +57,7 @@ const SaverInfo kSaverInfo[] = {
     { "pcb",             CatRetro,       L"Transparent PCB auto-router that weaves 45-degree circuit traces and pulses around desktop windows." },
     { "walkers",         CatRetro,       L"Transparent ASCII creatures that walk along real window titlebars, jump, nap and wave." },
     { "shells",          CatRetro,       L"Transparent pop-up terminal windows rapidly scrolling logs, hex dumps and packets over your desktop." },
+    { "melt",            CatRetro,       L"Transparent melting screen that drips pixels and bright streaks downward from windows." },
     { "invaders-legacy", CatLegacy,      L"Original raster version of the alien defense game." },
     { "pong-legacy",     CatLegacy,      L"Minimalist classic two-player table tennis." },
     { "sort-legacy",     CatLegacy,      L"Traditional bar-chart comparison of sorting algorithms." },
