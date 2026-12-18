@@ -1,11 +1,11 @@
 # DualSaver
 
-A multi-monitor screensaver in C++20 with 44 procedural, ASCII-art and self-playing retro arcade modes. It runs natively on
+A multi-monitor screensaver in C++20 with 51 procedural, ASCII-art, transparent desktop and self-playing retro arcade modes. It runs natively on
 **Windows** (a Win32 `.scr`), **Linux** (an SDL3 app and XScreenSaver module, packaged as `.deb`, `.rpm` and `.tar.gz`) and
 **macOS** (a `.saver` bundle plus an app). Every display can show a different mode, and all drawing is done in software,
 so it needs no GPU.
 
-> 📚 **Navigation**: [Features](#features) • [Visual Modes](#visual-modes-44-built-in) • [Windows](#installation-windows) • [Linux](#installation-linux) • [macOS](#installation-macos) • [Settings](#configuration--settings) • [Command Line](#command-line) • [Building](#building-from-source) • [🎬 Video Converter Guide](scripts/README.md)
+> 📚 **Navigation**: [Features](#features) • [Visual Modes](#visual-modes-51-built-in) • [Windows](#installation-windows) • [Linux](#installation-linux) • [macOS](#installation-macos) • [Settings](#configuration--settings) • [Command Line](#command-line) • [Building](#building-from-source) • [🎬 Video Converter Guide](scripts/README.md)
 
 ---
 
@@ -20,7 +20,7 @@ so it needs no GPU.
 
 ---
 
-## Visual Modes (44 Built-in)
+## Visual Modes (51 Built-in)
 
 | #   | Mode                     | Description                                                                |
 | --- | ------------------------ | -------------------------------------------------------------------------- |
@@ -358,6 +358,12 @@ cp -R build/macos-release/DualSaver.saver ~/Library/Screen\ Savers/
 The build produces `DualSaver.app` and `DualSaver.saver` in `build/macos-release/`, both universal (arm64 + x86_64).
 With `just`: `just build`, `just test`, `just install` (the `.saver` for this user) and `just package`
 (`dist/DualSaver-macOS.dmg`).
+
+### Testing & Golden Hashes
+
+- **Unit & build checks:** `just cmake-test` (Windows), `ctest --preset linux-release` / `macos-release`, or `just linux-test` (Ubuntu Docker container). This compiles `dualsaver_core_check` (proving renderers do not depend on `<windows.h>`) and runs `rubik_solver`, `settings_store`, `retro_canvas`, `overlay`, `settings_model`, `platform_services`, `sdl_smoke`, and `golden_frames` / `sdl_golden`.
+- **Golden frame hashes:** `just golden` renders frames 1, 30, and 90 at 1280x720 for every mode and compares their hashes against `tests/golden/windows.txt` (or `tests/golden/linux.txt` on Linux). Mismatches are saved to `golden_diff/`. When a renderer change intentionally alters pixels (or a new mode is added), update the hashes with `just golden-update` (and on Windows with Docker, run `dualsaver --golden /src/tests/golden/linux.txt --update` inside the Ubuntu container to refresh `tests/golden/linux.txt`).
+- **Lint & copy-paste checks:** `just lint` (Docker `cppcheck` + `clang-tidy`), `just lint-windows` (Visual Studio `clang-tidy` on `platform/win32/`), and `just dupes` (`jscpd`).
 
 Contributors: see [AGENTS.md](AGENTS.md) for the architecture, coding rules and how to verify a change.
 

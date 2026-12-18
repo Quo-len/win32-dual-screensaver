@@ -1,6 +1,6 @@
 # AGENTS.md — Guide for AI Agents and Developers Working on DualSaver
 
-DualSaver is a multi-monitor screensaver with 44 modes. It runs on Windows (Win32 app) and on
+DualSaver is a multi-monitor screensaver with 51 modes. It runs on Windows (Win32 app) and on
 Linux and macOS (SDL3 app, XScreenSaver module, macOS `.saver`). This file says
 where code goes, which rules it must follow, and how to prove a change works.
 
@@ -10,7 +10,7 @@ where code goes, which rules it must follow, and how to prove a change works.
 
 Break any of these and the change is wrong, even if it builds.
 
-1. **Renderers are portable.** Nothing under `renderers/`, `settings/` or the portable `utils/`
+1. **Renderers are portable.** Nothing under `renderers/`, `settings/`, `core/`, `gfx/` or `utils/`
    files may include `<windows.h>` or call Win32, GDI, GDI+ or D3D. The CMake target
    `dualsaver_core_check` enforces this: on Windows it force-includes `tests/no_windows.h`,
    which empties `<windows.h>`, and on Linux/macOS it simply has no Windows headers.
@@ -72,7 +72,7 @@ Savers register themselves at static-init time; nothing else needs editing to di
 
 ```cpp
 REGISTER_SCREENSAVER(
-    44,                              // unique ID, 0..63
+    51,                              // unique ID, 0..63
     L"Display Name",                 // shown in the config UI
     "codename",                      // primary CLI name
     { "alias1", "alias2" },          // extra CLI aliases
@@ -82,19 +82,19 @@ REGISTER_SCREENSAVER(
 ```
 
 A saver that draws on black can also offer to run over the desktop: add
-`TransparentSetting(L"MySaverTransparent", &g_MySaverTransparent)` (`settings/TransparentSetting.h`)
+`TransparentSetting(L"MySaverTransparent", &g_MySaverTransparent)` (`core/TransparentSetting.h`)
 to its settings and pass `false, false, &g_MySaverTransparent` after them, plus
 `OverlayKey::Solid` for solid shapes or `OverlayKey::Outline` for colored text that must read on
 any wallpaper (opaque colors with a dark 1 px halo; the default `Glow` suits glowing text). The hosts then open
 a see-through window and key out black after each frame; the renderer needs no changes.
 Savers that are always transparent pass `skipsClear, true` and draw premultiplied colors
-with `utils/Overlay.h`.
+with `gfx/Overlay.h`.
 
 ### 3.2 Per-monitor state
 The same saver can run on several monitors at once. Keep all state in a struct:
 
 ```cpp
-auto& s = data->GetCustomState<MySaverState>(44);  // same ID as the registration
+auto& s = data->GetCustomState<MySaverState>(51);  // same ID as the registration
 ```
 
 It is created on first use, reset on mode switch and separate per monitor.
@@ -102,14 +102,14 @@ It is created on first use, reset on mode switch and separate per monitor.
 Win32 handles live only in `HostScreen` (`HostScreen.h`) and are never visible to renderers.
 
 ### 3.3 Drawing
-A renderer receives a `Frame` (`utils/Frame.h`): top-down `0xAARRGGBB` pixels with
+A renderer receives a `Frame` (`gfx/Frame.h`): top-down `0xAARRGGBB` pixels with
 `width`, `height` and `stride`. The host clears it to black before each call unless the saver
 registers with `skipsClear`. Two patterns cover every saver:
 
 1. **Pixel buffers** (simulations, 3D, retro games): keep `std::vector<uint32_t> fb` at a low
    virtual resolution that follows the aspect ratio (`vH = 270; vW = 270 * width / height`),
    draw into it, then `PresentScaledPixels(frame, 0, 0, width, height, fb.data(), vW, vH)`
-   (`utils/PixelCanvas.h`). Examples: `RenderMaze.cpp`, `RenderTetris.cpp`, `RenderSand.cpp`.
+   (`gfx/PixelCanvas.h`). Examples: `RenderMaze.cpp`, `RenderTetris.cpp`, `RenderSand.cpp`.
 2. **Text grids** (ASCII art): describe the font with `FontSpec` (`utils/Font.h`; the shared
    terminal font is `data->termFont`), get cell size with `MeasureFont(spec)`, build a
    `GlyphAtlas` once with `atlas.Build(spec, L' ', 95)`, and draw with `atlas.Draw` /
@@ -117,7 +117,7 @@ registers with `skipsClear`. Two patterns cover every saver:
    Examples: `RenderMatrix.cpp`, `RenderASCIIQuarium.cpp`, `RenderFire.cpp`.
 
 Colors in settings and themes use the COLORREF layout `0x00BBGGRR`; build them with `RgbRef` from
-`utils/Color.h`, never the Win32 `RGB()` macro.
+`gfx/Color.h`, never the Win32 `RGB()` macro.
 
 ### 3.4 Platform services
 Portable code calls an interface header; each OS provides its own `.cpp`:
@@ -157,7 +157,7 @@ When adding a new OS dependency, add an interface header in `utils/` plus backen
 
    void RenderMySaver(const Frame& frame, ScreenData* data) {
        if (frame.width <= 0 || frame.height <= 0) return;
-       auto& s = data->GetCustomState<MySaverState>(44);
+       auto& s = data->GetCustomState<MySaverState>(51);
 
        const int vH = 270;
        const int vW = (270 * frame.width / frame.height + 1) & ~1;
@@ -177,7 +177,7 @@ When adding a new OS dependency, add an interface header in `utils/` plus backen
        PresentScaledPixels(frame, 0, 0, frame.width, frame.height, s.fb.data(), s.vW, s.vH);
    }
 
-   REGISTER_SCREENSAVER(44, L"My Saver", "mysaver", { "alias" }, WRAP_FRAME(RenderMySaver), {});
+   REGISTER_SCREENSAVER(51, L"My Saver", "mysaver", { "alias" }, WRAP_FRAME(RenderMySaver), {});
    ```
 
 3. **Settings (optional):** add `settings/<Name>Settings.h/.cpp` returning a
@@ -191,7 +191,7 @@ When adding a new OS dependency, add an interface header in `utils/` plus backen
    - Non-Windows builds read the list from `RenderSource.cpp` automatically.
    This changes the Source saver's golden hash (mode 40); update it.
 5. **Settings window:** add the code name, category and one-line description to `kSaverInfo` in
-   `settings/SettingsModel.cpp`; both settings windows read it.
+   `core/SettingsModel.cpp`; both settings windows read it.
 6. **Docs:** add the alias to `modes:` in `justfile` and a row to the table in `README.md`.
 7. **Golden:** run `just golden-update` to add hashes for the new mode, then `just golden`.
 
